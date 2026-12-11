@@ -722,6 +722,7 @@ function updatePlayerButtons() {
   const it = S.current;
   const online = it && it.kind === 'online';
   $('#dragChip').classList.toggle('disabled', !it);
+  $('#restartBtn').disabled = !it;
   $('#poolBtn').disabled = !it;
   $('#headBtn').disabled = !it;
   const m = $('#moreMenu');
@@ -1138,6 +1139,8 @@ $('#q').addEventListener('input', (e) => {
 $('#q').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && S.tab === 'online') { onlineSearch.cancel(); S.online.query = e.target.value; searchOnline(); }
   if (e.key === 'Escape') { if (e.target.value) { e.target.value = ''; e.target.dispatchEvent(new Event('input')); } else e.target.blur(); }
+  // Backspace in an empty search box removes the category chip in front of it.
+  if (e.key === 'Backspace' && !e.target.value && S.tab === 'online' && S.online.cat) { e.preventDefault(); setOnlineCat(null); }
   if (e.key === 'ArrowDown') { e.preventDefault(); e.target.blur(); $('#list').focus(); setCursor(Math.max(0, S.cursor + (S.cursor < 0 ? 1 : 0))); }
 });
 
@@ -1300,6 +1303,8 @@ $('#empty').addEventListener('click', (e) => {
 
 // Player
 $('#playBtn').addEventListener('click', togglePlay);
+function restart() { if (!S.current) return; seekTo(0); audio.play().catch(() => {}); drawWave(); }
+$('#restartBtn').addEventListener('click', restart);
 $('#loopBtn').addEventListener('click', (e) => { const on = e.currentTarget.classList.toggle('on'); audio.loop = on; });
 $('#autoBtn').addEventListener('click', async (e) => { const on = e.currentTarget.classList.toggle('on'); S.settings = await api.setSettings({ autoplay: on }); });
 $('#vol').addEventListener('input', (e) => { audio.volume = +e.target.value; });
@@ -1453,7 +1458,7 @@ document.addEventListener('keydown', (e) => {
     case 'Home': e.preventDefault(); setCursor(0); break;
     case 'End': e.preventDefault(); setCursor(S.list.length - 1); break;
     case ' ': e.preventDefault(); togglePlay(); break;
-    case 'Enter': if (S.current) { audio.currentTime = 0; audio.play().catch(() => {}); } break;
+    case 'Enter': restart(); break;
     case 'ArrowRight': if (audio.duration) audio.currentTime = Math.min(audio.duration, audio.currentTime + (e.shiftKey ? 5 : 1)); drawWave(); break;
     case 'ArrowLeft': if (audio.duration) audio.currentTime = Math.max(0, audio.currentTime - (e.shiftKey ? 5 : 1)); drawWave(); break;
     case 'f': case 'F': toggleFav(S.current); break;

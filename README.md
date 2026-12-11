@@ -91,7 +91,8 @@ Tip: turn on **Keep window on top** in Settings to float the browser over Resolv
 |---|---|
 | `/` or `Ctrl/⌘+F` | Search |
 | `↑ ↓` (Shift to extend) | Browse (auto-plays) |
-| `Space` / `Enter` | Play-pause / restart |
+| `Space` / `Enter` (or ⏮ left of the waveform) | Play-pause / play from the start |
+| `Backspace` in an empty search box | Remove the category you're browsing |
 | Click the playing sound | Pause / resume |
 | Drag in a waveform (in a row or at the bottom) | Scrub (you hear the sound under the cursor) |
 | Click in a waveform (in a row or at the bottom) | Play from that point |
