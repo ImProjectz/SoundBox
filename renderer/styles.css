@@ -520,12 +520,16 @@ dialog label:has(.src-status) { position: relative; }
 .thumb .tw-empty:not(.loading) { stroke: var(--dim); stroke-dasharray: 4 4; opacity: .7; }
 dialog form { max-height: calc(100vh - 60px); overflow-y: auto; }
 
-/* play-from-the-start button left of each row's waveform */
+/* play button left of each row's waveform; becomes "back to the start" on the playing row */
 .wave-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .wave-cell .thumb { flex: 1; min-width: 0; }
-.row-restart {
+.row-play {
   flex: none; width: 24px; height: 24px; border-radius: 5px; display: grid; place-items: center;
   background: none; border: 0; padding: 0; cursor: pointer; color: var(--dim);
 }
-.row:hover .row-restart, .row.cur .row-restart { color: var(--muted); }
-.row-restart:hover { color: var(--accent) !important; background: var(--panel-2); }
+.row:hover .row-play, .row.cur .row-play { color: var(--muted); }
+.row.cur .row-play { color: var(--accent); }
+.row-play:hover { color: var(--accent) !important; background: var(--panel-2); }
+.row-play .i-rback { display: none; }
+body.is-playing .row.cur .row-play .i-rplay { display: none; }
+body.is-playing .row.cur .row-play .i-rback { display: block; }

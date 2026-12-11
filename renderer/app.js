@@ -807,17 +807,20 @@ function thumbHtml(it, isCur) {
       (isCur ? `<clipPath id="tw-clip"><rect class="tw-prog" x="0" y="0" width="0" height="40"/></clipPath><path class="tw-played" d="${d}" clip-path="url(#tw-clip)"/>` : '') +
       `</svg>`;
   }
-  return `<div class="wave-cell"><button class="row-restart" data-act="restart" title="Play from the start">${RESTART_ICON}</button>` +
+  return `<div class="wave-cell"><button class="row-play" data-act="rowplay" title="Play · while it's playing: back to the start">${ROW_PLAY_ICONS}</button>` +
     `<div class="thumb${has ? '' : ' no-wave'}" title="${tip}">${svg}${isCur ? '<i class="tw-head"></i>' : ''}</div></div>`;
 }
-const RESTART_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M6 5h2.4v14H6z"/><path d="M19 5.6v12.8a.6.6 0 0 1-.92.5L9.5 12.5a.6.6 0 0 1 0-1L18.08 5.1a.6.6 0 0 1 .92.5z"/></svg>';
+// ▶ normally; ⏮ on the row that's playing (switched by CSS from the body's is-playing class).
+const ROW_PLAY_ICONS =
+  '<svg class="i-rplay" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M7 4.6v14.8a.6.6 0 0 0 .92.5l11.3-7.4a.6.6 0 0 0 0-1L7.92 4.1a.6.6 0 0 0-.92.5z"/></svg>' +
+  '<svg class="i-rback" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M6 5h2.4v14H6z"/><path d="M19 5.6v12.8a.6.6 0 0 1-.92.5L9.5 12.5a.6.6 0 0 1 0-1L18.08 5.1a.6.6 0 0 1 .92.5z"/></svg>';
 
-// Row ⏮: play that sound from the start (loading it first if it isn't the current one).
-function restartRow(i) {
+// Row button: plays that sound; on the sound that's playing it goes back to the start.
+function rowPlay(i) {
   const it = S.list[i]; if (!it) return;
   if (!S.sel.has(i) || S.sel.size > 1) { S.sel.clear(); S.sel.add(i); S.anchor = i; }
   S.cursor = i;
-  if (S.current && S.current.id === it.id) restart();
+  if (S.current && S.current.id === it.id) { if (audio.paused) togglePlay(); else restart(); } // paused: resume (or replay if it ended)
   else load(it, true).then(renderRows);
   renderRows(); renderStatus();
 }
@@ -1276,7 +1279,7 @@ $('#rows').addEventListener('click', async (e) => {
     const it = row && S.list[+row.dataset.i];
     if (it && act.dataset.act === 'fav') return toggleFav(it);
     if (it && act.dataset.act === 'download') return it.localPath ? revealItem(it) : downloadItem(it);
-    if (it && act.dataset.act === 'restart') return restartRow(+row.dataset.i);
+    if (it && act.dataset.act === 'rowplay') return rowPlay(+row.dataset.i);
     return;
   }
 });
