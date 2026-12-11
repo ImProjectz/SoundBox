@@ -35,8 +35,8 @@ First-time install on a Mac:
 
 ```bash
 cd ~/Documents
-git clone https://github.com/ImProjectz/resolve-sound-browser.git
-cd resolve-sound-browser
+git clone https://github.com/ImProjectz/SoundBox.git
+cd SoundBox
 npm start
 ```
 
