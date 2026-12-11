@@ -146,7 +146,7 @@ async function freesound({ query, page = 1, category, commercial, keys, cat }) {
     sort: cat && !query ? 'downloads_desc' : 'score', // browsing a category: most-used first
     page: String(page),
     page_size: '30',
-    fields: 'id,name,username,duration,license,previews,tags,url,type,samplerate,channels',
+    fields: 'id,name,username,duration,license,previews,images,tags,url,type,samplerate,channels',
     token: keys.freesound,
   });
   if (filters.length) p.set('filter', filters.join(' '));
@@ -175,6 +175,7 @@ async function freesound({ query, page = 1, category, commercial, keys, cat }) {
       pageUrl: r.url || `https://freesound.org/s/${r.id}/`,
       ext: 'mp3',
       originalType: r.type || '',
+      waveformImage: (r.images && (r.images.waveform_bw_l || r.images.waveform_l || r.images.waveform_bw_m || r.images.waveform_m)) || '',
       tags: (r.tags || []).slice(0, 12),
       category: 'sound_effect',
     });
@@ -183,6 +184,16 @@ async function freesound({ query, page = 1, category, commercial, keys, cat }) {
 }
 
 // ---------- Jamendo ----------
+// Jamendo tracks may carry a precomputed waveform ({"peaks":[...]}, sometimes as a string).
+function jamendoPeaks(w) {
+  try {
+    const o = typeof w === 'string' ? JSON.parse(w) : w;
+    const p = o && Array.isArray(o.peaks) ? o.peaks : Array.isArray(o) ? o : null;
+    if (!p || p.length < 8) return null;
+    const max = Math.max(...p.map((v) => Math.abs(+v) || 0)) || 1;
+    return p.map((v) => Math.min(1, Math.abs(+v || 0) / max));
+  } catch { return null; }
+}
 async function jamendo({ query, page = 1, commercial, keys, cat }) {
   if (!keys.jamendo) {
     const e = new Error('Jamendo needs a free client ID. Add it in Settings (get one at devportal.jamendo.com).');
@@ -228,6 +239,7 @@ async function jamendo({ query, page = 1, commercial, keys, cat }) {
       tags,
       category: 'music',
       image: r.image || '',
+      waveformPeaks: jamendoPeaks(r.waveform),
     });
   });
   const total = (j.headers && j.headers.results_fullcount) || items.length;

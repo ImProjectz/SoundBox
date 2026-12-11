@@ -10,6 +10,9 @@ contextBridge.exposeInMainWorld('api', {
   scan: () => ipcRenderer.invoke('library:scan'),
   toggleFav: (id) => ipcRenderer.invoke('fav:toggle', id),
   audioBytes: (src) => ipcRenderer.invoke('audio:bytes', src),
+  getThumbs: (paths) => ipcRenderer.invoke('thumbs:get', paths),
+  putThumb: (path, data) => ipcRenderer.invoke('thumbs:put', { path, data }),
+  imageBytes: (url) => ipcRenderer.invoke('image:bytes', url),
   startDrag: (files) => ipcRenderer.send('drag:start', files),
   reveal: (p) => ipcRenderer.invoke('shell:reveal', p),
   openDownloads: () => ipcRenderer.invoke('downloads:open'),
@@ -20,7 +23,7 @@ contextBridge.exposeInMainWorld('api', {
   download: (item) => ipcRenderer.invoke('online:download', item),
   sendToResolve: (payload) => ipcRenderer.invoke('resolve:send', payload),
   on: (channel, fn) => {
-    const allowed = ['library:progress', 'library:meta'];
+    const allowed = ['library:progress', 'library:meta', 'thumbs:ready'];
     if (!allowed.includes(channel)) return;
     ipcRenderer.on(channel, (_e, data) => fn(data));
   },

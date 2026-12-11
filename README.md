@@ -48,7 +48,8 @@ npm start
   - `whoosh metal`: both words must match
   - `whoosh -reverse`: exclude a word
   - `<3s` / `>10` / `<1m`: filter by length
-- ★ favorites, sort by name, length, type or date. The index refreshes on every launch, or with **↻**.
+- Every sound shows its waveform in the list. Click it to play from that point, or drag to scrub. Waveforms are made once in the background and cached (WAVs are read directly; other formats are decoded one at a time).
+- ★ favorites, sort by name, length or date. The index refreshes on every launch, or with **↻**.
 - **Categories** (Whooshes, Impacts, Risers, Pads & Drones, UI, Foley…) group your sounds automatically by file and folder name. Click *Find more … online* in the status bar to jump to the same category online.
 
 **Online tab: free sounds & music**
@@ -88,8 +89,8 @@ Tip: turn on **Keep window on top** in Settings to float the browser over Resolv
 | `↑ ↓` (Shift to extend) | Browse (auto-plays) |
 | `Space` / `Enter` | Play-pause / restart |
 | Click the playing sound | Pause / resume |
-| Drag in the waveform | Scrub (you hear the sound under the cursor) |
-| Click in the waveform | Play from that point |
+| Drag in a waveform (in a row or at the bottom) | Scrub (you hear the sound under the cursor) |
+| Click in a waveform (in a row or at the bottom) | Play from that point |
 | Right-click a sound | Show in Finder, play, favorite, save, copy attribution, send to Resolve |
 | `← →` (Shift = 5 s) | Scrub 1 s |
 | `F` · `L` · `D` | Favorite · Loop · Download |

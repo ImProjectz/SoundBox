@@ -156,7 +156,6 @@ function computeLocal() {
     name: (f) => f.name,
     folder: (f) => f.rel,
     duration: (f) => f.duration ?? -1,
-    ext: (f) => f.ext,
     recent: (f) => f.mtime,
   }[key] || ((f) => f.name);
   arr.sort((a, b) => {
@@ -173,20 +172,23 @@ function computeLocal() {
 }
 
 // ---------- list rendering ----------
+// Name | waveform (click to play from there, drag to scrub) | compact details on the right
 const COLS = {
-  library: { cols: '22px minmax(200px,1fr) 70px 56px 90px', head: [['', null], ['Name', 'name'], ['Length', 'duration'], ['Type', 'ext'], ['Modified', 'recent']] },
-  online: { cols: 'minmax(220px,1fr) 64px 110px 150px 96px', head: [['Name', null], ['Length', null], ['License', null], ['Source', null], ['', null]] },
+  library: { cols: '22px minmax(170px,1.05fr) minmax(120px,1fr) 104px' },
+  online: { cols: 'minmax(190px,1.05fr) minmax(120px,1fr) 150px 70px' },
 };
 
+function sortBtn(label, key) {
+  const on = S.sort.key === key;
+  return `<button data-sort="${key}" class="${on ? 'sorted' : ''}">${label}${on ? (S.sort.dir > 0 ? ' ↑' : ' ↓') : ''}</button>`;
+}
 function renderHead() {
   const c = COLS[S.tab];
   $('#app').style.setProperty('--cols', c.cols);
   $('#listhead').style.setProperty('--cols', c.cols);
-  $('#listhead').innerHTML = c.head.map(([label, key]) => {
-    if (!key) return `<div>${label}</div>`;
-    const on = S.sort.key === key;
-    return `<button data-sort="${key}" class="${on ? 'sorted' : ''}">${label}${on ? (S.sort.dir > 0 ? ' ↑' : ' ↓') : ''}</button>`;
-  }).join('');
+  $('#listhead').innerHTML = S.tab === 'library'
+    ? `<div></div>${sortBtn('Name', 'name')}<div class="h-wave">Waveform</div><div class="h-meta">${sortBtn('Length', 'duration')}<span>·</span>${sortBtn('Date', 'recent')}</div>`
+    : `<div>Name</div><div class="h-wave">Waveform</div><div class="h-meta">Length · License</div><div></div>`;
 }
 
 function rowHtml(it, i) {
@@ -194,23 +196,21 @@ function rowHtml(it, i) {
   const cur = S.current && S.current.id === it.id ? ' cur' : '';
   if (it.kind === 'local') {
     const fav = S.favorites.has(it.path);
-    const d = new Date(it.mtime);
+    const d = new Date(it.mtime).toLocaleDateString(undefined, { year: '2-digit', month: 'short', day: 'numeric' });
     return `<div class="row${sel}${cur}" data-i="${i}" draggable="true">
       <button class="star${fav ? ' on' : ''}" data-act="fav" title="Favorite (F)">${fav ? '★' : '☆'}</button>
       <div class="cell"><div class="nm">${esc(it.name)}</div><div class="sub">${esc(it.rel || baseName(it.root))}</div></div>
-      <div class="num">${fmtDur(it.duration)}</div>
-      <div class="fmt">${esc(it.ext)}</div>
-      <div class="num">${d.toLocaleDateString(undefined, { year: '2-digit', month: 'short', day: 'numeric' })}</div>
+      ${thumbHtml(it, !!cur)}
+      <div class="meta"><div class="num">${fmtDur(it.duration)}</div><div class="meta2">${esc(it.ext.toUpperCase())} · ${esc(d)}</div></div>
     </div>`;
   }
   const done = !!it.localPath;
   const busy = S.downloading.has(it.id);
   return `<div class="row${sel}${cur}" data-i="${i}" draggable="true">
     <div class="cell"><div class="nm">${esc(it.title)}</div><div class="sub">${esc(it.creator || 'Unknown')}${it.tags && it.tags.length ? ' · <span class="tags">' + esc(it.tags.slice(0, 5).join(', ')) + '</span>' : ''}</div></div>
-    <div class="num">${fmtDur(it.duration)}</div>
-    <div class="cell"><span class="badge ${licClass(it)}" title="${esc(it.licenseUrl)}">${esc(it.license)}</span></div>
-    <div class="cell sub">${esc(it.sourceLabel)}</div>
-    <div><button class="dl${done ? ' done' : ''}" data-act="download" title="${done ? esc(REVEAL_LABEL) : 'Save to your downloads folder'}">${done ? '✓ Saved' : busy ? 'Saving…' : '↓ Save'}</button></div>
+    ${thumbHtml(it, !!cur)}
+    <div class="meta"><div class="num"><span class="badge ${licClass(it)}" title="${esc(it.licenseUrl)}">${esc(it.license)}</span> ${fmtDur(it.duration)}</div><div class="meta2" title="${esc(it.sourceLabel)}">${esc(it.sourceLabel)}</div></div>
+    <div><button class="dl${done ? ' done' : ''}" data-act="download" title="${done ? esc(REVEAL_LABEL) : 'Save to your downloads folder'}">${done ? '✓ Saved' : busy ? '…' : '↓ Save'}</button></div>
   </div>`;
 }
 
@@ -228,7 +228,8 @@ function renderRows() {
   let html = '';
   for (let i = start; i < end; i++) html += rowHtml(S.list[i], i);
   rows.innerHTML = html;
-  attachRowWave();
+  updateRowProgress();
+  wantThumbs(S.list.slice(start, end), true); // rows on screen (plus a few either side) first
   // Only fetch the next page once the user actually scrolls near the end (sources rate-limit us).
   if (S.tab === 'online' && S.online.hasMore && !S.online.loading && top > 0 && top + h > n * ROW_H - ROW_H * 4) loadMoreOnline();
 }
@@ -563,6 +564,10 @@ async function load(it, autoplay) {
       curBuffer = ab;
       remember(bufCache, it.id, ab, 6);
       if (!peaks) { peaks = computePeaks(ab, 2048); remember(peakCache, it.id, peaks, 300); }
+      if (!thumbs.has(it.id)) {
+        const t = thumbFromPeaks(peaks); setThumb(it.id, t);
+        if (it.kind === 'local') api.putThumb(it.path, thumbToB64(t));
+      }
       if (it.duration == null || it.duration === 0) { it.duration = ab.duration; $('#nowMeta').textContent = metaLine(it); renderRows(); }
       drawWave();
     } catch { /* undecodable: the clip is drawn without a waveform */ }
@@ -661,131 +666,15 @@ function drawWave() {
   if (hoverX != null) { g.fillStyle = C.hover; g.fillRect(hoverX, 0, 1, h); }
   $('#tCur').textContent = fmtTime(audio.currentTime || 0);
   $('#tDur').textContent = fmtTime(curDuration());
+  updateRowProgress();
 }
 
 function tick() { drawWave(); if (!audio.paused) requestAnimationFrame(tick); }
 const setPlayIcon = (playing) => {
   $('#playBtn').classList.toggle('playing', playing);
   document.body.classList.toggle('is-playing', playing);
-  if (playing) startRowEq();
 };
 
-// ---------- live equalizer behind the playing row, in the waveform's style ----------
-// A live spectrum (bass left, treble right) drawn as the same filled, mirrored shape as
-// the player's waveform, one lane per channel. Orange = level now, grey = recent peak.
-// It analyses the decoded sound at the playhead rather than the playback itself:
-// routing online previews through Web Audio would silence ones served without CORS.
-const FFT_N = 1024;
-const fft = (() => {
-  const n = FFT_N, levels = Math.log2(n);
-  const rev = new Uint32Array(n);
-  for (let i = 0; i < n; i++) { let r = 0; for (let b = 0; b < levels; b++) r |= ((i >> b) & 1) << (levels - 1 - b); rev[i] = r; }
-  const cos = new Float32Array(n / 2), sin = new Float32Array(n / 2);
-  for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = Math.sin(2 * Math.PI * i / n); }
-  const hann = new Float32Array(n);
-  for (let i = 0; i < n; i++) hann[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1));
-  const re = new Float32Array(n), im = new Float32Array(n), mag = new Float32Array(n / 2);
-  return (input) => {
-    for (let i = 0; i < n; i++) { re[rev[i]] = input[i] * hann[i]; im[rev[i]] = 0; }
-    for (let size = 2; size <= n; size <<= 1) {
-      const half = size >> 1, step = n / size;
-      for (let i = 0; i < n; i += size) {
-        for (let j = 0; j < half; j++) {
-          const k = j * step, a = i + j, b = a + half;
-          const tr = re[b] * cos[k] + im[b] * sin[k], ti = im[b] * cos[k] - re[b] * sin[k];
-          re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
-        }
-      }
-    }
-    for (let i = 0; i < n / 2; i++) mag[i] = Math.hypot(re[i], im[i]);
-    return mag;
-  };
-})();
-
-
-const EQ_BANDS = 96;
-const rowEq = { canvas: document.createElement('canvas'), id: null, now: null, hold: null, raf: 0, frame: new Float32Array(FFT_N) };
-rowEq.canvas.className = 'row-wave';
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-
-function attachRowWave() {
-  const row = S.current && $('#rows .row.cur');
-  if (row) { row.prepend(rowEq.canvas); drawRowEq(); }
-  else rowEq.canvas.remove();
-}
-
-// Levels (0..1) of one channel at time t, in EQ_BANDS log-spaced bands from 40 Hz to 16 kHz.
-function spectrumAt(t, ch, out) {
-  const buf = curBuffer, sr = buf.sampleRate, d = buf.getChannelData(ch), f = rowEq.frame;
-  const start = Math.floor(t * sr) - FFT_N / 2;
-  for (let i = 0; i < FFT_N; i++) { const k = start + i; f[i] = k >= 0 && k < d.length ? d[k] : 0; }
-  const mag = fft(f), lo = 40, hi = Math.min(16000, sr / 2), binHz = sr / FFT_N;
-  for (let b = 0; b < EQ_BANDS; b++) {
-    const f0 = lo * Math.pow(hi / lo, b / EQ_BANDS), f1 = lo * Math.pow(hi / lo, (b + 1) / EQ_BANDS);
-    const i0 = Math.max(1, Math.floor(f0 / binHz)), i1 = Math.max(i0 + 1, Math.ceil(f1 / binHz));
-    let m = 0; for (let i = i0; i < i1 && i < mag.length; i++) if (mag[i] > m) m = mag[i];
-    const db = 20 * Math.log10(m / (FFT_N / 4) + 1e-9);   // ~0 dB for a full-scale sine
-    out[b] = Math.max(0, Math.min(1, (db + 72) / 66));     // -72..-6 dB → 0..1
-  }
-}
-
-// Filled, mirrored outline through the band levels, interpolated per pixel like the waveform.
-function eqPath(levels, w, mid, amp) {
-  const path = new Path2D(), cols = Math.max(2, Math.round(w)), top = new Float32Array(cols);
-  for (let px = 0; px < cols; px++) {
-    const pos = px / (cols - 1) * (EQ_BANDS - 1), i = Math.floor(pos), fr = pos - i;
-    const v = levels[i] * (1 - fr) + (levels[Math.min(EQ_BANDS - 1, i + 1)] || 0) * fr;
-    top[px] = Math.max(0.5, v * amp);
-    px === 0 ? path.moveTo(px, mid - top[px]) : path.lineTo(px, mid - top[px]);
-  }
-  for (let px = cols - 1; px >= 0; px--) path.lineTo(px, mid + top[px]);
-  path.closePath();
-  return path;
-}
-
-function drawRowEq() {
-  const cv = rowEq.canvas, row = cv.parentElement; if (!row) return false;
-  const dpr = window.devicePixelRatio || 1, w = row.clientWidth, h = row.clientHeight;
-  if (!w || !h) return false;
-  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
-  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-  const nch = curBuffer ? Math.min(curBuffer.numberOfChannels, 2) : 1;
-  if (rowEq.id !== (S.current && S.current.id) || !rowEq.now || rowEq.now.length !== nch) {
-    rowEq.id = S.current && S.current.id;
-    rowEq.now = Array.from({ length: nch }, () => new Float32Array(EQ_BANDS));
-    rowEq.hold = Array.from({ length: nch }, () => new Float32Array(EQ_BANDS));
-  }
-  const live = curBuffer && !audio.paused && !reducedMotion.matches;
-  const target = new Float32Array(EQ_BANDS);
-  let alive = false;
-  for (let c = 0; c < nch; c++) {
-    if (live) spectrumAt(audio.currentTime || 0, c, target); else target.fill(0);
-    const now = rowEq.now[c], hold = rowEq.hold[c];
-    for (let b = 0; b < EQ_BANDS; b++) {
-      now[b] = target[b] > now[b] ? now[b] + (target[b] - now[b]) * 0.6 : now[b] * 0.86; // quick up, slower down
-      hold[b] = Math.max(now[b], hold[b] * 0.985 - 0.002);                              // peak falls back slowly
-      if (hold[b] > 0.01) alive = true;
-    }
-  }
-  if (!alive) return !audio.paused; // nothing to draw yet (still loading) or settled after a pause
-  const cs = getComputedStyle(row);
-  g.globalAlpha = parseFloat(cs.getPropertyValue('--row-wave-alpha')) || 0.3;
-  const pad = 4, laneH = (h - pad * 2) / nch;
-  for (let c = 0; c < nch; c++) {
-    const mid = pad + laneH * c + laneH / 2, amp = laneH / 2 - 0.5;
-    g.fillStyle = cs.getPropertyValue('--row-wave-bar').trim() || C.bar; g.fill(eqPath(rowEq.hold[c], w, mid, amp));
-    g.fillStyle = C.accent; g.fill(eqPath(rowEq.now[c], w, mid, amp));
-  }
-  g.globalAlpha = 1;
-  return true;
-}
-
-function startRowEq() {
-  if (rowEq.raf) return;
-  const loop = () => { rowEq.raf = drawRowEq() ? requestAnimationFrame(loop) : 0; };
-  rowEq.raf = requestAnimationFrame(loop);
-}
-audio.addEventListener('pause', startRowEq); // let it settle down
 audio.addEventListener('play', () => { setPlayIcon(true); requestAnimationFrame(tick); });
 audio.addEventListener('pause', () => { setPlayIcon(false); drawWave(); });
 audio.addEventListener('ended', () => { setPlayIcon(false); drawWave(); });
@@ -810,6 +699,206 @@ function updatePlayerButtons() {
   m.querySelector('[data-act=credit]').disabled = !online;
   m.querySelector('[data-act=page]').disabled = !online || !it.pageUrl;
   m.querySelector('[data-act=fav]').disabled = !it || it.kind !== 'local';
+}
+
+// ---------- waveform thumbnails in the list ----------
+// Same look as the player: grey filled outline, orange up to the playhead on the playing row.
+const TH_N = 200;
+const thumbs = new Map();       // id -> Int8Array [min0,max0,min1,max1,…] at true level
+const thumbPaths = new Map();   // id -> SVG path (cached)
+const thumbAsked = new Set(), thumbFailed = new Set();
+const decodeQ = { hi: [], lo: [], busy: false };
+
+const b64ToThumb = (b64) => { const bin = atob(b64), t = new Int8Array(bin.length); for (let i = 0; i < bin.length; i++) t[i] = (bin.charCodeAt(i) << 24) >> 24; return t; };
+const thumbToB64 = (t) => { let s = ''; for (let i = 0; i < t.length; i++) s += String.fromCharCode(t[i] & 255); return btoa(s); };
+const q127 = (v) => Math.max(-127, Math.min(127, Math.round(v * 127)));
+
+function thumbFromBuffer(ab) {
+  const t = new Int8Array(TH_N * 2), nc = Math.min(ab.numberOfChannels, 2);
+  for (let c = 0; c < nc; c++) {
+    const d = ab.getChannelData(c), step = d.length / TH_N, stride = Math.max(1, Math.floor(step / 128));
+    for (let i = 0; i < TH_N; i++) {
+      let lo = 0, hi = 0;
+      for (let k = Math.floor(i * step), e = Math.min(d.length, Math.floor((i + 1) * step)); k < e; k += stride) { const v = d[k]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      t[i * 2] = Math.min(t[i * 2], q127(lo)); t[i * 2 + 1] = Math.max(t[i * 2 + 1], q127(hi));
+    }
+  }
+  return t;
+}
+function thumbFromPeaks(pk) {
+  const t = new Int8Array(TH_N * 2);
+  for (const { min, max } of pk.chans) {
+    for (let i = 0; i < TH_N; i++) {
+      for (let k = Math.floor(i * pk.n / TH_N), e = Math.floor((i + 1) * pk.n / TH_N); k < e; k++) {
+        t[i * 2] = Math.min(t[i * 2], q127(min[k])); t[i * 2 + 1] = Math.max(t[i * 2 + 1], q127(max[k]));
+      }
+    }
+  }
+  return t;
+}
+// 0..1 heights (e.g. read from an image or Jamendo's peaks) → symmetric thumbnail
+function thumbFromHeights(hts) {
+  const t = new Int8Array(TH_N * 2);
+  for (let i = 0; i < TH_N; i++) {
+    const a = Math.floor(i * hts.length / TH_N), b = Math.max(a + 1, Math.floor((i + 1) * hts.length / TH_N));
+    let m = 0; for (let k = a; k < b && k < hts.length; k++) m = Math.max(m, hts[k]);
+    t[i * 2] = -q127(m); t[i * 2 + 1] = q127(m);
+  }
+  return t;
+}
+
+function setThumb(id, t) { thumbs.set(id, t); thumbPaths.delete(id); scheduleRowRender(); }
+let rowRenderQueued = false;
+function scheduleRowRender() { if (!rowRenderQueued) { rowRenderQueued = true; requestAnimationFrame(() => { rowRenderQueued = false; renderRows(); }); } }
+
+function thumbPath(id) {
+  let d = thumbPaths.get(id); if (d) return d;
+  const t = thumbs.get(id), y = (v, sign) => (20 + sign * Math.max(0.5, Math.abs(v) / 127 * 19)).toFixed(1);
+  d = `M0 ${y(t[1], -1)}`;
+  for (let i = 1; i < TH_N; i++) d += `L${i} ${y(t[i * 2 + 1], -1)}`;
+  for (let i = TH_N - 1; i >= 0; i--) d += `L${i} ${y(t[i * 2], 1)}`;
+  d += 'Z';
+  thumbPaths.set(id, d);
+  return d;
+}
+
+function thumbHtml(it, isCur) {
+  const has = thumbs.has(it.id);
+  const tip = has || it.kind === 'local' || it.waveformImage ? 'Click to play from here · drag to scrub' : 'Play it to see its waveform · click to play from here';
+  let svg;
+  if (!has) svg = `<svg viewBox="0 0 199 40" preserveAspectRatio="none"><line class="tw-empty" x1="0" y1="20" x2="199" y2="20" vector-effect="non-scaling-stroke"/></svg>`;
+  else {
+    const d = thumbPath(it.id);
+    svg = `<svg viewBox="0 0 199 40" preserveAspectRatio="none"><path class="tw-base" d="${d}"/>` +
+      (isCur ? `<clipPath id="tw-clip"><rect class="tw-prog" x="0" y="0" width="0" height="40"/></clipPath><path class="tw-played" d="${d}" clip-path="url(#tw-clip)"/>` : '') +
+      `</svg>`;
+  }
+  return `<div class="thumb${has ? '' : ' empty'}" title="${tip}">${svg}${isCur ? '<i class="tw-head"></i>' : ''}</div>`;
+}
+
+// Orange progress + playhead on the playing row, kept in step with the player.
+function updateRowProgress() {
+  const th = S.current && $('#rows .row.cur .thumb'); if (!th) return;
+  const dur = curDuration(), f = dur ? Math.min(1, (audio.currentTime || 0) / dur) : 0;
+  const r = th.querySelector('.tw-prog'); if (r) r.setAttribute('width', (f * 199).toFixed(2));
+  const hd = th.querySelector('.tw-head'); if (hd) { hd.style.left = (f * 100) + '%'; hd.hidden = !dur; }
+}
+
+// Ask for thumbnails of these items (visible rows first, then the rest in the background).
+async function wantThumbs(items, visible) {
+  const local = [], images = [];
+  for (const it of items) {
+    if (!it || thumbs.has(it.id) || thumbFailed.has(it.id)) continue;
+    if (it.kind === 'local') { if (!thumbAsked.has(it.id)) { thumbAsked.add(it.id); local.push(it.path); } else if (visible) promote(it.path); }
+    else if (it.waveformPeaks && !thumbAsked.has(it.id)) { thumbAsked.add(it.id); setThumb(it.id, thumbFromHeights(it.waveformPeaks)); }
+    else if (it.waveformImage && !thumbAsked.has(it.id)) { thumbAsked.add(it.id); images.push(it); }
+  }
+  for (let i = 0; i < local.length; i += 400) {
+    const r = await api.getThumbs(local.slice(i, i + 400));
+    for (const [p, b64] of Object.entries(r.ready)) setThumb(p, b64ToThumb(b64));
+    for (const p of r.decode) (visible ? decodeQ.hi : decodeQ.lo).push(p);
+  }
+  pumpDecode();
+  images.forEach(imageThumb);
+}
+function promote(p) { const k = decodeQ.lo.indexOf(p); if (k >= 0) { decodeQ.lo.splice(k, 1); decodeQ.hi.push(p); } }
+api.on('thumbs:ready', (batch) => {
+  for (const [p, b64] of Object.entries(batch)) {
+    if (b64) setThumb(p, b64ToThumb(b64)); else decodeQ.lo.push(p); // not a WAV we can read directly
+  }
+  pumpDecode();
+});
+
+// Non-WAV files: decode one at a time with Web Audio, then cache on disk.
+async function pumpDecode() {
+  if (decodeQ.busy) return;
+  decodeQ.busy = true;
+  for (;;) {
+    const p = decodeQ.hi.shift() || decodeQ.lo.shift();
+    if (!p) break;
+    if (thumbs.has(p) || thumbFailed.has(p)) continue;
+    try {
+      const buf = await api.audioBytes({ path: p });
+      if (!buf) { thumbFailed.add(p); continue; }
+      actx = actx || new AudioContext();
+      const t = thumbFromBuffer(await actx.decodeAudioData(buf));
+      setThumb(p, t);
+      api.putThumb(p, thumbToB64(t));
+    } catch { thumbFailed.add(p); }
+    await new Promise((r) => setTimeout(r, 8)); // stay out of the way of scrolling and playback
+  }
+  decodeQ.busy = false;
+}
+
+// Freesound: read the waveform image it provides and redraw it in our style.
+async function imageThumb(it) {
+  try {
+    const buf = await api.imageBytes(it.waveformImage); if (!buf) return;
+    const bmp = await createImageBitmap(new Blob([buf]));
+    const cv = new OffscreenCanvas(bmp.width, bmp.height), g = cv.getContext('2d');
+    g.drawImage(bmp, 0, 0);
+    const { data, width, height } = g.getImageData(0, 0, bmp.width, bmp.height);
+    const px = (x, y) => (y * width + x) * 4, bg = px(1, 1);
+    const isWave = (o) => (data[o + 3] > 40) !== (data[bg + 3] > 40) ||
+      Math.abs(data[o] - data[bg]) + Math.abs(data[o + 1] - data[bg + 1]) + Math.abs(data[o + 2] - data[bg + 2]) > 90;
+    const mid = height / 2, hts = new Float32Array(width);
+    for (let x = 0; x < width; x++) {
+      let top = -1, bot = -1;
+      for (let y = 0; y < height; y++) if (isWave(px(x, y))) { if (top < 0) top = y; bot = y; }
+      hts[x] = top < 0 ? 0 : Math.min(1, Math.max(mid - top, bot - mid) / mid);
+    }
+    setThumb(it.id, thumbFromHeights(hts));
+  } catch { thumbFailed.add(it.id); }
+}
+
+// ---------- click / scrub inside a row's waveform ----------
+function seekTo(pos) {
+  if (audio.readyState >= 1) { try { audio.currentTime = pos; } catch {} }
+  else audio.addEventListener('loadedmetadata', () => { try { audio.currentTime = pos; } catch {} }, { once: true });
+}
+function thumbDown(e, th) {
+  e.preventDefault(); // also stops the row being dragged out to Resolve
+  const row = th.closest('.row'), i = +row.dataset.i, it = S.list[i]; if (!it) return;
+  const rect = th.getBoundingClientRect();
+  $('#list').focus();
+  const isCur = !!(S.current && S.current.id === it.id);
+  const wasPlaying = isCur && !audio.paused;
+  if (!S.sel.has(i) || S.sel.size > 1) { S.sel.clear(); S.sel.add(i); S.anchor = i; }
+  S.cursor = i;
+  let pos = null, moved = false, lastGrain = 0, ready = isCur, released = false, lastX = e.clientX;
+  const startX = e.clientX;
+  const at = (x) => {
+    const dur = curDuration() || it.duration || 0; if (!dur) return;
+    pos = Math.min(dur, Math.max(0, (x - rect.left) / rect.width * dur));
+    if (ready) { seekTo(pos); drawWave(); }
+  };
+  const finish = () => {
+    if (pos != null) seekTo(pos);
+    if (!moved || wasPlaying) audio.play().catch(() => {}); // a click plays from there; a scrub leaves it as it was
+    drawWave();
+  };
+  audio.pause();
+  document.body.classList.add('scrubbing');
+  at(e.clientX);
+  if (!isCur) {
+    load(it, false).then(() => { if (S.current !== it) return; ready = true; at(lastX); if (released) finish(); });
+    renderRows();
+  } else renderRows();
+  const move = (ev) => {
+    lastX = ev.clientX;
+    if (!moved && Math.abs(ev.clientX - startX) < 3) return;
+    moved = true;
+    at(ev.clientX);
+    const now = performance.now();
+    if (ready && pos != null && now - lastGrain > 40) { lastGrain = now; playGrain(pos); }
+  };
+  const up = () => {
+    window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
+    document.body.classList.remove('scrubbing');
+    released = true;
+    if (ready) finish();
+  };
+  window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
 }
 
 // ---------- drag & resolve ----------
@@ -880,6 +969,7 @@ async function rescan() {
   const files = await api.scan();
   S.scanning = null;
   setFiles(files);
+  setTimeout(() => wantThumbs(S.files, false), 1500); // the rest of the library, quietly
   renderTree();
   refresh({ keepSel: true });
 }
@@ -1066,6 +1156,7 @@ let rowDown = null;
 $('#rows').addEventListener('mousedown', (e) => {
   rowDown = null;
   if (e.button !== 0) return; // right-click is handled by the context menu, without playing
+  const th = e.target.closest('.thumb'); if (th) { thumbDown(e, th); return; }
   const row = e.target.closest('.row'); if (!row) return;
   const i = +row.dataset.i;
   if (e.target.closest('[data-act]')) return;

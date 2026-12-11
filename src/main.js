@@ -15,6 +15,92 @@ let win = null;
 let index = new Map(); // path -> entry
 let scanning = false;
 let metaQueue = [];
+
+// ---------- waveform thumbnails for the list (cached on disk) ----------
+// Each is 200 min/max pairs (both channels merged) as signed bytes, base64: ~540 bytes.
+const THUMB_N = 200;
+const thumbs = { map: new Map(), file: null, timer: null, queue: [], busy: false };
+function loadThumbs() {
+  thumbs.file = path.join(app.getPath('userData'), 'thumbs.json');
+  try { for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(thumbs.file, 'utf8')))) thumbs.map.set(k, v); } catch {}
+}
+function saveThumbs() {
+  clearTimeout(thumbs.timer);
+  thumbs.timer = setTimeout(() => {
+    try { const tmp = thumbs.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(thumbs.map))); fs.renameSync(tmp, thumbs.file); } catch {}
+  }, 1500);
+}
+function encodeThumb(mn, mx) {
+  const out = Buffer.alloc(mn.length * 2), q = (v) => Math.max(-127, Math.min(127, Math.round(v * 127)));
+  for (let i = 0; i < mn.length; i++) { out.writeInt8(q(mn[i]), i * 2); out.writeInt8(q(mx[i]), i * 2 + 1); }
+  return out.toString('base64');
+}
+// Reads a WAV straight from disk (no decoding): PCM 8/16/24/32-bit and 32/64-bit float.
+async function wavThumb(file, n = THUMB_N) {
+  const fh = await fsp.open(file, 'r');
+  try {
+    const size = (await fh.stat()).size, hb = Buffer.alloc(12);
+    await fh.read(hb, 0, 12, 0);
+    if (!['RIFF', 'RF64'].includes(hb.toString('ascii', 0, 4)) || hb.toString('ascii', 8, 12) !== 'WAVE') return null;
+    let off = 12, fmt = null, dataOff = -1, dataLen = 0;
+    while (off + 8 <= size) {
+      const ch = Buffer.alloc(8); await fh.read(ch, 0, 8, off);
+      const id = ch.toString('ascii', 0, 4), len = ch.readUInt32LE(4);
+      if (id === 'fmt ') {
+        const fb = Buffer.alloc(Math.min(len, 64)); await fh.read(fb, 0, fb.length, off + 8);
+        let format = fb.readUInt16LE(0);
+        if (format === 0xfffe && fb.length >= 26) format = fb.readUInt16LE(24); // WAVE_FORMAT_EXTENSIBLE
+        fmt = { format, chans: fb.readUInt16LE(2), align: fb.readUInt16LE(12), bits: fb.readUInt16LE(14) };
+      } else if (id === 'data') {
+        dataOff = off + 8;
+        dataLen = len === 0xffffffff || dataOff + len > size ? size - dataOff : len;
+        break;
+      }
+      off += 8 + len + (len & 1);
+    }
+    if (!fmt || dataOff < 0 || !fmt.align) return null;
+    const { format, chans, align, bits } = fmt, bps = bits / 8;
+    const read = format === 1 && bits === 16 ? (b, o) => b.readInt16LE(o) / 32768
+      : format === 1 && bits === 24 ? (b, o) => b.readIntLE(o, 3) / 8388608
+      : format === 1 && bits === 32 ? (b, o) => b.readInt32LE(o) / 2147483648
+      : format === 1 && bits === 8 ? (b, o) => (b[o] - 128) / 128
+      : format === 3 && bits === 32 ? (b, o) => b.readFloatLE(o)
+      : format === 3 && bits === 64 ? (b, o) => b.readDoubleLE(o) : null;
+    if (!read) return null;
+    const frames = Math.floor(dataLen / align); if (!frames) return null;
+    const mn = new Float32Array(n), mx = new Float32Array(n);
+    const stride = Math.max(1, Math.floor(frames / (n * 400)));        // long files: sample sparsely
+    const chunk = Math.max(stride, Math.floor((1 << 20) / align / stride) * stride);
+    const buf = Buffer.alloc(chunk * align), nc = Math.min(chans, 2);
+    for (let f0 = 0; f0 < frames; f0 += chunk) {
+      const { bytesRead } = await fh.read(buf, 0, Math.min(chunk, frames - f0) * align, dataOff + f0 * align);
+      const got = Math.floor(bytesRead / align);
+      for (let f = 0; f < got; f += stride) {
+        const b = Math.min(n - 1, Math.floor((f0 + f) * n / frames)), base = f * align;
+        for (let c = 0; c < nc; c++) { const v = read(buf, base + c * bps); if (v < mn[b]) mn[b] = v; if (v > mx[b]) mx[b] = v; }
+      }
+    }
+    return encodeThumb(mn, mx);
+  } finally { await fh.close(); }
+}
+async function pumpThumbs() {
+  if (thumbs.busy) return;
+  thumbs.busy = true;
+  let ready = {}, count = 0;
+  const flush = () => { if (count) send('thumbs:ready', ready); ready = {}; count = 0; };
+  while (thumbs.queue.length) {
+    const p = thumbs.queue.shift(), e = index.get(p);
+    if (!e) continue;
+    let d = null;
+    try { d = await wavThumb(p); } catch {}
+    if (d) { thumbs.map.set(p, { s: e.size, m: e.mtime, d }); ready[p] = d; }
+    else ready[p] = null; // the renderer decodes it instead
+    if (++count >= 25) flush();
+  }
+  flush();
+  saveThumbs();
+  thumbs.busy = false;
+}
 let metaRunning = false;
 
 // ---------- helpers ----------
@@ -77,6 +163,8 @@ async function scanLibrary() {
     }
     index = new Map(out.map((e) => [e.path, e]));
     store.saveIndex(index);
+    for (const k of thumbs.map.keys()) if (!index.has(k)) thumbs.map.delete(k);
+    saveThumbs();
     queueMeta(out.filter((e) => e.duration == null));
   } finally {
     scanning = false;
@@ -210,6 +298,7 @@ function migrateOldSettings() {
 app.whenReady().then(async () => {
   store.init(app.getPath('userData'), process.env.SB_DOCUMENTS || app.getPath('documents'));
   index = store.loadIndex();
+  loadThumbs();
   online.setFetch(process.env.SB_TEST_FETCH ? require(process.env.SB_TEST_FETCH) : (url, opts) => net.fetch(url, opts));
   const dl = store.get().settings.downloadDir;
   try { await fsp.mkdir(dl, { recursive: true }); } catch {}
@@ -313,6 +402,30 @@ ipcMain.handle('menu:popup', (e, items) => new Promise((resolve) => {
   });
 }));
 ipcMain.handle('shell:open', (_e, url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
+
+// Thumbnails: return cached ones; WAVs are read here in the background, other formats
+// are handed back to the renderer to decode with Web Audio.
+ipcMain.handle('thumbs:get', (_e, paths) => {
+  const ready = {}, decode = [];
+  for (const p of paths || []) {
+    const e = index.get(p); if (!e) continue;
+    const c = thumbs.map.get(p);
+    if (c && c.s === e.size && c.m === e.mtime) ready[p] = c.d;
+    else if (['wav', 'bwf'].includes(e.ext)) { if (!thumbs.queue.includes(p)) thumbs.queue.push(p); }
+    else decode.push(p);
+  }
+  pumpThumbs();
+  return { ready, decode };
+});
+ipcMain.handle('thumbs:put', (_e, { path: p, data }) => {
+  const e = index.get(p);
+  if (e && typeof data === 'string' && data.length < 2000) { thumbs.map.set(p, { s: e.size, m: e.mtime, d: data }); saveThumbs(); }
+});
+// Waveform images that come with Freesound results (fetched here: the CDN may not allow CORS).
+ipcMain.handle('image:bytes', async (_e, url) => {
+  if (!/^https:\/\/([a-z0-9-]+\.)*freesound\.org\//.test(url)) return null;
+  try { const r = await online.fetch(url); return r.ok ? await r.arrayBuffer() : null; } catch { return null; }
+});
 
 ipcMain.handle('sources:check', async (_e, { id, key }) => online.checkSource(id, key));
 
