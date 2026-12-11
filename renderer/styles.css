@@ -29,10 +29,19 @@
   --toast-err-line: #6b3a33;
   --toast-ok-line: #2f5a3d;
   --thumb: #34343b;
-  --wave-bg: #151518;
-  --wave-bar: #4a4a53;
-  --wave-empty: #2f2f35;
+  --wave-bg: #141416;
   --wave-hover: rgba(255,255,255,.35);
+  --ruler-bg: #1d1d21;
+  --ruler-tick: #4c4c55;
+  --ruler-text: #8d8d96;
+  --clip-bg: #24543f;
+  --clip-head: #1c4433;
+  --clip-edge: #3f8c69;
+  --clip-text: rgba(230,255,240,.85);
+  --clip-wave: #8fdcb0;
+  --clip-center: rgba(0,0,0,.28);
+  --clip-played: rgba(255,255,255,.07);
+  --playhead: #ff4b3e;
   --shadow: rgba(0,0,0,.45);
   --backdrop: rgba(0,0,0,.55);
   color-scheme: dark;
@@ -69,10 +78,19 @@
   --toast-err-line: #e6a79f;
   --toast-ok-line: #9fd1b0;
   --thumb: #c9c9d1;
-  --wave-bg: #ececf0;
-  --wave-bar: #a9a9b4;
-  --wave-empty: #d6d6dd;
+  --wave-bg: #e9e9ee;
   --wave-hover: rgba(0,0,0,.35);
+  --ruler-bg: #dedee4;
+  --ruler-tick: #a4a4ae;
+  --ruler-text: #5b5b64;
+  --clip-bg: #3e8a66;
+  --clip-head: #32765a;
+  --clip-edge: #2f6e52;
+  --clip-text: rgba(255,255,255,.92);
+  --clip-wave: #d4f7e2;
+  --clip-center: rgba(0,0,0,.18);
+  --clip-played: rgba(255,255,255,.12);
+  --playhead: #e0342a;
   --shadow: rgba(30,30,40,.18);
   --backdrop: rgba(20,20,30,.35);
   color-scheme: light;
@@ -94,7 +112,7 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; }
 #app {
   display: grid;
   grid-template-columns: 240px 1fr;
-  grid-template-rows: 48px 1fr 84px;
+  grid-template-rows: 48px 1fr 104px;
   grid-template-areas: "top top" "side main" "player player";
   height: 100vh;
 }
@@ -275,8 +293,9 @@ body:not(.tab-online) .online-only { display: none; }
 .now { width: 210px; flex: none; min-width: 0; }
 .now-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .now-meta { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
-.wave-wrap { flex: 1; min-width: 160px; position: relative; height: 58px; }
-#wave { width: 100%; height: 46px; display: block; cursor: pointer; border-radius: 4px; background: var(--wave-bg); }
+.wave-wrap { flex: 1; min-width: 160px; position: relative; height: 86px; }
+#wave { width: 100%; height: 72px; display: block; cursor: text; border-radius: 5px; background: var(--wave-bg); }
+body.scrubbing, body.scrubbing #wave { cursor: ew-resize; }
 .times { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums; margin-top: 1px; }
 .pcontrols { display: flex; align-items: center; gap: 4px; flex: none; }
 #vol { width: 80px; accent-color: var(--accent); }

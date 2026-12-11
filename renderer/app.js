@@ -488,7 +488,10 @@ function ensureVisible(i) {
 const audio = new Audio();
 audio.preload = 'auto';
 let peaks = null, loadToken = 0, actx = null;
+let curBuffer = null;            // decoded audio of the current sound, used for scrubbing
 const peakCache = new Map();
+const bufCache = new Map();      // a few recent decoded sounds, so re-selecting is instant
+const remember = (map, k, v, max) => { map.delete(k); map.set(k, v); if (map.size > max) map.delete(map.keys().next().value); };
 
 function srcFor(it) {
   if (it.kind === 'local') return { url: it.url, bytes: { path: it.path } };
@@ -508,20 +511,21 @@ async function load(it, autoplay) {
   $('#nowMeta').textContent = metaLine(it);
   updatePlayerButtons();
   peaks = peakCache.get(it.id) || null;
+  curBuffer = bufCache.get(it.id) || null;
   drawWave();
-  if (!peaks) {
+  if (!curBuffer) {
     try {
       const buf = await api.audioBytes(src.bytes);
       if (tok !== loadToken || !buf) return;
       actx = actx || new AudioContext();
       const ab = await actx.decodeAudioData(buf);
       if (tok !== loadToken) return;
-      peaks = computePeaks(ab, 900);
-      peakCache.set(it.id, peaks);
-      if (peakCache.size > 300) peakCache.delete(peakCache.keys().next().value);
+      curBuffer = ab;
+      remember(bufCache, it.id, ab, 6);
+      if (!peaks) { peaks = computePeaks(ab, 2048); remember(peakCache, it.id, peaks, 300); }
       if (it.duration == null || it.duration === 0) { it.duration = ab.duration; $('#nowMeta').textContent = metaLine(it); renderRows(); }
       drawWave();
-    } catch { /* undecodable — keep flat line */ }
+    } catch { /* undecodable: the clip is drawn without a waveform */ }
   }
 }
 
@@ -536,20 +540,24 @@ function metaLine(it) {
   return [it.creator || 'Unknown', it.license, it.sourceLabel].filter(Boolean).join(' · ');
 }
 
+// Per-channel min/max envelope at true level, like Resolve's clip waveforms.
 function computePeaks(ab, n) {
   const chans = [];
-  for (let c = 0; c < Math.min(ab.numberOfChannels, 2); c++) chans.push(ab.getChannelData(c));
-  const len = chans[0].length, step = Math.max(1, Math.floor(len / n));
-  const out = new Float32Array(n);
-  let max = 0;
-  for (let i = 0; i < n; i++) {
-    let m = 0;
-    const s = i * step, e = Math.min(len, s + step);
-    for (const d of chans) for (let k = s; k < e; k += 4) { const v = Math.abs(d[k]); if (v > m) m = v; }
-    out[i] = m; if (m > max) max = m;
+  const nc = Math.min(ab.numberOfChannels, 2);
+  for (let c = 0; c < nc; c++) {
+    const d = ab.getChannelData(c);
+    const step = Math.max(1, d.length / n);
+    const stride = Math.max(1, Math.floor(step / 96)); // sample long files sparsely
+    const min = new Float32Array(n), max = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      let lo = 0, hi = 0;
+      const a = Math.floor(i * step), b = Math.min(d.length, Math.floor((i + 1) * step));
+      for (let k = a; k < b; k += stride) { const v = d[k]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      min[i] = lo; max[i] = hi;
+    }
+    chans.push({ min, max });
   }
-  if (max > 0) for (let i = 0; i < n; i++) out[i] /= max;
-  return out;
+  return { n, chans };
 }
 
 let hoverX = null;
@@ -558,7 +566,12 @@ let C = {};
 function readThemeColors() {
   const cs = getComputedStyle(document.documentElement);
   const v = (n) => cs.getPropertyValue(n).trim();
-  C = { accent: v('--accent'), accent2: v('--accent-2'), bar: v('--wave-bar'), empty: v('--wave-empty'), hover: v('--wave-hover') };
+  C = {
+    bg: v('--wave-bg'), rulerBg: v('--ruler-bg'), tick: v('--ruler-tick'), text: v('--ruler-text'),
+    clip: v('--clip-bg'), clipHead: v('--clip-head'), clipEdge: v('--clip-edge'), clipText: v('--clip-text'),
+    wave: v('--clip-wave'), center: v('--clip-center'), played: v('--clip-played'),
+    playhead: v('--playhead'), hover: v('--wave-hover'),
+  };
 }
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
@@ -566,32 +579,110 @@ function applyTheme(theme) {
   readThemeColors();
   drawWave();
 }
+const RULER_H = 15, HEAD_H = 13;
+const TICK_STEPS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+function rulerLabel(t, step) {
+  if (step < 1) return t.toFixed(step < 0.1 ? 2 : 1) + 's';
+  const m = Math.floor(t / 60), sec = Math.round(t % 60);
+  return `${m}:${String(sec).padStart(2, '0')}`;
+}
+function curDuration() { return audio.duration || (curBuffer && curBuffer.duration) || (S.current && S.current.duration) || 0; }
+
 function drawWave() {
   const cv = $('#wave');
   const dpr = window.devicePixelRatio || 1;
   const w = cv.clientWidth, h = cv.clientHeight;
-  if (cv.width !== w * dpr || cv.height !== h * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   const g = cv.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, w, h);
-  const dur = audio.duration || (S.current && S.current.duration) || 0;
-  const prog = dur ? audio.currentTime / dur : 0;
-  const mid = h / 2;
-  const bar = 2, gap = 1, nb = Math.floor(w / (bar + gap));
-  for (let i = 0; i < nb; i++) {
-    const x = i * (bar + gap);
-    const v = peaks ? peaks[Math.floor((i / nb) * peaks.length)] : 0.02;
-    const bh = Math.max(1, v * (h - 6));
-    g.fillStyle = x / w < prog ? C.accent : peaks ? C.bar : C.empty;
-    g.fillRect(x, mid - bh / 2, bar, bh);
-  }
+  g.fillStyle = C.bg; g.fillRect(0, 0, w, h);
+  const dur = curDuration();
+  const pad = 6, cw = w - pad * 2;                 // clip spans the track with a little margin
+  const xAt = (t) => pad + (dur ? (t / dur) * cw : 0);
+
+  // Ruler with ticks and time labels
+  g.fillStyle = C.rulerBg; g.fillRect(0, 0, w, RULER_H);
   if (dur) {
-    g.fillStyle = C.accent2;
-    g.fillRect(Math.round(prog * w), 0, 1, h);
+    const pps = cw / dur;
+    const step = TICK_STEPS.find((s) => s * pps >= 64) || 600;
+    const minor = step / 5;
+    g.fillStyle = C.tick;
+    for (let t = 0; t <= dur + 1e-6; t += minor) {
+      const major = Math.abs(t / step - Math.round(t / step)) < 1e-6;
+      const x = Math.round(xAt(t)) + 0.5;
+      g.fillRect(x - 0.5, major ? 2 : RULER_H - 5, 1, major ? RULER_H - 2 : 5);
+    }
+    g.fillStyle = C.text; g.font = '9px -apple-system, "Segoe UI", sans-serif'; g.textBaseline = 'top';
+    for (let t = 0; t <= dur + 1e-6; t += step) {
+      const x = xAt(t) + 3;
+      if (x < w - 24) g.fillText(rulerLabel(t, step), x, 2);
+    }
   }
-  if (hoverX != null) { g.fillStyle = C.hover; g.fillRect(hoverX, 0, 1, h); }
+
+  // Clip body
+  const top = RULER_H + 3, bottom = h - 3, ch = bottom - top;
+  if (S.current) {
+    const x0 = pad, x1 = dur ? xAt(dur) : w - pad;
+    g.fillStyle = C.clip; roundRect(g, x0, top, x1 - x0, ch, 3); g.fill();
+    g.save(); roundRect(g, x0, top, x1 - x0, ch, 3); g.clip();
+    g.fillStyle = C.clipHead; g.fillRect(x0, top, x1 - x0, HEAD_H);
+    g.fillStyle = C.clipText; g.font = '600 9.5px -apple-system, "Segoe UI", sans-serif'; g.textBaseline = 'middle';
+    g.fillText(S.current.kind === 'local' ? S.current.name : S.current.title, x0 + 5, top + HEAD_H / 2 + 0.5, Math.max(10, x1 - x0 - 10));
+
+    // Lanes: one per channel, waveform mirrored around each lane's centre line
+    const lanesTop = top + HEAD_H, lanesH = ch - HEAD_H;
+    const nch = peaks ? peaks.chans.length : 1;
+    const laneH = lanesH / nch;
+    for (let c = 0; c < nch; c++) {
+      const mid = lanesTop + laneH * c + laneH / 2;
+      const amp = laneH / 2 - 1.5;
+      if (c > 0) { g.fillStyle = C.clipHead; g.fillRect(x0, lanesTop + laneH * c, x1 - x0, 1); }
+      g.fillStyle = C.center; g.fillRect(x0, Math.round(mid), x1 - x0, 1);
+      if (!peaks) continue;
+      const { min, max } = peaks.chans[c];
+      const n = peaks.n, cols = Math.max(1, Math.round(x1 - x0));
+      g.beginPath();
+      const lo = new Float32Array(cols);
+      for (let px = 0; px < cols; px++) {
+        const a = Math.floor(px / cols * n), b = Math.max(a + 1, Math.floor((px + 1) / cols * n));
+        let hi = 0, l = 0;
+        for (let k = a; k < b && k < n; k++) { if (max[k] > hi) hi = max[k]; if (min[k] < l) l = min[k]; }
+        lo[px] = l;
+        const y = mid - Math.max(0.5, hi * amp);
+        px === 0 ? g.moveTo(x0 + px, y) : g.lineTo(x0 + px, y);
+      }
+      for (let px = cols - 1; px >= 0; px--) g.lineTo(x0 + px, mid + Math.max(0.5, -lo[px] * amp));
+      g.closePath();
+      g.fillStyle = C.wave; g.fill();
+    }
+    // Played part: subtle highlight, like the area left of Resolve's playhead
+    if (dur) { g.fillStyle = C.played; g.fillRect(x0, lanesTop, xAt(audio.currentTime || 0) - x0, lanesH); }
+    g.restore();
+    g.strokeStyle = C.clipEdge; g.lineWidth = 1; roundRect(g, x0 + 0.5, top + 0.5, x1 - x0 - 1, ch - 1, 3); g.stroke();
+  }
+
+  // Hover line
+  if (hoverX != null && dur) { g.fillStyle = C.hover; g.fillRect(Math.round(hoverX), RULER_H, 1, h - RULER_H); }
+
+  // Playhead: red line with a marker on the ruler, as in Resolve
+  if (dur) {
+    const x = Math.round(xAt(audio.currentTime || 0)) + 0.5;
+    g.fillStyle = C.playhead;
+    g.fillRect(x - 0.5, 0, 1.5, h);
+    g.beginPath(); g.moveTo(x - 5, 0); g.lineTo(x + 5, 0); g.lineTo(x + 5, 6); g.lineTo(x, 11); g.lineTo(x - 5, 6); g.closePath(); g.fill();
+  }
   $('#tCur').textContent = fmtTime(audio.currentTime || 0);
   $('#tDur').textContent = fmtTime(dur);
+}
+
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+  g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+  g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y);
+  g.closePath();
 }
 
 function tick() { drawWave(); if (!audio.paused) requestAnimationFrame(tick); }
@@ -821,23 +912,38 @@ $('#listhead').addEventListener('click', (e) => {
 $('#list').addEventListener('scroll', () => requestAnimationFrame(renderRows));
 window.addEventListener('resize', () => { renderRows(); drawWave(); });
 
+// Remembered between mousedown and click: the row is re-rendered in between.
+let rowDown = null;
 $('#rows').addEventListener('mousedown', (e) => {
+  rowDown = null;
   const row = e.target.closest('.row'); if (!row) return;
   const i = +row.dataset.i;
-  const act = e.target.closest('[data-act]');
-  if (act) return;
+  if (e.target.closest('[data-act]')) return;
   $('#list').focus();
+  const mods = e.shiftKey || e.metaKey || e.ctrlKey;
+  rowDown = { i, x: e.clientX, y: e.clientY, mods, wasCurrent: !!(S.current && S.list[i] && S.current.id === S.list[i].id) };
   // Keep a multi-selection intact when starting a drag from inside it.
-  if (S.sel.has(i) && S.sel.size > 1 && !e.shiftKey && !(e.metaKey || e.ctrlKey)) { row.dataset.pending = '1'; return; }
+  if (S.sel.has(i) && S.sel.size > 1 && !mods) { rowDown.pending = true; return; }
   setCursor(i, { extend: e.shiftKey, toggle: e.metaKey || e.ctrlKey });
 });
 $('#rows').addEventListener('click', async (e) => {
-  const row = e.target.closest('.row'); if (!row) return;
-  const it = S.list[+row.dataset.i];
   const act = e.target.closest('[data-act]');
-  if (act && act.dataset.act === 'fav') return toggleFav(it);
-  if (act && act.dataset.act === 'download') return downloadItem(it);
-  if (row.dataset.pending) setCursor(+row.dataset.i);
+  if (act) {
+    const row = e.target.closest('.row');
+    const it = row && S.list[+row.dataset.i];
+    if (it && act.dataset.act === 'fav') return toggleFav(it);
+    if (it && act.dataset.act === 'download') return downloadItem(it);
+    return;
+  }
+});
+// Handled on mouseup, not click: the row is re-rendered on mousedown, and Chromium
+// skips the click event when the element pressed on has been replaced.
+$('#rows').addEventListener('mouseup', (e) => {
+  const d = rowDown; rowDown = null;
+  if (!d || e.button !== 0 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
+  if (d.pending) { setCursor(d.i); return; }
+  // Clicking the sound that's already loaded pauses it; clicking again resumes.
+  if (d.wasCurrent && !d.mods) togglePlay();
 });
 $('#rows').addEventListener('dblclick', (e) => {
   const row = e.target.closest('.row'); if (!row || e.target.closest('[data-act]')) return;
@@ -871,15 +977,56 @@ $('#autoBtn').addEventListener('click', async (e) => { const on = e.currentTarge
 $('#vol').addEventListener('input', (e) => { audio.volume = +e.target.value; });
 $('#vol').addEventListener('change', (e) => api.setSettings({ volume: +e.target.value }));
 const wave = $('#wave');
+// Audible scrubbing: while dragging, play a short, faded snippet of the sound under the cursor.
+function playGrain(pos) {
+  if (!curBuffer || !actx) return;
+  if (actx.state === 'suspended') actx.resume();
+  const len = 0.08, t = actx.currentTime, vol = audio.volume;
+  const src = actx.createBufferSource(); src.buffer = curBuffer;
+  const gain = actx.createGain();
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(vol, t + 0.008);
+  gain.gain.setValueAtTime(vol, t + len - 0.02);
+  gain.gain.linearRampToValueAtTime(0, t + len);
+  src.connect(gain).connect(actx.destination);
+  src.start(t, Math.max(0, Math.min(pos, curBuffer.duration - 0.01)), len);
+}
+function posFromX(clientX) {
+  const r = wave.getBoundingClientRect(), pad = 6, dur = curDuration();
+  return Math.min(dur, Math.max(0, (clientX - r.left - pad) / (r.width - pad * 2) * dur));
+}
 wave.addEventListener('mousedown', (e) => {
-  const dur = audio.duration; if (!dur) return;
-  const seek = (ev) => { const r = wave.getBoundingClientRect(); audio.currentTime = Math.min(dur, Math.max(0, (ev.clientX - r.left) / r.width * dur)); drawWave(); };
-  seek(e);
-  if (audio.paused) audio.play().catch(() => {});
-  const up = () => { window.removeEventListener('mousemove', seek); window.removeEventListener('mouseup', up); };
-  window.addEventListener('mousemove', seek); window.addEventListener('mouseup', up);
+  if (!S.current || !curDuration()) return;
+  e.preventDefault();
+  const wasPlaying = !audio.paused;
+  const startX = e.clientX;
+  let moved = false, lastGrain = 0;
+  audio.pause();
+  const to = (ev) => {
+    const pos = posFromX(ev.clientX);
+    try { audio.currentTime = pos; } catch {}
+    hoverX = null;
+    drawWave();
+    return pos;
+  };
+  to(e);
+  document.body.classList.add('scrubbing');
+  const move = (ev) => {
+    if (!moved && Math.abs(ev.clientX - startX) < 3) return;
+    moved = true;
+    const pos = to(ev);
+    const now = performance.now();
+    if (now - lastGrain > 40) { lastGrain = now; playGrain(pos); }
+  };
+  const up = () => {
+    window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
+    document.body.classList.remove('scrubbing');
+    // A plain click plays from that point; after a scrub, carry on as before.
+    if (!moved || wasPlaying) audio.play().catch(() => {});
+  };
+  window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
 });
-wave.addEventListener('mousemove', (e) => { hoverX = e.offsetX; if (audio.paused) drawWave(); });
+wave.addEventListener('mousemove', (e) => { if (document.body.classList.contains('scrubbing')) return; hoverX = e.offsetX; if (audio.paused) drawWave(); });
 wave.addEventListener('mouseleave', () => { hoverX = null; if (audio.paused) drawWave(); });
 $('#poolBtn').addEventListener('click', () => sendToResolve('import'));
 $('#headBtn').addEventListener('click', () => sendToResolve('playhead'));

@@ -87,6 +87,9 @@ Tip: turn on **Keep window on top** in Settings to float the browser over Resolv
 | `/` or `Ctrl/⌘+F` | Search |
 | `↑ ↓` (Shift to extend) | Browse (auto-plays) |
 | `Space` / `Enter` | Play-pause / restart |
+| Click the playing sound | Pause / resume |
+| Drag in the waveform | Scrub (you hear the sound under the cursor) |
+| Click in the waveform | Play from that point |
 | `← →` (Shift = 5 s) | Scrub 1 s |
 | `F` · `L` · `D` | Favorite · Loop · Download |
 | `I` · `P` | Import to media pool · Place at playhead |
