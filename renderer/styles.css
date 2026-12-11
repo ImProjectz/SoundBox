@@ -376,12 +376,9 @@ menu { display: flex; justify-content: flex-end; gap: 8px; margin: 14px 0 0; pad
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* ---------- categories ---------- */
-.cat-item .glyph { flex: none; opacity: .75; }
-.cat-item.active .glyph, .cat-item:hover .glyph { opacity: 1; }
 .cat-item > span { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cat-item > span > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-sub { color: var(--dim); font-size: 10.5px; margin: 8px 10px 2px; text-transform: uppercase; letter-spacing: .05em; }
-.glyph rect { fill: currentColor; }
 .cat-chip {
   flex: none; display: inline-flex; align-items: center; gap: 4px;
   background: var(--sel); color: var(--accent-2); border: 1px solid var(--sel-line); border-radius: 5px;
@@ -400,9 +397,6 @@ body.has-cat #catSeg { display: none; }
   padding: 12px 12px 11px; cursor: pointer; text-align: left; color: var(--text);
 }
 .tile:hover { border-color: var(--sel-line); background: var(--tile-hover); }
-.tile:hover .glyph { color: var(--accent-2); }
-.tile .glyph { color: var(--accent); }
-.tile.music .glyph { color: var(--blue); }
 .tile b { font-weight: 600; font-size: 12.5px; }
 .tile small { color: var(--dim); font-size: 11px; line-height: 1.35; }
 .linkish { background: none; border: 0; color: var(--accent-2); cursor: pointer; padding: 0; font: inherit; }
@@ -495,3 +489,10 @@ dialog label:has(.src-status) { position: relative; }
 .h-meta { display: flex; justify-content: flex-end; gap: 5px; white-space: nowrap; }
 .h-wave { padding-left: 2px; }
 .dl { padding: 2px 7px; }
+
+/* category icons on the tiles */
+.tile-ic { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.tile.music .tile-ic { color: var(--blue); background: color-mix(in srgb, var(--blue) 14%, transparent); }
+.tile:hover .tile-ic { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.tile.music:hover .tile-ic { background: color-mix(in srgb, var(--blue) 24%, transparent); }

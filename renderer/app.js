@@ -79,26 +79,33 @@ function buildCatRx() {
   S.catRx = S.categories.map((c) => ({ id: c.id, rx: new RegExp('\\b(?:' + c.terms.map(escRx).join('|') + ')(?:s|es)?\\b') }));
 }
 
-const SHAPES = {
-  swell: (x) => Math.pow(Math.sin(Math.PI * x), 1.5),
-  spike: (x) => (x < 0.1 ? x / 0.1 : Math.exp(-(x - 0.1) * 5)),
-  rise: (x) => 0.08 + x * x,
-  fall: (x) => 0.08 + (1 - x) * (1 - x),
-  flat: (x) => 0.5 + 0.12 * Math.sin(x * 11),
-  noise: (x, i) => 0.3 + 0.45 * Math.abs(Math.sin(i * 12.9898) * 43758.5453 % 1),
-  steps: (x) => (Math.floor(x * 6) % 2 ? 0.85 : 0.3),
-  pulse: (x) => { const f = (x * 4) % 1; return f < 0.3 ? 0.95 - f * 2.4 : 0.12; },
+// Line icons for the categories (tiles and sidebars).
+const CAT_ICONS = {
+  "whoosh": "<path d=\"M3 9h10.5a3 3 0 1 0-3-3\"/><path d=\"M3 13h15a3 3 0 1 1-3 3\"/><path d=\"M3 17h6\"/>",
+  "impact": "<path d=\"M12.0 2.5L13.6 8.1L18.7 5.3L15.9 10.4L21.5 12.0L15.9 13.6L18.7 18.7L13.6 15.9L12.0 21.5L10.4 15.9L5.3 18.7L8.1 13.6L2.5 12.0L8.1 10.4L5.3 5.3L10.4 8.1Z\"/>",
+  "riser": "<path d=\"M3 17l6-6 4 4 8-8\"/><path d=\"M15 7h6v6\"/>",
+  "drop": "<path d=\"M3 7l6 6 4-4 8 8\"/><path d=\"M15 17h6v-6\"/>",
+  "transition": "<path d=\"M4 8h15M15 4l4 4-4 4\"/><path d=\"M20 16H5M9 12l-4 4 4 4\"/>",
+  "braam": "<path d=\"M3 11v2a1 1 0 0 0 1 1h2l11 5V5L6 10H4a1 1 0 0 0-1 1z\"/><path d=\"M7 14l1.5 5h3L10 15.4\"/><path d=\"M20 9.5v5\"/>",
+  "pad": "<path d=\"M7 18.5a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 10a4.25 4.25 0 0 1-.5 8.5z\"/>",
+  "ambience": "<path d=\"M3 11l9-7 9 7\"/><path d=\"M5 9.5V20h14V9.5\"/><path d=\"M10 20v-5h4v5\"/>",
+  "glitch": "<path d=\"M13 2L4 14h7l-1 8 9-12h-7z\"/>",
+  "ui": "<path d=\"M5 3l6 16 2.2-6.8L20 10z\"/><path d=\"M13.5 13.5l5 5\"/>",
+  "sting": "<path d=\"M11 3l1.7 4.8L17.5 9.5l-4.8 1.7L11 16l-1.7-4.8L4.5 9.5l4.8-1.7z\"/><path d=\"M18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z\"/>",
+  "foley": "<path d=\"M8 3C6.3 3 5 4.8 5 7.2c0 1.6.7 3 .9 4.8h4.2c.2-1.8.9-3.2.9-4.8C11 4.8 9.7 3 8 3z\"/><path d=\"M6.1 15h3.8v1.3a1.9 1.9 0 0 1-3.8 0z\"/><path d=\"M16 7c1.7 0 3 1.8 3 4.2 0 1.6-.7 3-.9 4.8h-4.2c-.2-1.8-.9-3.2-.9-4.8C13 8.8 14.3 7 16 7z\"/><path d=\"M14.1 19h3.8v.3a1.9 1.9 0 0 1-3.8 0z\"/>",
+  "nature": "<path d=\"M20 4C11 4 5 8 5 15c0 2 .8 3.6 2 5 7 0 13-5 13-16z\"/><path d=\"M4 21c3-6 7-9 11-11\"/>",
+  "crowd": "<circle cx=\"9\" cy=\"8\" r=\"3.2\"/><path d=\"M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6\"/><circle cx=\"17\" cy=\"9\" r=\"2.6\"/><path d=\"M16.5 14.2c2.6.3 4.5 2.4 4.5 5.8\"/>",
+  "cartoon": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 14.5c1 1.4 2.4 2 4 2s3-.6 4-2\"/><path d=\"M9 9.5h.01M15 9.5h.01\" stroke-width=\"2.6\"/>",
+  "tech": "<path d=\"M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z\"/><circle cx=\"12\" cy=\"13\" r=\"3.5\"/>",
+  "m-cinematic": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7.5 4v16M16.5 4v16M3 9h4.5M3 15h4.5M16.5 9H21M16.5 15H21\"/>",
+  "m-upbeat": "<path d=\"M5 15c-1.5 1.5-2 5-2 5s3.5-.5 5-2\"/><path d=\"M9 15l-3-3c1.5-5 6-9 13-9 0 7-4 11.5-9 13z\"/><circle cx=\"14.5\" cy=\"9.5\" r=\"1.8\"/>",
+  "m-chill": "<path d=\"M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z\"/><path d=\"M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16\"/><path d=\"M8 3.5v2.5M12 3.5v2.5\"/>",
+  "m-ambient": "<path d=\"M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z\"/>",
+  "m-electronic": "<rect x=\"5\" y=\"3\" width=\"14\" height=\"18\" rx=\"2\"/><circle cx=\"12\" cy=\"14\" r=\"3.5\"/><path d=\"M12 7.5h.01\" stroke-width=\"2.6\"/>",
+  "m-acoustic": "<path d=\"M19 3l2 2-6.4 6.4\"/><path d=\"M14.6 9.4a3 3 0 0 0-4.2.3c-.6.7-.8 1.6-1.8 2-1 .4-2.5.2-3.7 1.4-1.8 1.8-1.4 4.6.5 6.5s4.7 2.3 6.5.5c1.2-1.2 1-2.7 1.4-3.7.4-1 1.3-1.2 2-1.8a3 3 0 0 0 .3-4.2z\"/><path d=\"M9 15l1 1\"/>"
 };
-function glyph(shape, w = 28, h = 14, n = 9) {
-  const fn = SHAPES[shape] || SHAPES.flat;
-  const bw = w / (n * 1.6);
-  let r = '';
-  for (let i = 0; i < n; i++) {
-    const v = Math.max(0.1, Math.min(1, fn(i / (n - 1), i)));
-    const bh = v * h;
-    r += `<rect x="${(i * w / n).toFixed(1)}" y="${((h - bh) / 2).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="${(bw / 2).toFixed(1)}"/>`;
-  }
-  return `<svg class="glyph" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${r}</svg>`;
+function catIcon(id, size = 16, cls = 'ni') {
+  return `<svg class="${cls}" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CAT_ICONS[id] || '<circle cx="12" cy="12" r="8"/>'}</svg>`;
 }
 
 // ---------- local library ----------
@@ -285,7 +292,7 @@ function renderEmpty() {
 
 function tilesHtml() {
   const group = (kind, title) => `<div class="tile-group"><h4>${title}</h4><div class="tile-grid">${
-    S.categories.filter((c) => c.kind === kind).map((c) => `<button class="tile ${kind}" data-cat="${c.id}">${glyph(c.shape, 46, 20, 13)}<b>${esc(c.name)}</b><small>${esc(c.terms.slice(0, 3).join(', '))}…</small></button>`).join('')
+    S.categories.filter((c) => c.kind === kind).map((c) => `<button class="tile ${kind}" data-cat="${c.id}"><span class="tile-ic">${catIcon(c.id, 20, 'ic')}</span><b>${esc(c.name)}</b><small>${esc(c.terms.slice(0, 3).join(', '))}…</small></button>`).join('')
   }</div></div>`;
   return `<h3>Browse free sounds by category</h3><p>Click a category to hear what's there, or type above to search everything. Every result shows its license.</p>
     ${group('sfx', 'Sound effects')}${group('music', 'Music')}`;
@@ -376,11 +383,11 @@ function renderTree() {
   const present = S.categories.filter((c) => counts[c.id]);
   $('#libCatsSec').hidden = !present.length;
   $('#libCats').innerHTML = present.map((c) => `<button class="nav-item cat-item${v.type === 'cat' && v.id === c.id ? ' active' : ''}" data-cat="${c.id}" title="${esc(c.name)}">
-    <span class="label">${esc(c.name)}</span><em>${counts[c.id]}</em></button>`).join('');
+    ${catIcon(c.id)}<span class="label">${esc(c.name)}</span><em>${counts[c.id]}</em></button>`).join('');
 }
 
 function renderOnlineCats() {
-  const item = (c) => `<button class="nav-item cat-item${S.online.cat === c.id ? ' active' : ''}" data-cat="${c.id}" title="${esc(c.name)}"><span class="label">${esc(c.name)}</span></button>`;
+  const item = (c) => `<button class="nav-item cat-item${S.online.cat === c.id ? ' active' : ''}" data-cat="${c.id}" title="${esc(c.name)}">${catIcon(c.id)}<span class="label">${esc(c.name)}</span></button>`;
   $('#onCatsSfx').innerHTML = S.categories.filter((c) => c.kind === 'sfx').map(item).join('');
   $('#onCatsMusic').innerHTML = S.categories.filter((c) => c.kind === 'music').map(item).join('');
   const c = S.online.cat ? catById(S.online.cat) : null;
