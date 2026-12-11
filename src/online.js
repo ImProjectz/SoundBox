@@ -325,6 +325,13 @@ async function search(q) {
   return res;
 }
 
+// Openverse's precomputed waveform for one result: ~9 KB, and it counts against Openverse's
+// separate thumbnail allowance (20,000/day), not the search limit. Returns 0..1 heights.
+async function openverseWaveform(id) {
+  const j = await getJSON(`https://api.openverse.org/v1/audio/${encodeURIComponent(id)}/waveform/`);
+  return Array.isArray(j.points) && j.points.length ? j.points : null;
+}
+
 // Settings: does this source answer, and is the key accepted? Never throws.
 async function checkSource(id, key) {
   const k = (key || '').trim();
@@ -356,4 +363,4 @@ async function checkSource(id, key) {
   }
 }
 
-module.exports = { search, checkSource, setFetch, fetch: (...a) => doFetch(...a), labelFromUrl, labelFromCode, licenseFlags };
+module.exports = { search, checkSource, openverseWaveform, setFetch, fetch: (...a) => doFetch(...a), labelFromUrl, labelFromCode, licenseFlags };

@@ -469,6 +469,7 @@ async function searchOnline(reset = true) {
     o.items.push(...res.items.filter((i) => !seen.has(i.dup || i.id)).map((i) => ({ ...i, kind: 'online' })));
     if (reset) { o.usedSources = res.sources || [srcLabel()]; o.warnings = res.warnings || []; }
     o.hasMore = res.hasMore;
+    setTimeout(() => wantThumbs(o.items, false), 0);
     o.total = res.total || o.items.length;
   }
   refresh({ keepSel: !reset });
@@ -573,7 +574,7 @@ async function load(it, autoplay) {
       if (!peaks) { peaks = computePeaks(ab, 2048); remember(peakCache, it.id, peaks, 300); }
       if (!thumbs.has(it.id)) {
         const t = thumbFromPeaks(peaks); setThumb(it.id, t);
-        if (it.kind === 'local') api.putThumb(it.path, thumbToB64(t));
+        if (it.kind === 'local') api.putThumb(it.path, thumbToB64(t)); else api.putOnlineThumb(it.id, thumbToB64(t));
       }
       if (it.duration == null || it.duration === 0) { it.duration = ab.duration; $('#nowMeta').textContent = metaLine(it); renderRows(); }
       drawWave();
@@ -771,16 +772,17 @@ function thumbPath(id) {
 
 function thumbHtml(it, isCur) {
   const has = thumbs.has(it.id);
-  const tip = has || it.kind === 'local' || it.waveformImage ? 'Click to play from here · drag to scrub' : 'Play it to see its waveform · click to play from here';
+  const failed = !has && thumbFailed.has(it.id);
+  const tip = failed ? 'No waveform available · click to play from here, drag to scrub' : 'Click to play from here · drag to scrub';
   let svg;
-  if (!has) svg = `<svg viewBox="0 0 199 40" preserveAspectRatio="none"><line class="tw-empty" x1="0" y1="20" x2="199" y2="20" vector-effect="non-scaling-stroke"/></svg>`;
+  if (!has) svg = `<svg viewBox="0 0 199 40" preserveAspectRatio="none"><line class="tw-empty${failed ? '' : ' loading'}" x1="0" y1="20" x2="199" y2="20" vector-effect="non-scaling-stroke"/></svg>`;
   else {
     const d = thumbPath(it.id);
     svg = `<svg viewBox="0 0 199 40" preserveAspectRatio="none"><path class="tw-base" d="${d}"/>` +
       (isCur ? `<clipPath id="tw-clip"><rect class="tw-prog" x="0" y="0" width="0" height="40"/></clipPath><path class="tw-played" d="${d}" clip-path="url(#tw-clip)"/>` : '') +
       `</svg>`;
   }
-  return `<div class="thumb${has ? '' : ' empty'}" title="${tip}">${svg}${isCur ? '<i class="tw-head"></i>' : ''}</div>`;
+  return `<div class="thumb${has ? '' : ' no-wave'}" title="${tip}">${svg}${isCur ? '<i class="tw-head"></i>' : ''}</div>`;
 }
 
 // Orange progress + playhead on the playing row, kept in step with the player.
@@ -793,12 +795,12 @@ function updateRowProgress() {
 
 // Ask for thumbnails of these items (visible rows first, then the rest in the background).
 async function wantThumbs(items, visible) {
-  const local = [], images = [];
+  const local = [], online = [];
   for (const it of items) {
     if (!it || thumbs.has(it.id) || thumbFailed.has(it.id)) continue;
     if (it.kind === 'local') { if (!thumbAsked.has(it.id)) { thumbAsked.add(it.id); local.push(it.path); } else if (visible) promote(it.path); }
-    else if (it.waveformPeaks && !thumbAsked.has(it.id)) { thumbAsked.add(it.id); setThumb(it.id, thumbFromHeights(it.waveformPeaks)); }
-    else if (it.waveformImage && !thumbAsked.has(it.id)) { thumbAsked.add(it.id); images.push(it); }
+    else if (!thumbAsked.has(it.id)) { thumbAsked.add(it.id); online.push(it); }
+    else if (visible) { const k = onlineQ.lo.indexOf(it); if (k >= 0) { onlineQ.lo.splice(k, 1); onlineQ.hi.push(it); } }
   }
   for (let i = 0; i < local.length; i += 400) {
     const r = await api.getThumbs(local.slice(i, i + 400));
@@ -806,7 +808,52 @@ async function wantThumbs(items, visible) {
     for (const p of r.decode) (visible ? decodeQ.hi : decodeQ.lo).push(p);
   }
   pumpDecode();
-  images.forEach(imageThumb);
+  if (online.length) {
+    const cached = await api.getOnlineThumbs(online.map((it) => it.id));
+    for (const it of online) {
+      if (cached[it.id]) setThumb(it.id, b64ToThumb(cached[it.id]));
+      else (visible ? onlineQ.hi : onlineQ.lo).push(it);
+    }
+    pumpOnline();
+  }
+}
+
+// Online results: Jamendo peaks → Freesound image → Openverse waveform service →
+// (short sounds only) download the preview and decode it. Four at a time, cached on disk.
+const onlineQ = { hi: [], lo: [], running: 0, pausedUntil: 0 };
+const ovId = (it) => it.id.startsWith('openverse:') ? it.id.slice(10) : null;
+function pumpOnline() {
+  while (onlineQ.running < 4) {
+    const it = onlineQ.hi.shift() || onlineQ.lo.shift();
+    if (!it) return;
+    if (thumbs.has(it.id)) continue;
+    onlineQ.running++;
+    onlineThumb(it).finally(() => { onlineQ.running--; pumpOnline(); });
+  }
+}
+async function onlineThumb(it) {
+  let t = null;
+  if (it.waveformPeaks) t = thumbFromHeights(it.waveformPeaks);
+  if (!t && it.waveformImage) t = await imageThumb(it);
+  if (!t && ovId(it) && Date.now() > onlineQ.pausedUntil) {
+    const r = await api.openverseWaveform(ovId(it));
+    if (r.points) t = thumbFromHeights(r.points);
+    else if (r.limited) { onlineQ.pausedUntil = Date.now() + 60000; thumbAsked.delete(it.id); return; } // try again later
+  }
+  if (!t && it.previewUrl && (it.duration || 0) <= 60) {
+    try {
+      const buf = await api.audioBytes({ url: it.previewUrl });
+      if (buf) { actx = actx || new AudioContext(); t = thumbFromBuffer(await actx.decodeAudioData(buf)); }
+    } catch {}
+  }
+  if (!t && ovId(it) && Date.now() < onlineQ.pausedUntil) {
+    // Openverse asked us to slow down and this one is too long to download: try again after the pause.
+    setTimeout(() => { thumbAsked.delete(it.id); wantThumbs([it], false); }, onlineQ.pausedUntil - Date.now() + 1000);
+    return;
+  }
+  if (!t) { thumbFailed.add(it.id); scheduleRowRender(); return; }
+  setThumb(it.id, t);
+  api.putOnlineThumb(it.id, thumbToB64(t));
 }
 function promote(p) { const k = decodeQ.lo.indexOf(p); if (k >= 0) { decodeQ.lo.splice(k, 1); decodeQ.hi.push(p); } }
 api.on('thumbs:ready', (batch) => {
@@ -840,7 +887,7 @@ async function pumpDecode() {
 // Freesound: read the waveform image it provides and redraw it in our style.
 async function imageThumb(it) {
   try {
-    const buf = await api.imageBytes(it.waveformImage); if (!buf) return;
+    const buf = await api.imageBytes(it.waveformImage); if (!buf) return null;
     const bmp = await createImageBitmap(new Blob([buf]));
     const cv = new OffscreenCanvas(bmp.width, bmp.height), g = cv.getContext('2d');
     g.drawImage(bmp, 0, 0);
@@ -854,8 +901,8 @@ async function imageThumb(it) {
       for (let y = 0; y < height; y++) if (isWave(px(x, y))) { if (top < 0) top = y; bot = y; }
       hts[x] = top < 0 ? 0 : Math.min(1, Math.max(mid - top, bot - mid) / mid);
     }
-    setThumb(it.id, thumbFromHeights(hts));
-  } catch { thumbFailed.add(it.id); }
+    return thumbFromHeights(hts);
+  } catch { return null; }
 }
 
 // ---------- click / scrub inside a row's waveform ----------

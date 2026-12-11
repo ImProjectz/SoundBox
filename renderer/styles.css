@@ -513,3 +513,7 @@ dialog label:has(.src-status) { position: relative; }
 .tile.music .tile-ic { color: var(--blue); background: color-mix(in srgb, var(--blue) 14%, transparent); }
 .tile:hover .tile-ic { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .tile.music:hover .tile-ic { background: color-mix(in srgb, var(--blue) 24%, transparent); }
+.thumb .tw-empty.loading { animation: tw-pulse 1.2s ease-in-out infinite; }
+@keyframes tw-pulse { 50% { opacity: .35; } }
+/* no waveform available: a visible dashed line, so the click/scrub area is still clear */
+.thumb .tw-empty:not(.loading) { stroke: var(--dim); stroke-dasharray: 4 4; opacity: .7; }

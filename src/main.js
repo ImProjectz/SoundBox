@@ -24,11 +24,14 @@ function loadThumbs() {
   thumbs.file = path.join(app.getPath('userData'), 'thumbs.json');
   try { for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(thumbs.file, 'utf8')))) thumbs.map.set(k, v); } catch {}
 }
-function saveThumbs() {
+function writeThumbs() {
+  clearTimeout(thumbs.timer); thumbs.timer = null; thumbs.dirty = false;
+  try { const tmp = thumbs.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(thumbs.map))); fs.renameSync(tmp, thumbs.file); } catch {}
+}
+function saveThumbs() { // batched; flushed on quit so nothing is lost
+  thumbs.dirty = true;
   clearTimeout(thumbs.timer);
-  thumbs.timer = setTimeout(() => {
-    try { const tmp = thumbs.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(thumbs.map))); fs.renameSync(tmp, thumbs.file); } catch {}
-  }, 1500);
+  thumbs.timer = setTimeout(writeThumbs, 1500);
 }
 function encodeThumb(mn, mx) {
   const out = Buffer.alloc(mn.length * 2), q = (v) => Math.max(-127, Math.min(127, Math.round(v * 127)));
@@ -163,7 +166,7 @@ async function scanLibrary() {
     }
     index = new Map(out.map((e) => [e.path, e]));
     store.saveIndex(index);
-    for (const k of thumbs.map.keys()) if (!index.has(k)) thumbs.map.delete(k);
+    for (const k of thumbs.map.keys()) if (!k.startsWith('online:') && !index.has(k)) thumbs.map.delete(k);
     saveThumbs();
     queueMeta(out.filter((e) => e.duration == null));
   } finally {
@@ -305,6 +308,7 @@ app.whenReady().then(async () => {
   createWindow();
 });
 app.on('window-all-closed', () => app.quit());
+app.on('will-quit', () => { if (thumbs.dirty && thumbs.file) writeThumbs(); });
 
 // ---------- IPC ----------
 ipcMain.handle('config:get', () => {
@@ -421,6 +425,25 @@ ipcMain.handle('thumbs:put', (_e, { path: p, data }) => {
   const e = index.get(p);
   if (e && typeof data === 'string' && data.length < 2000) { thumbs.map.set(p, { s: e.size, m: e.mtime, d: data }); saveThumbs(); }
 });
+// Online results' waveforms are cached too (keyed by result id), keeping the newest 5,000.
+ipcMain.handle('thumbs:getOnline', (_e, ids) => {
+  const out = {};
+  for (const id of ids || []) { const c = thumbs.map.get('online:' + id); if (c) out[id] = c.d; }
+  return out;
+});
+ipcMain.handle('thumbs:putOnline', (_e, { id, data }) => {
+  if (typeof id !== 'string' || typeof data !== 'string' || data.length > 2000) return;
+  const key = 'online:' + id;
+  thumbs.map.delete(key); thumbs.map.set(key, { d: data });
+  const online = [...thumbs.map.keys()].filter((k) => k.startsWith('online:'));
+  for (const k of online.slice(0, Math.max(0, online.length - 5000))) thumbs.map.delete(k);
+  saveThumbs();
+});
+ipcMain.handle('online:waveform', async (_e, id) => {
+  try { return { points: await online.openverseWaveform(id) }; }
+  catch (err) { return { error: err.message, limited: err.status === 429 }; }
+});
+
 // Waveform images that come with Freesound results (fetched here: the CDN may not allow CORS).
 ipcMain.handle('image:bytes', async (_e, url) => {
   if (!/^https:\/\/([a-z0-9-]+\.)*freesound\.org\//.test(url)) return null;
