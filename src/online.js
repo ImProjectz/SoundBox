@@ -257,8 +257,18 @@ function dupKey(it) {
   return j ? 'jm:' + j[1] : it.id;
 }
 
-async function searchAll(q) {
-  const list = sourcesFor(q);
+// The sources picked in the dropdown ('all', or a list), in a fixed order so the
+// original source's copy of a duplicate wins over Openverse's.
+function chosenSources(q) {
+  const picked = q.sources || (q.source && q.source !== 'all' ? [q.source] : 'all');
+  if (picked === 'all') return sourcesFor(q);
+  const kind = q.cat ? q.cat.kind : q.category === 'music' ? 'music' : q.category === 'sound_effect' ? 'sfx' : 'all';
+  let list = ['freesound', 'jamendo', 'openverse'].filter((s) => picked.includes(s));
+  if (list.length > 1 && kind === 'sfx') list = list.filter((s) => s !== 'jamendo'); // Jamendo only has music
+  return list.length ? list : ['openverse'];
+}
+
+async function searchAll(q, list) {
   const settled = await Promise.allSettled(list.map((src) => SOURCES[src]({ ...q, source: src })));
   const ok = [], failed = [];
   settled.forEach((r, i) => (r.status === 'fulfilled' ? ok.push({ src: list[i], res: r.value }) : failed.push({ src: list[i], err: r.reason })));
@@ -290,13 +300,12 @@ async function search(q) {
   const query = (q.query || '').trim();
   if (!query && !cat) return { items: [], hasMore: false, total: 0 };
   const args = { ...q, query, cat, keys: q.keys || {} };
+  const list = chosenSources(args);
   let res;
-  if (q.source === 'all') res = await searchAll(args);
+  if (list.length > 1) res = await searchAll(args, list);
   else {
-    const fn = SOURCES[q.source];
-    if (!fn) throw new Error(`Unknown source ${q.source}`);
-    res = await fn(args);
-    res.sources = [NAMES[q.source]];
+    res = await SOURCES[list[0]](args); // a single source: its errors (e.g. missing key) show as-is
+    res.sources = [NAMES[list[0]]];
   }
   res.items = res.items.filter((i) => i.previewUrl);
   // Safety net: some APIs can't filter by license server-side.

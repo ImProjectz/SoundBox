@@ -6,7 +6,6 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const ROW_H = 44;
 
 const SOURCES = [
-  { id: 'all', name: 'All sources', desc: 'Every source you have a working key for, plus Openverse', key: null },
   { id: 'openverse', name: 'Openverse', desc: 'Freesound, Jamendo, ccMixter, Wikimedia — no key', key: null },
   { id: 'freesound', name: 'Freesound', desc: '600k+ sound effects', key: 'freesoundKey' },
   { id: 'jamendo', name: 'Jamendo', desc: 'Royalty-free CC music', key: 'jamendoClientId' },
@@ -32,7 +31,7 @@ const S = {
   scanning: null,
   categories: [],
   catRx: [],
-  online: { source: 'all', category: 'sound_effect', commercial: false, cat: null, query: '', items: [], page: 1, hasMore: false, loading: false, error: null, total: 0, seq: 0 },
+  online: { sources: 'all', category: 'sound_effect', commercial: false, cat: null, query: '', items: [], page: 1, hasMore: false, loading: false, error: null, total: 0, seq: 0 },
   current: null,
   downloading: new Set(),
 };
@@ -265,9 +264,9 @@ function renderEmpty() {
     }
   } else {
     const o = S.online;
-    if (o.loading && !o.items.length) html = `<div class="spinner"></div><p>Searching ${esc(srcName(o.source))}…</p>`;
+    if (o.loading && !o.items.length) html = `<div class="spinner"></div><p>Searching ${esc(srcLabel())}…</p>`;
     else if (o.error) {
-      html = `<h3>Couldn't search ${esc(srcName(o.source))}</h3><p>${esc(o.error)}</p>` + (o.needsKey ? `<button class="btn primary" data-empty="settings">Open settings</button>` : `<button class="btn" data-empty="retry">Try again</button>`);
+      html = `<h3>Couldn't search ${esc(srcLabel())}</h3><p>${esc(o.error)}</p>` + (o.needsKey ? `<button class="btn primary" data-empty="settings">Open settings</button>` : `<button class="btn" data-empty="retry">Try again</button>`);
     } else if (!o.query && !o.cat) {
       el.innerHTML = tilesHtml();
       el.className = 'empty tiles';
@@ -292,7 +291,16 @@ function tilesHtml() {
 }
 
 function srcName(id) { return (SOURCES.find((s) => s.id === id) || {}).name || id; }
-const searchPlaceholder = () => (S.online.source === 'all' ? 'Search free sounds & music… (Enter)' : `Search ${srcName(S.online.source)}… (Enter)`);
+const hasKey = (id) => { const s = SOURCES.find((x) => x.id === id); return !!s && (!s.key || !!S.settings[s.key]); };
+const availableSources = () => SOURCES.filter((s) => hasKey(s.id)).map((s) => s.id);
+// What's being searched right now: every available source when "All", else the ticked ones.
+const activeSources = () => (S.online.sources === 'all' ? availableSources() : S.online.sources);
+function srcLabel() {
+  if (S.online.sources === 'all') return 'All sources';
+  return S.online.sources.map(srcName).join(' + ');
+}
+const searchPlaceholder = () => (S.online.sources !== 'all' && S.online.sources.length === 1
+  ? `Search ${srcName(S.online.sources[0])}… (Enter)` : 'Search free sounds & music… (Enter)');
 
 function renderStatus() {
   let s = '';
@@ -301,8 +309,8 @@ function renderStatus() {
     if (S.scanning) s += ` · indexing ${S.scanning.count || 0}…`;
   } else {
     const o = S.online;
-    const from = (o.usedSources && o.usedSources.length ? o.usedSources : [srcName(o.source)]).join(' + ');
-    s = o.query || o.cat ? `${o.items.length}${o.total > o.items.length ? ' of ' + o.total.toLocaleString() : ''} results from ${from}${o.loading ? ' · loading…' : ''}` : srcName(o.source);
+    const from = (o.usedSources && o.usedSources.length ? o.usedSources : [srcLabel()]).join(' + ');
+    s = o.query || o.cat ? `${o.items.length}${o.total > o.items.length ? ' of ' + o.total.toLocaleString() : ''} results from ${from}${o.loading ? ' · loading…' : ''}` : srcLabel();
   }
   if (S.tab === 'online' && S.online.cat) s = s.replace(/ results from /, ` ${catById(S.online.cat).name.toLowerCase()} from `);
   if (S.sel.size > 1) s += ` · ${S.sel.size} selected`;
@@ -385,36 +393,55 @@ function renderOnlineCats() {
 function setOnlineCat(id) {
   const o = S.online;
   o.cat = id && o.cat !== id ? id : null;
-  const c = o.cat ? catById(o.cat) : null;
-  const hasKey = (src) => { const s = SOURCES.find((x) => x.id === src); return !s.key || !!S.settings[s.key]; };
-  if (c && o.source !== 'all') {
-    if (c.kind === 'sfx' && o.source === 'jamendo') o.source = hasKey('freesound') ? 'freesound' : 'openverse';
-    if (c.kind === 'music' && o.source !== 'jamendo' && hasKey('jamendo')) o.source = 'jamendo';
-    if (!hasKey(o.source)) o.source = 'openverse';
-  }
   renderSources();
   searchOnline();
 }
 
 function renderSources() {
   renderOnlineCats();
-  $('#sources').innerHTML = SOURCES.map((s) => {
-    const needs = s.key && !S.settings[s.key];
-    const desc = s.id === 'all'
-      ? ['Openverse', S.settings.freesoundKey && 'Freesound', S.settings.jamendoClientId && 'Jamendo'].filter(Boolean).join(' + ')
-      : s.desc;
-    return `<button class="nav-item${S.online.source === s.id ? ' active' : ''}" data-src="${s.id}">
-      <span><span>${s.name}</span><span class="src-desc">${esc(desc)}</span></span>
-      ${needs ? '<span class="badge key">needs key</span>' : ''}
-    </button>`;
-  }).join('');
+  // A source whose key was removed can't stay ticked.
+  if (S.online.sources !== 'all') {
+    const keep = S.online.sources.filter(hasKey);
+    S.online.sources = keep.length ? keep : 'all';
+  }
+  $('#srcDdLabel').textContent = srcLabel();
+  const active = new Set(activeSources());
+  const all = S.online.sources === 'all';
+  const opt = (id, name, desc, kind, checked, extra = '') =>
+    `<button class="src-opt${extra.includes('src-needs') ? ' unavailable' : ''}" data-pick="${id}" role="${kind === 'radio' ? 'menuitemradio' : 'menuitemcheckbox'}" aria-checked="${checked}">
+      <span class="tick ${kind}"></span><span class="grow"><b>${esc(name)}</b><small>${esc(desc)}</small></span>${extra}</button>`;
+  $('#srcMenu').innerHTML =
+    opt('all', 'All sources', availableSources().map(srcName).join(' + '), 'radio', all) +
+    '<div class="src-sep"></div>' +
+    SOURCES.map((s) => opt(s.id, s.name, s.desc, 'box', active.has(s.id) && hasKey(s.id),
+      hasKey(s.id) ? '' : '<span class="src-needs">needs key</span>')).join('') +
+    '<p class="src-foot">Tick several to search them together.</p>';
 }
+
+const researchSources = debounce(() => { if (S.online.query || S.online.cat) searchOnline(); }, 450);
+function pickSource(id) {
+  const o = S.online;
+  if (id === 'all') o.sources = 'all';
+  else if (!hasKey(id)) { closeSrcMenu(); openSettings(); return; }
+  else {
+    const set = new Set(activeSources());
+    if (set.has(id)) { if (set.size === 1) return; set.delete(id); } // keep at least one
+    else set.add(id);
+    const avail = availableSources();
+    o.sources = avail.every((x) => set.has(x)) ? 'all' : avail.filter((x) => set.has(x));
+  }
+  renderSources();
+  if (S.tab === 'online' && !o.cat) $('#q').placeholder = searchPlaceholder();
+  api.setSettings({ sources: o.sources });
+  researchSources();
+}
+function closeSrcMenu() { $('#srcMenu').hidden = true; $('#srcDdBtn').setAttribute('aria-expanded', 'false'); }
 
 // ---------- online ----------
 async function searchOnline(reset = true) {
   const o = S.online;
   // Skip repeats of the search already on screen or in flight (e.g. typing pause, then Enter).
-  const key = JSON.stringify([o.source, o.query.trim(), o.category, o.commercial, o.cat]);
+  const key = JSON.stringify([o.sources, o.query.trim(), o.category, o.commercial, o.cat]);
   if (reset && key === o.lastKey && !o.error && (o.loading || o.items.length)) return;
   if (reset) { o.items = []; o.page = 1; o.hasMore = false; o.error = null; o.needsKey = false; $('#list').scrollTop = 0; }
   if (!o.query.trim() && !o.cat) { o.loading = false; o.lastKey = null; refresh(); return; }
@@ -422,7 +449,7 @@ async function searchOnline(reset = true) {
   const seq = ++o.seq;
   o.loading = true;
   refresh({ keepSel: !reset });
-  const res = await api.searchOnline({ source: o.source, query: o.query, page: o.page, category: o.category, commercial: o.commercial, cat: o.cat });
+  const res = await api.searchOnline({ sources: o.sources, query: o.query, page: o.page, category: o.category, commercial: o.commercial, cat: o.cat });
   if (seq !== o.seq) return; // a newer search started
   o.loading = false;
   if (res.error) {
@@ -431,7 +458,7 @@ async function searchOnline(reset = true) {
   } else {
     const seen = new Set(o.items.map((i) => i.dup || i.id));
     o.items.push(...res.items.filter((i) => !seen.has(i.dup || i.id)).map((i) => ({ ...i, kind: 'online' })));
-    if (reset) { o.usedSources = res.sources || [srcName(o.source)]; o.warnings = res.warnings || []; }
+    if (reset) { o.usedSources = res.sources || [srcLabel()]; o.warnings = res.warnings || []; }
     o.hasMore = res.hasMore;
     o.total = res.total || o.items.length;
   }
@@ -824,14 +851,19 @@ $('#commercial').addEventListener('change', (e) => {
   if (S.online.query || S.online.cat) searchOnline(); else refresh();
 });
 
-$('#sources').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-src]'); if (!b) return;
-  S.online.source = b.dataset.src;
-  if (b.dataset.src === 'jamendo' && S.online.category === 'sound_effect') { S.online.category = 'music'; $$('#catSeg button').forEach((x) => x.classList.toggle('on', x.dataset.cat === 'music')); }
+$('#srcDdBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const open = $('#srcMenu').hidden;
   renderSources();
-  $('#q').placeholder = searchPlaceholder();
-  searchOnline();
+  $('#srcMenu').hidden = !open;
+  $('#srcDdBtn').setAttribute('aria-expanded', String(open));
 });
+$('#srcMenu').addEventListener('click', (e) => {
+  e.stopPropagation(); // stay open while ticking several
+  const b = e.target.closest('[data-pick]'); if (b) pickSource(b.dataset.pick);
+});
+document.addEventListener('click', closeSrcMenu);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#srcMenu').hidden) { closeSrcMenu(); e.stopPropagation(); } }, true);
 
 $$('.nav-item[data-view]').forEach((b) => b.addEventListener('click', () => {
   S.view = { type: b.dataset.view };
@@ -1132,6 +1164,7 @@ api.on('library:meta', (batch) => {
   S.favorites = new Set(cfg.favorites);
   S.platform = cfg.platform;
   S.categories = cfg.categories || [];
+  S.online.sources = Array.isArray(cfg.settings.sources) && cfg.settings.sources.length ? cfg.settings.sources : 'all';
   buildCatRx();
   S.sep = cfg.platform === 'win32' ? '\\' : '/';
   document.body.classList.add('os-' + cfg.platform);

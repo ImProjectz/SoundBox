@@ -23,6 +23,14 @@
       <input id="q" type="search" spellcheck="false" autocomplete="off" placeholder="Search your sounds…" />
       <kbd>/</kbd>
     </label>
+    <div class="online-only src-dd" id="srcDd">
+      <button type="button" class="src-dd-btn" id="srcDdBtn" aria-haspopup="true" aria-expanded="false" title="Choose which sources to search">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>
+        <span id="srcDdLabel">All sources</span>
+        <svg class="caret" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <div class="src-menu" id="srcMenu" role="menu" hidden></div>
+    </div>
     <div class="online-only seg" id="catSeg">
       <button data-cat="sound_effect" class="on">SFX</button>
       <button data-cat="music">Music</button>
@@ -65,8 +73,6 @@
     <section id="onSide" hidden>
       <div class="side-head"><span>Categories</span></div>
       <div id="onCats" class="nav"></div>
-      <div class="side-head"><span>Sources</span></div>
-      <div id="sources" class="nav"></div>
       <p class="side-note" id="fsTip" hidden>Tip: add a free <b>Freesound</b> key in Settings. Categories then show the most-downloaded sounds first.</p>
       <p class="side-note">Downloads go to your <b>Downloaded</b> folder with a <code>.license.txt</code> next to each file and a running <code>CREDITS.txt</code>.</p>
     </section>
