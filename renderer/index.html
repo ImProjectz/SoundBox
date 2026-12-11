@@ -52,29 +52,49 @@
   <aside class="sidebar">
     <section id="libSide">
       <div class="nav">
-        <button class="nav-item active" data-view="all"><span>All sounds</span><em id="cntAll">0</em></button>
-        <button class="nav-item" data-view="fav"><span>Favorites</span><em id="cntFav">0</em></button>
-        <button class="nav-item" data-view="downloads"><span>Downloaded</span>
-          <span class="nav-end"><span class="open-dl" id="openDlBtn" role="button" title="Open the downloads folder">
+        <button class="nav-item active" data-view="all">
+          <svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>
+          <span class="label">All sounds</span><em id="cntAll">0</em></button>
+        <button class="nav-item" data-view="fav">
+          <svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
+          <span class="label">Favorites</span><em id="cntFav">0</em></button>
+        <button class="nav-item" data-view="downloads">
+          <svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+          <span class="label">Downloaded</span>
+          <span class="open-dl" id="openDlBtn" role="button" title="Open the downloads folder">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-          </span><em id="cntDl">0</em></span></button>
+          </span><em id="cntDl">0</em></button>
       </div>
-      <div class="side-head" id="libCatsHead" hidden><span>Categories</span></div>
-      <div id="libCats" class="nav"></div>
-      <div class="side-head">
-        <span>Folders</span>
-        <div>
-          <button class="mini" id="rescanBtn" title="Rescan folders">↻</button>
-          <button class="mini" id="addFolderBtn" title="Add folder">＋</button>
+
+      <div class="side-sec" data-sec="folders">
+        <div class="side-head">
+          <button class="sec-toggle" data-sec="folders"><svg class="chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg><span>Folders</span></button>
+          <div class="side-actions">
+            <button class="mini" id="rescanBtn" title="Rescan folders"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+            <button class="mini" id="addFolderBtn" title="Add folder"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+          </div>
         </div>
+        <div class="sec-body"><div id="tree" class="tree"></div></div>
       </div>
-      <div id="tree" class="tree"></div>
+
+      <div class="side-sec" data-sec="libcats" id="libCatsSec" hidden>
+        <div class="side-head">
+          <button class="sec-toggle" data-sec="libcats" title="Grouped automatically from file and folder names"><svg class="chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg><span>Categories</span></button>
+        </div>
+        <div class="sec-body"><div id="libCats" class="nav"></div></div>
+      </div>
     </section>
+
     <section id="onSide" hidden>
-      <div class="side-head"><span>Categories</span></div>
-      <div id="onCats" class="nav"></div>
-      <p class="side-note" id="fsTip" hidden>Tip: add a free <b>Freesound</b> key in Settings. Categories then show the most-downloaded sounds first.</p>
-      <p class="side-note">Downloads go to your <b>Downloaded</b> folder with a <code>.license.txt</code> next to each file and a running <code>CREDITS.txt</code>.</p>
+      <div class="side-sec first" data-sec="sfx">
+        <div class="side-head"><button class="sec-toggle" data-sec="sfx"><svg class="chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg><span>Sound effects</span></button></div>
+        <div class="sec-body"><div id="onCatsSfx" class="nav"></div></div>
+      </div>
+      <div class="side-sec" data-sec="music">
+        <div class="side-head"><button class="sec-toggle" data-sec="music"><svg class="chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg><span>Music</span></button></div>
+        <div class="sec-body"><div id="onCatsMusic" class="nav"></div></div>
+      </div>
+      <p class="side-tip" id="fsTip" hidden>Add a free <b>Freesound</b> key in Settings for bigger categories, sorted by most downloaded.</p>
     </section>
   </aside>
 

@@ -359,8 +359,8 @@ function renderTree() {
     const hasKids = n.kids.size > 0;
     const open = S.expanded.has(key);
     const active = v.type === 'folder' && v.root === n.root && v.rel === n.rel;
-    html += `<div class="tnode${depth === 0 ? ' root' : ''}${active ? ' active' : ''}" style="padding-left:${6 + depth * 12}px" data-root="${esc(n.root)}" data-rel="${esc(n.rel)}" title="${esc(depth === 0 ? n.root : n.rel)}">
-      <span class="tw" data-tw="1">${hasKids ? (open ? '▾' : '▸') : ''}</span>
+    html += `<div class="tnode${depth === 0 ? ' root' : ''}${active ? ' active' : ''}${open && hasKids ? ' open' : ''}" style="padding-left:${4 + depth * 16}px" data-root="${esc(n.root)}" data-rel="${esc(n.rel)}" title="${esc(depth === 0 ? n.root : n.rel)}">
+      <span class="tw" data-tw="1">${hasKids ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>' : ''}</span>${depth === 0 ? '<svg class="fi" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 14h18M7 16.5h.01"/></svg>' : '<svg class="fi" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'}
       <span class="tn">${esc(n.name)}</span><span class="tc">${n.count}</span>
       ${depth === 0 ? `<button class="rm" data-rm="${esc(n.root)}" title="Remove from library">✕</button>` : ''}
     </div>`;
@@ -373,15 +373,15 @@ function renderTree() {
   const counts = {};
   for (const f of S.files) for (const c of f.cats) counts[c] = (counts[c] || 0) + 1;
   const present = S.categories.filter((c) => counts[c.id]);
-  $('#libCatsHead').hidden = !present.length;
-  $('#libCats').innerHTML = present.map((c) => `<button class="nav-item cat-item${v.type === 'cat' && v.id === c.id ? ' active' : ''}" data-cat="${c.id}">
-    <span>${glyph(c.shape)}<span>${esc(c.name)}</span></span><em>${counts[c.id]}</em></button>`).join('');
+  $('#libCatsSec').hidden = !present.length;
+  $('#libCats').innerHTML = present.map((c) => `<button class="nav-item cat-item${v.type === 'cat' && v.id === c.id ? ' active' : ''}" data-cat="${c.id}" title="${esc(c.name)}">
+    <span class="label">${esc(c.name)}</span><em>${counts[c.id]}</em></button>`).join('');
 }
 
 function renderOnlineCats() {
-  const item = (c) => `<button class="nav-item cat-item${S.online.cat === c.id ? ' active' : ''}" data-cat="${c.id}"><span>${glyph(c.shape)}<span>${esc(c.name)}</span></span></button>`;
-  $('#onCats').innerHTML = S.categories.filter((c) => c.kind === 'sfx').map(item).join('') +
-    '<div class="side-sub">Music</div>' + S.categories.filter((c) => c.kind === 'music').map(item).join('');
+  const item = (c) => `<button class="nav-item cat-item${S.online.cat === c.id ? ' active' : ''}" data-cat="${c.id}" title="${esc(c.name)}"><span class="label">${esc(c.name)}</span></button>`;
+  $('#onCatsSfx').innerHTML = S.categories.filter((c) => c.kind === 'sfx').map(item).join('');
+  $('#onCatsMusic').innerHTML = S.categories.filter((c) => c.kind === 'music').map(item).join('');
   const c = S.online.cat ? catById(S.online.cat) : null;
   $('#catChip').hidden = !c || S.tab !== 'online';
   $('#catChip').textContent = c ? c.name : '';
@@ -882,8 +882,10 @@ $('#tree').addEventListener('click', async (e) => {
   }
   const n = e.target.closest('.tnode'); if (!n) return;
   const key = n.dataset.root + '|' + n.dataset.rel;
+  // The arrow only expands/collapses; clicking the name opens the folder.
+  if (e.target.closest('[data-tw]')) { S.expanded.has(key) ? S.expanded.delete(key) : S.expanded.add(key); renderTree(); return; }
   const isActive = S.view.type === 'folder' && S.view.root === n.dataset.root && S.view.rel === n.dataset.rel;
-  if (e.target.dataset.tw || isActive) { S.expanded.has(key) ? S.expanded.delete(key) : S.expanded.add(key); }
+  if (e.target.closest('[data-tw]') || isActive) { S.expanded.has(key) ? S.expanded.delete(key) : S.expanded.add(key); }
   else S.expanded.add(key);
   S.view = { type: 'folder', root: n.dataset.root, rel: n.dataset.rel };
   renderTree(); $('#list').scrollTop = 0; refresh();
@@ -894,7 +896,20 @@ $('#libCats').addEventListener('click', (e) => {
   S.view = { type: 'cat', id: b.dataset.cat };
   renderTree(); $('#list').scrollTop = 0; refresh();
 });
-$('#onCats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) setOnlineCat(b.dataset.cat); });
+$('#onSide').addEventListener('click', (e) => { const b = e.target.closest('.nav-item[data-cat]'); if (b) setOnlineCat(b.dataset.cat); });
+
+// Collapsible sidebar sections; which ones are closed is remembered on this computer.
+const COLLAPSE_KEY = 'soundbox.collapsed';
+let collapsed = new Set();
+try { collapsed = new Set(JSON.parse(localStorage.getItem(COLLAPSE_KEY) || '[]')); } catch {}
+function applyCollapsed() { $$('.side-sec').forEach((sec) => sec.classList.toggle('collapsed', collapsed.has(sec.dataset.sec))); }
+$$('.sec-toggle').forEach((b) => b.addEventListener('click', () => {
+  const id = b.dataset.sec;
+  collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id);
+  try { localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...collapsed])); } catch {}
+  applyCollapsed();
+}));
+applyCollapsed();
 $('#catChip').addEventListener('click', () => setOnlineCat(null));
 function browseOnline(catId) {
   setTab('online');
