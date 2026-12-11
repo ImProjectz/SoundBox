@@ -385,3 +385,19 @@ body.has-cat #catSeg { display: none; }
 #themeBtn .i-sun { display: none; }
 :root[data-theme="light"] #themeBtn .i-sun { display: block; }
 :root[data-theme="light"] #themeBtn .i-moon { display: none; }
+
+/* connection status next to each source in Settings */
+dialog label:has(.src-status) { position: relative; }
+.src-status-row { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 12px; }
+.src-status { position: absolute; right: 0; top: 0; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; }
+.src-status-row .src-status { position: static; }
+.src-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.src-status:empty { display: none; }
+.src-status.ok { color: var(--green); }
+.src-status.warn { color: var(--amber); }
+.src-status.error { color: var(--red); }
+.src-status.none, .src-status.checking { color: var(--dim); }
+.src-status.checking::before { animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+.src-detail { color: var(--red); font-size: 11.5px; }
+.warn-note { color: var(--amber); cursor: help; }

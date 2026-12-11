@@ -314,6 +314,8 @@ ipcMain.handle('menu:popup', (e, items) => new Promise((resolve) => {
 }));
 ipcMain.handle('shell:open', (_e, url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
 
+ipcMain.handle('sources:check', async (_e, { id, key }) => online.checkSource(id, key));
+
 ipcMain.handle('online:search', async (_e, q) => {
   const s = store.get();
   try {

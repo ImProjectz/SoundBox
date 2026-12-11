@@ -235,18 +235,104 @@ async function jamendo({ query, page = 1, commercial, keys, cat }) {
 }
 
 const SOURCES = { openverse, freesound, jamendo };
+const NAMES = { openverse: 'Openverse', freesound: 'Freesound', jamendo: 'Jamendo' };
+
+// Which sources "All sources" asks, given the keys you have and what you're looking for.
+function sourcesFor({ cat, category, keys }) {
+  const kind = cat ? cat.kind : category === 'music' ? 'music' : category === 'sound_effect' ? 'sfx' : 'all';
+  const list = [];
+  if (keys.freesound && kind !== 'music') list.push('freesound');
+  if (keys.jamendo && kind !== 'sfx') list.push('jamendo');
+  list.push('openverse');
+  return list;
+}
+
+// The same Freesound sound can come back from Freesound and from Openverse.
+function dupKey(it) {
+  if (it.source === 'freesound') return 'fs:' + it.id.split(':')[1];
+  const m = /freesound\.org\/(?:s|people\/[^/]+\/sounds)\/(\d+)/.exec(it.pageUrl || '');
+  if (m) return 'fs:' + m[1];
+  if (it.source === 'jamendo') return 'jm:' + it.id.split(':')[1];
+  const j = /jamendo\.com\/track\/(\d+)/.exec(it.pageUrl || '');
+  return j ? 'jm:' + j[1] : it.id;
+}
+
+async function searchAll(q) {
+  const list = sourcesFor(q);
+  const settled = await Promise.allSettled(list.map((src) => SOURCES[src]({ ...q, source: src })));
+  const ok = [], failed = [];
+  settled.forEach((r, i) => (r.status === 'fulfilled' ? ok.push({ src: list[i], res: r.value }) : failed.push({ src: list[i], err: r.reason })));
+  if (!ok.length) throw failed[0].err;
+  // Interleave so every source shows up near the top; first copy of a duplicate wins (Freesound before Openverse).
+  const items = [], seen = new Set(q.seen || []);
+  const max = Math.max(...ok.map((o) => o.res.items.length));
+  for (let i = 0; i < max; i++) {
+    for (const o of ok) {
+      const it = o.res.items[i]; if (!it) continue;
+      const k = dupKey(it);
+      if (seen.has(k)) continue;
+      it.dup = k;
+      seen.add(k); items.push(it);
+    }
+  }
+  return {
+    items,
+    hasMore: ok.some((o) => o.res.hasMore),
+    total: ok.reduce((n, o) => n + (o.res.total || 0), 0),
+    sources: ok.map((o) => NAMES[o.src]),
+    // On later pages a source that has simply run out of results isn't worth a warning.
+    warnings: q.page > 1 ? [] : failed.map((f) => `${NAMES[f.src]}: ${f.err.message}`),
+  };
+}
 
 async function search(q) {
-  const fn = SOURCES[q.source];
-  if (!fn) throw new Error(`Unknown source ${q.source}`);
   const cat = q.cat ? CATS[q.cat] : null;
   const query = (q.query || '').trim();
   if (!query && !cat) return { items: [], hasMore: false, total: 0 };
-  const res = await fn({ ...q, query, cat, keys: q.keys || {} });
+  const args = { ...q, query, cat, keys: q.keys || {} };
+  let res;
+  if (q.source === 'all') res = await searchAll(args);
+  else {
+    const fn = SOURCES[q.source];
+    if (!fn) throw new Error(`Unknown source ${q.source}`);
+    res = await fn(args);
+    res.sources = [NAMES[q.source]];
+  }
   res.items = res.items.filter((i) => i.previewUrl);
   // Safety net: some APIs can't filter by license server-side.
   if (q.commercial) res.items = res.items.filter((i) => i.flags.commercial);
   return res;
 }
 
-module.exports = { search, setFetch, fetch: (...a) => doFetch(...a), labelFromUrl, labelFromCode, licenseFlags };
+// Settings: does this source answer, and is the key accepted? Never throws.
+async function checkSource(id, key) {
+  const k = (key || '').trim();
+  try {
+    if (id === 'openverse') {
+      const r = await doFetch('https://api.openverse.org/v1/audio/?q=test&page_size=1', { headers: { 'User-Agent': UA } });
+      if (r.ok) return { state: 'ok', message: 'Connected' };
+      if (r.status === 429) return { state: 'warn', message: 'Connected, but busy right now (rate limit)' };
+      return { state: 'error', message: `Not responding (HTTP ${r.status})` };
+    }
+    if (!k) return { state: 'none', message: 'Not set' };
+    if (id === 'freesound') {
+      const r = await doFetch(`https://freesound.org/apiv2/search/text/?query=test&page_size=1&fields=id&token=${encodeURIComponent(k)}`, { headers: { 'User-Agent': UA } });
+      if (r.ok) return { state: 'ok', message: 'Connected' };
+      if (r.status === 401 || r.status === 403) return { state: 'error', message: 'Key not accepted. Check you copied the whole “Client secret/Api key”.' };
+      if (r.status === 429) return { state: 'warn', message: 'Key works, but busy right now (rate limit)' };
+      return { state: 'error', message: `Freesound answered HTTP ${r.status}` };
+    }
+    if (id === 'jamendo') {
+      const r = await doFetch(`https://api.jamendo.com/v3.0/tracks/?client_id=${encodeURIComponent(k)}&format=json&limit=1`, { headers: { 'User-Agent': UA } });
+      const j = await r.json().catch(() => null);
+      if (r.ok && j && j.headers && j.headers.status === 'success') return { state: 'ok', message: 'Connected' };
+      if (j && j.headers && j.headers.status === 'failed') return { state: 'error', message: 'Client ID not accepted. Use the “Client ID”, not the secret.' };
+      return { state: 'error', message: `Jamendo answered HTTP ${r.status}` };
+    }
+    return { state: 'error', message: 'Unknown source' };
+  } catch (e) {
+    return { state: 'error', message: 'Can’t reach it. Check your internet connection.' };
+  }
+}
+
+module.exports = { search, checkSource, setFetch, fetch: (...a) => doFetch(...a), labelFromUrl, labelFromCode, licenseFlags };

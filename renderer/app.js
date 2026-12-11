@@ -6,6 +6,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const ROW_H = 44;
 
 const SOURCES = [
+  { id: 'all', name: 'All sources', desc: 'Every source you have a working key for, plus Openverse', key: null },
   { id: 'openverse', name: 'Openverse', desc: 'Freesound, Jamendo, ccMixter, Wikimedia — no key', key: null },
   { id: 'freesound', name: 'Freesound', desc: '600k+ sound effects', key: 'freesoundKey' },
   { id: 'jamendo', name: 'Jamendo', desc: 'Royalty-free CC music', key: 'jamendoClientId' },
@@ -31,7 +32,7 @@ const S = {
   scanning: null,
   categories: [],
   catRx: [],
-  online: { source: 'openverse', category: 'sound_effect', commercial: false, cat: null, query: '', items: [], page: 1, hasMore: false, loading: false, error: null, total: 0, seq: 0 },
+  online: { source: 'all', category: 'sound_effect', commercial: false, cat: null, query: '', items: [], page: 1, hasMore: false, loading: false, error: null, total: 0, seq: 0 },
   current: null,
   downloading: new Set(),
 };
@@ -290,6 +291,7 @@ function tilesHtml() {
 }
 
 function srcName(id) { return (SOURCES.find((s) => s.id === id) || {}).name || id; }
+const searchPlaceholder = () => (S.online.source === 'all' ? 'Search free sounds & music… (Enter)' : `Search ${srcName(S.online.source)}… (Enter)`);
 
 function renderStatus() {
   let s = '';
@@ -298,12 +300,17 @@ function renderStatus() {
     if (S.scanning) s += ` · indexing ${S.scanning.count || 0}…`;
   } else {
     const o = S.online;
-    s = o.query || o.cat ? `${o.items.length}${o.total > o.items.length ? ' of ' + o.total.toLocaleString() : ''} results from ${srcName(o.source)}${o.loading ? ' · loading…' : ''}` : srcName(o.source);
+    const from = (o.usedSources && o.usedSources.length ? o.usedSources : [srcName(o.source)]).join(' + ');
+    s = o.query || o.cat ? `${o.items.length}${o.total > o.items.length ? ' of ' + o.total.toLocaleString() : ''} results from ${from}${o.loading ? ' · loading…' : ''}` : srcName(o.source);
   }
   if (S.tab === 'online' && S.online.cat) s = s.replace(/ results from /, ` ${catById(S.online.cat).name.toLowerCase()} from `);
   if (S.sel.size > 1) s += ` · ${S.sel.size} selected`;
   let html = esc(s);
   if (S.tab === 'library' && S.view.type === 'cat') html += ` · <button class="linkish" data-more-online="${S.view.id}">Find more ${esc(catById(S.view.id).name.toLowerCase())} online →</button>`;
+  if (S.tab === 'online' && S.online.warnings && S.online.warnings.length && !S.online.loading) {
+    const names = S.online.warnings.map((w) => w.split(':')[0]).join(', ');
+    html += ` · <span class="warn-note" title="${esc(S.online.warnings.join('\n'))}">⚠ ${esc(names)} didn't answer</span>`;
+  }
   $('#status').innerHTML = html;
   $('#cntAll').textContent = S.files.length.toLocaleString();
   $('#cntFav').textContent = S.files.filter((f) => S.favorites.has(f.path)).length.toLocaleString();
@@ -370,7 +377,7 @@ function renderOnlineCats() {
   $('#catChip').hidden = !c || S.tab !== 'online';
   $('#catChip').textContent = c ? c.name : '';
   document.body.classList.toggle('has-cat', !!c);
-  if (S.tab === 'online') $('#q').placeholder = c ? `Narrow down ${c.name.toLowerCase()}… (optional)` : `Search ${srcName(S.online.source)}… (Enter)`;
+  if (S.tab === 'online') $('#q').placeholder = c ? `Narrow down ${c.name.toLowerCase()}… (optional)` : searchPlaceholder();
   $('#fsTip').hidden = !!S.settings.freesoundKey;
 }
 
@@ -379,7 +386,7 @@ function setOnlineCat(id) {
   o.cat = id && o.cat !== id ? id : null;
   const c = o.cat ? catById(o.cat) : null;
   const hasKey = (src) => { const s = SOURCES.find((x) => x.id === src); return !s.key || !!S.settings[s.key]; };
-  if (c) {
+  if (c && o.source !== 'all') {
     if (c.kind === 'sfx' && o.source === 'jamendo') o.source = hasKey('freesound') ? 'freesound' : 'openverse';
     if (c.kind === 'music' && o.source !== 'jamendo' && hasKey('jamendo')) o.source = 'jamendo';
     if (!hasKey(o.source)) o.source = 'openverse';
@@ -392,8 +399,11 @@ function renderSources() {
   renderOnlineCats();
   $('#sources').innerHTML = SOURCES.map((s) => {
     const needs = s.key && !S.settings[s.key];
+    const desc = s.id === 'all'
+      ? ['Openverse', S.settings.freesoundKey && 'Freesound', S.settings.jamendoClientId && 'Jamendo'].filter(Boolean).join(' + ')
+      : s.desc;
     return `<button class="nav-item${S.online.source === s.id ? ' active' : ''}" data-src="${s.id}">
-      <span><span>${s.name}</span><span class="src-desc">${s.desc}</span></span>
+      <span><span>${s.name}</span><span class="src-desc">${esc(desc)}</span></span>
       ${needs ? '<span class="badge key">needs key</span>' : ''}
     </button>`;
   }).join('');
@@ -418,8 +428,9 @@ async function searchOnline(reset = true) {
     o.error = res.error;
     o.needsKey = /needs a free/i.test(res.error);
   } else {
-    const seen = new Set(o.items.map((i) => i.id));
-    o.items.push(...res.items.filter((i) => !seen.has(i.id)).map((i) => ({ ...i, kind: 'online' })));
+    const seen = new Set(o.items.map((i) => i.dup || i.id));
+    o.items.push(...res.items.filter((i) => !seen.has(i.dup || i.id)).map((i) => ({ ...i, kind: 'online' })));
+    if (reset) { o.usedSources = res.sources || [srcName(o.source)]; o.warnings = res.warnings || []; }
     o.hasMore = res.hasMore;
     o.total = res.total || o.items.length;
   }
@@ -702,7 +713,7 @@ function setTab(tab) {
   $('#onSide').hidden = tab !== 'online';
   const q = $('#q');
   q.value = tab === 'library' ? S.query : S.online.query;
-  q.placeholder = tab === 'library' ? 'Search your sounds…   e.g.  whoosh -reverse <3s' : `Search ${srcName(S.online.source)}… (Enter)`;
+  q.placeholder = tab === 'library' ? 'Search your sounds…   e.g.  whoosh -reverse <3s' : searchPlaceholder();
   $('#list').scrollTop = 0;
   if (tab === 'online') renderSources(); else { $('#catChip').hidden = true; }
   refresh();
@@ -736,7 +747,37 @@ function openSettings() {
   for (const k of ['freesoundKey', 'jamendoClientId', 'downloadDir', 'pythonPath', 'resolveBin']) f.elements[k].value = S.settings[k] || '';
   f.elements.alwaysOnTop.checked = !!S.settings.alwaysOnTop;
   $('#settings').showModal();
+  checkSourceStatus('openverse');
+  checkSourceStatus('freesound', f.elements.freesoundKey.value);
+  checkSourceStatus('jamendo', f.elements.jamendoClientId.value);
 }
+
+// ---------- connection status in Settings ----------
+const statusSeq = {};
+const SHORT = { ok: 'Connected', warn: 'Connected (busy)', none: 'Not set', checking: 'Checking…' };
+function setSourceStatus(src, res) {
+  const pill = $(`.src-status[data-src="${src}"]`); if (!pill) return;
+  pill.className = 'src-status ' + res.state;
+  pill.textContent = SHORT[res.state] || (/reach/i.test(res.message) ? 'Can’t reach' : /not accepted/i.test(res.message) ? 'Not accepted' : 'Problem');
+  pill.title = res.message || '';
+  const label = pill.closest('label');
+  if (!label) return;
+  let detail = label.querySelector('.src-detail');
+  if (!detail) { detail = document.createElement('small'); detail.className = 'src-detail'; label.querySelector('input').after(detail); }
+  detail.textContent = res.state === 'error' ? res.message : '';
+  detail.hidden = res.state !== 'error';
+}
+async function checkSourceStatus(src, key) {
+  const seq = (statusSeq[src] = (statusSeq[src] || 0) + 1);
+  if (src !== 'openverse' && !(key || '').trim()) return setSourceStatus(src, { state: 'none', message: 'Not set' });
+  setSourceStatus(src, { state: 'checking', message: '' });
+  const res = await api.checkSource(src, key);
+  if (seq === statusSeq[src]) setSourceStatus(src, res); // ignore answers to older keystrokes
+}
+const recheckFs = debounce((v) => checkSourceStatus('freesound', v), 700);
+const recheckJm = debounce((v) => checkSourceStatus('jamendo', v), 700);
+$('#settingsForm').elements.freesoundKey.addEventListener('input', (e) => { setSourceStatus('freesound', { state: 'checking', message: '' }); recheckFs(e.target.value); });
+$('#settingsForm').elements.jamendoClientId.addEventListener('input', (e) => { setSourceStatus('jamendo', { state: 'checking', message: '' }); recheckJm(e.target.value); });
 $('#settings').addEventListener('close', async () => {
   if ($('#settings').returnValue !== 'save') return;
   const f = $('#settingsForm');
@@ -784,7 +825,7 @@ $('#sources').addEventListener('click', (e) => {
   S.online.source = b.dataset.src;
   if (b.dataset.src === 'jamendo' && S.online.category === 'sound_effect') { S.online.category = 'music'; $$('#catSeg button').forEach((x) => x.classList.toggle('on', x.dataset.cat === 'music')); }
   renderSources();
-  $('#q').placeholder = `Search ${srcName(S.online.source)}… (Enter)`;
+  $('#q').placeholder = searchPlaceholder();
   searchOnline();
 });
 

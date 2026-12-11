@@ -128,15 +128,15 @@
     <h2>Settings</h2>
     <fieldset>
       <legend>Online sources</legend>
-      <label>Freesound API key
+      <div class="src-status-row"><span>Openverse <small class="muted">(no key needed)</small></span><span class="src-status" data-src="openverse"></span></div>
+      <label>Freesound API key <span class="src-status" data-src="freesound"></span>
         <input name="freesoundKey" type="password" autocomplete="off" placeholder="Paste key" />
         <small>Free — <a href="#" data-url="https://freesound.org/apiv2/apply">freesound.org/apiv2/apply</a>. Downloads are HQ MP3 previews.</small>
       </label>
-      <label>Jamendo client ID
+      <label>Jamendo client ID <span class="src-status" data-src="jamendo"></span>
         <input name="jamendoClientId" type="password" autocomplete="off" placeholder="Paste client ID" />
         <small>Free — <a href="#" data-url="https://devportal.jamendo.com/">devportal.jamendo.com</a>. Royalty-free CC music.</small>
       </label>
-      <small class="muted">Openverse works with no key.</small>
     </fieldset>
     <fieldset>
       <legend>Files</legend>
