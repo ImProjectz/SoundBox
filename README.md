@@ -1,4 +1,6 @@
-# Sound Browser for DaVinci Resolve
+# Soundbox
+
+*A sound browser for DaVinci Resolve.*
 
 A fast desktop sound browser that sits next to Resolve. It searches your own sound folders and free online libraries in one place, and you drag results straight onto Resolve's timeline or media pool.
 
@@ -6,12 +8,12 @@ A fast desktop sound browser that sits next to Resolve. It searches your own sou
 
 You need **Node.js 18+** ([nodejs.org](https://nodejs.org), the LTS version).
 
-**Windows:** double-click **Start Sound Browser (Windows).bat**. The first run sets everything up.
+**Windows:** double-click **Start Soundbox (Windows).bat**. The first run sets everything up.
 
 **macOS / Linux:**
 
 ```bash
-cd ~/Downloads/resolve-sound-browser
+cd ~/Documents/resolve-sound-browser
 npm start
 ```
 
@@ -65,12 +67,12 @@ Paste keys in **Settings** (gear icon). Every result shows its license:
 green = CC0 / public domain (use freely), blue = credit the author, amber = **non-commercial** or no-derivatives.
 Tick **Commercial-safe** to hide NC results.
 
-**Save** downloads into your *Sound Browser Downloads* folder, sorted by source. Each file gets a `.license.txt` with the attribution, and a running `CREDITS.txt` collects everything you used, ready to paste into a video description.
+**Save** downloads into your *Soundbox Downloads* folder, sorted by source. Each file gets a `.license.txt` with the attribution, and a running `CREDITS.txt` collects everything you used, ready to paste into a video description.
 
 ## Getting sounds into Resolve
 
 1. **Drag & drop** (works in free Resolve and Studio): drag any row, several selected rows, or the **Drag to Resolve** chip onto the timeline or the media pool. Online results download first: drag, wait for "Saved", drag again.
-2. **Media Pool** / **At Playhead** buttons (**Resolve Studio only**): import into a *Sound Browser* bin, or drop the sound at the playhead on the first free audio track. A new track is added if all are busy. One-time setup:
+2. **Media Pool** / **At Playhead** buttons (**Resolve Studio only**): import into a *Soundbox* bin, or drop the sound at the playhead on the first free audio track. A new track is added if all are busy. One-time setup:
    - Resolve → Preferences → System → General → **External scripting using: Local**
    - Python 3 installed (`python3` on macOS, `python` on Windows; set another path in Settings if needed)
 
@@ -98,4 +100,4 @@ Tip: turn on **Keep window on top** in Settings to float the browser over Resolv
 - `renderer/`: the UI
 - `resolve/resolve_bridge.py`: talks to Resolve's scripting API
 
-Settings and the index live in the app's user-data folder (`~/Library/Application Support/resolve-sound-browser` on macOS, `%APPDATA%\resolve-sound-browser` on Windows).
+Settings and the index live in the app's user-data folder (`~/Library/Application Support/Soundbox` on macOS, `%APPDATA%\Soundbox` on Windows).

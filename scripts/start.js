@@ -1,5 +1,5 @@
 // `npm start`: installs anything missing, makes sure Electron's app download
-// finished, then launches Sound Browser. Safe to run every time.
+// finished, then launches Soundbox. Safe to run every time.
 const fs = require('fs');
 const path = require('path');
 const { spawnSync, spawn } = require('child_process');
@@ -108,7 +108,7 @@ async function downloadElectron() {
   const electron = path.join(electronDir, 'dist', fs.readFileSync(path.join(electronDir, 'path.txt'), 'utf8'));
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
-  console.log('Starting Sound Browser…');
+  console.log('Starting Soundbox…');
   const child = spawn(electron, [root, ...args], { stdio: 'inherit', env });
   child.on('error', (e) => fail(`Could not start Electron: ${e.message}`));
   child.on('close', (code) => process.exit(code ?? 0));

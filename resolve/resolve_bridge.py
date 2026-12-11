@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Bridge between Sound Browser and DaVinci Resolve's scripting API.
+Bridge between Soundbox and DaVinci Resolve's scripting API.
 
 Reads one JSON request from stdin, prints one JSON line to stdout.
-  {"action": "import" | "playhead", "files": [{"path": "...", "duration": 3.2}], "bin": "Sound Browser"}
+  {"action": "import" | "playhead", "files": [{"path": "...", "duration": 3.2}], "bin": "Soundbox"}
 
 Requirements (Resolve's own rule, not ours):
   * DaVinci Resolve Studio, running, with a project open
@@ -145,7 +145,7 @@ def main():
     if not project:
         return out({"ok": False, "error": "No project is open in Resolve."})
     mp = project.GetMediaPool()
-    folder = get_bin(mp, req.get("bin") or "Sound Browser")
+    folder = get_bin(mp, req.get("bin") or "Soundbox")
     clips = import_files(mp, folder, [f["path"] for f in files])
     imported = sum(1 for c in clips if c)
     if not imported:

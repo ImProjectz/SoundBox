@@ -13,9 +13,9 @@ const defaults = (docs) => ({
   settings: {
     freesoundKey: '',
     jamendoClientId: '',
-    downloadDir: path.join(docs, 'Sound Browser Downloads'),
+    downloadDir: path.join(docs, 'Soundbox Downloads'),
     pythonPath: '',
-    resolveBin: 'Sound Browser',
+    resolveBin: 'Soundbox',
     autoplay: true,
     volume: 0.8,
     alwaysOnTop: false,

@@ -1,4 +1,4 @@
-// Sound Browser for Resolve — main process
+// Soundbox — main process
 const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -168,7 +168,7 @@ function createWindow() {
     minWidth: 820,
     minHeight: 520,
     backgroundColor: '#18181b',
-    title: 'Sound Browser',
+    title: 'Soundbox',
     alwaysOnTop: !!s.settings.alwaysOnTop,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -185,6 +185,27 @@ function createWindow() {
 
 // Test hooks: isolated profile + stubbed network (used by the automated UI tests only).
 if (process.env.SB_USER_DATA) app.setPath('userData', process.env.SB_USER_DATA);
+else migrateOldSettings();
+
+// The app used to be called "Sound Browser for Resolve", and Electron names the settings
+// folder after the app. Move the old folder over once so folders, favorites and keys carry on.
+function migrateOldSettings() {
+  try {
+    const now = app.getPath('userData');
+    const old = path.join(app.getPath('appData'), 'Sound Browser for Resolve');
+    const hasConfig = (d) => fs.existsSync(path.join(d, 'config.json'));
+    if (now === old || hasConfig(now) || !hasConfig(old)) return;
+    try {
+      fs.rmSync(now, { recursive: true, force: true });
+      fs.renameSync(old, now);
+    } catch {
+      fs.mkdirSync(now, { recursive: true });
+      for (const f of ['config.json', 'index.json']) {
+        if (fs.existsSync(path.join(old, f))) fs.copyFileSync(path.join(old, f), path.join(now, f));
+      }
+    }
+  } catch { /* never block startup over this */ }
+}
 
 app.whenReady().then(async () => {
   store.init(app.getPath('userData'), process.env.SB_DOCUMENTS || app.getPath('documents'));
@@ -343,5 +364,5 @@ async function appendCredits(dir, item) {
 
 ipcMain.handle('resolve:send', (_e, payload) => {
   const s = store.get().settings;
-  return runBridge({ ...payload, bin: s.resolveBin || 'Sound Browser' });
+  return runBridge({ ...payload, bin: s.resolveBin || 'Soundbox' });
 });

@@ -1,8 +1,8 @@
 {
   "name": "resolve-sound-browser",
-  "productName": "Sound Browser for Resolve",
+  "productName": "Soundbox",
   "version": "1.0.0",
-  "description": "A fast sound effects & music browser for DaVinci Resolve: local folders + free online libraries, drag straight onto the timeline.",
+  "description": "Soundbox: a fast sound effects & music browser for DaVinci Resolve: local folders + free online libraries, drag straight onto the timeline.",
   "main": "src/main.js",
   "scripts": {
     "start": "node scripts/start.js",
@@ -17,8 +17,8 @@
     "electron-builder": "25.1.8"
   },
   "build": {
-    "appId": "be.funkit.soundbrowser",
-    "productName": "Sound Browser for Resolve",
+    "appId": "be.funkit.soundbox",
+    "productName": "Soundbox",
     "files": ["src/**", "scripts/**", "renderer/**", "resolve/**", "package.json"],
     "extraResources": [{ "from": "resolve", "to": "resolve" }],
     "mac": { "target": "dmg", "category": "public.app-category.video" },

@@ -1,4 +1,4 @@
-/* Sound Browser for Resolve — renderer */
+/* Soundbox — renderer */
 'use strict';
 /* global api — exposed by preload via contextBridge */
 const $ = (s, el = document) => el.querySelector(s);
