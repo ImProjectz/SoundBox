@@ -228,7 +228,7 @@ function renderRows() {
   let html = '';
   for (let i = start; i < end; i++) html += rowHtml(S.list[i], i);
   rows.innerHTML = html;
-  attachRowEq();
+  attachRowWave();
   // Only fetch the next page once the user actually scrolls near the end (sources rate-limit us).
   if (S.tab === 'online' && S.online.hasMore && !S.online.loading && top > 0 && top + h > n * ROW_H - ROW_H * 4) loadMoreOnline();
 }
@@ -617,18 +617,11 @@ function applyTheme(theme) {
 function curDuration() { return audio.duration || (curBuffer && curBuffer.duration) || (S.current && S.current.duration) || 0; }
 
 // Filled waveform per channel (left above right for stereo); played part in orange.
-function drawWave() {
-  const cv = $('#wave');
-  const dpr = window.devicePixelRatio || 1;
-  const w = cv.clientWidth, h = cv.clientHeight;
-  if (!w || !h) return;
-  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
-  const g = cv.getContext('2d');
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, w, h);
+// Shared by the player at the bottom and the preview behind the playing row.
+function paintWaveform(g, w, h, { pad = 3, playhead = true, bar = C.bar } = {}) {
   const dur = curDuration();
   const progX = dur ? (audio.currentTime / dur) * w : 0;
-  const top = 3, lanesH = h - 6;
+  const top = pad, lanesH = h - pad * 2;
   const nch = peaks ? peaks.chans.length : 1;
   const laneH = lanesH / nch;
   for (let c = 0; c < nch; c++) {
@@ -649,118 +642,58 @@ function drawWave() {
     }
     for (let px = cols - 1; px >= 0; px--) path.lineTo(px, mid + Math.max(0.5, -lo[px] * amp));
     path.closePath();
-    g.fillStyle = C.bar; g.fill(path);
+    g.fillStyle = bar; g.fill(path);
     if (progX > 0) { g.save(); g.beginPath(); g.rect(0, 0, progX, h); g.clip(); g.fillStyle = C.accent; g.fill(path); g.restore(); }
   }
-  if (dur) { g.fillStyle = C.accent2; g.fillRect(Math.round(progX), 0, 1, h); }
+  if (dur && playhead) { g.fillStyle = C.accent2; g.fillRect(Math.round(progX), 0, 1, h); }
+}
+
+function drawWave() {
+  const cv = $('#wave');
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  paintWaveform(g, w, h);
   if (hoverX != null) { g.fillStyle = C.hover; g.fillRect(hoverX, 0, 1, h); }
   $('#tCur').textContent = fmtTime(audio.currentTime || 0);
-  $('#tDur').textContent = fmtTime(dur);
+  $('#tDur').textContent = fmtTime(curDuration());
+  drawRowWave();
 }
 
 function tick() { drawWave(); if (!audio.paused) requestAnimationFrame(tick); }
 const setPlayIcon = (playing) => {
   $('#playBtn').classList.toggle('playing', playing);
   document.body.classList.toggle('is-playing', playing);
-  if (playing) startRowEq();
 };
 
-// ---------- live equalizer behind the playing row ----------
-// Analyses the decoded sound at the playhead (not the playback itself: routing
-// online previews through Web Audio would silence ones served without CORS).
-const FFT_N = 1024;
-const fft = (() => {
-  const n = FFT_N, levels = Math.log2(n);
-  const rev = new Uint32Array(n);
-  for (let i = 0; i < n; i++) { let r = 0; for (let b = 0; b < levels; b++) r |= ((i >> b) & 1) << (levels - 1 - b); rev[i] = r; }
-  const cos = new Float32Array(n / 2), sin = new Float32Array(n / 2);
-  for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = Math.sin(2 * Math.PI * i / n); }
-  const hann = new Float32Array(n);
-  for (let i = 0; i < n; i++) hann[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1));
-  const re = new Float32Array(n), im = new Float32Array(n), mag = new Float32Array(n / 2);
-  return (input) => {
-    for (let i = 0; i < n; i++) { re[rev[i]] = input[i] * hann[i]; im[rev[i]] = 0; }
-    for (let size = 2; size <= n; size <<= 1) {
-      const half = size >> 1, step = n / size;
-      for (let i = 0; i < n; i += size) {
-        for (let j = 0; j < half; j++) {
-          const k = j * step, a = i + j, b = a + half;
-          const tr = re[b] * cos[k] + im[b] * sin[k], ti = im[b] * cos[k] - re[b] * sin[k];
-          re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
-        }
-      }
-    }
-    for (let i = 0; i < n / 2; i++) mag[i] = Math.hypot(re[i], im[i]);
-    return mag;
-  };
-})();
+// ---------- waveform preview behind the playing row ----------
+// The same picture as the player at the bottom, faded behind the row's text.
+// It's redrawn by drawWave(), so it follows playback, scrubbing and pausing.
+const rowWave = { canvas: document.createElement('canvas') };
+rowWave.canvas.className = 'row-wave';
 
-const rowEq = { canvas: document.createElement('canvas'), levels: null, id: null, raf: 0, frame: new Float32Array(FFT_N) };
-rowEq.canvas.className = 'row-eq';
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-
-function attachRowEq() {
-  const row = S.current && $(`#rows .row.cur`);
-  if (row) { row.prepend(rowEq.canvas); drawRowEq(); }
-  else rowEq.canvas.remove();
+function attachRowWave() {
+  const row = S.current && $('#rows .row.cur');
+  if (row) { row.prepend(rowWave.canvas); drawRowWave(); }
+  else rowWave.canvas.remove();
 }
 
-// Spectrum of the sound at the playhead, in `n` log-spaced bands (0..1).
-function spectrumAt(t, n) {
-  const buf = curBuffer; if (!buf) return null;
-  const sr = buf.sampleRate, start = Math.floor(t * sr) - FFT_N / 2;
-  const chans = Math.min(buf.numberOfChannels, 2), f = rowEq.frame;
-  f.fill(0);
-  for (let c = 0; c < chans; c++) {
-    const d = buf.getChannelData(c);
-    for (let i = 0; i < FFT_N; i++) { const k = start + i; if (k >= 0 && k < d.length) f[i] += d[k] / chans; }
-  }
-  const mag = fft(f);
-  const out = new Float32Array(n), lo = 40, hi = Math.min(16000, sr / 2), binHz = sr / FFT_N;
-  for (let b = 0; b < n; b++) {
-    const f0 = lo * Math.pow(hi / lo, b / n), f1 = lo * Math.pow(hi / lo, (b + 1) / n);
-    const i0 = Math.max(1, Math.floor(f0 / binHz)), i1 = Math.max(i0 + 1, Math.ceil(f1 / binHz));
-    let m = 0; for (let i = i0; i < i1 && i < mag.length; i++) if (mag[i] > m) m = mag[i];
-    const db = 20 * Math.log10(m / (FFT_N / 4) + 1e-9);      // ~0 dB for a full-scale sine
-    out[b] = Math.max(0, Math.min(1, (db + 72) / 66));        // -72..-6 dB → 0..1
-  }
-  return out;
-}
-
-function drawRowEq() {
-  const cv = rowEq.canvas, row = cv.parentElement; if (!row) return false;
+function drawRowWave() {
+  const cv = rowWave.canvas, row = cv.parentElement; if (!row) return;
   const dpr = window.devicePixelRatio || 1, w = row.clientWidth, h = row.clientHeight;
+  if (!w || !h) return;
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-  const barW = 4, gap = 2, n = Math.max(8, Math.min(200, Math.floor(w / (barW + gap))));
-  if (rowEq.id !== (S.current && S.current.id) || !rowEq.levels || rowEq.levels.length !== n) { rowEq.levels = new Float32Array(n); rowEq.id = S.current && S.current.id; }
-  const L = rowEq.levels;
-  const target = !audio.paused && !reducedMotion.matches ? spectrumAt(audio.currentTime || 0, n) : null;
-  let alive = false;
-  for (let i = 0; i < n; i++) {
-    const v = target ? target[i] : 0;
-    L[i] = v > L[i] ? L[i] + (v - L[i]) * 0.6 : L[i] * 0.88;  // quick to rise, slow to fall
-    if (L[i] > 0.01) alive = true;
-  }
-  const cs = getComputedStyle(document.documentElement);
-  const body = cs.getPropertyValue('--eq-bar').trim(), cap = cs.getPropertyValue('--eq-bar-top').trim();
-  const x0 = (w - n * (barW + gap) + gap) / 2, maxH = Math.round(h * 0.72); // stays behind the text, never fills the row
-  for (let i = 0; i < n; i++) {
-    const bh = Math.round(L[i] * maxH); if (bh < 1) continue;
-    const x = x0 + i * (barW + gap), y = h - bh;
-    g.fillStyle = body; g.fillRect(x, y, barW, bh);
-    g.fillStyle = cap; g.fillRect(x, y, barW, Math.min(2, bh));
-  }
-  return alive || !audio.paused;
+  if (!peaks) return;
+  const cs = getComputedStyle(row);
+  g.globalAlpha = parseFloat(cs.getPropertyValue('--row-wave-alpha')) || 0.3;
+  paintWaveform(g, w, h, { pad: 4, bar: cs.getPropertyValue('--row-wave-bar').trim() || C.bar });
+  g.globalAlpha = 1;
 }
-
-function startRowEq() {
-  if (rowEq.raf) return;
-  const loop = () => { rowEq.raf = drawRowEq() ? requestAnimationFrame(loop) : 0; };
-  rowEq.raf = requestAnimationFrame(loop);
-}
-audio.addEventListener('pause', startRowEq); // let the bars fall back down
-audio.addEventListener('seeked', () => { if (audio.paused) drawRowEq(); });
 audio.addEventListener('play', () => { setPlayIcon(true); requestAnimationFrame(tick); });
 audio.addEventListener('pause', () => { setPlayIcon(false); drawWave(); });
 audio.addEventListener('ended', () => { setPlayIcon(false); drawWave(); });
