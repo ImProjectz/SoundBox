@@ -477,5 +477,5 @@ dialog label:has(.src-status) { position: relative; }
   .src-dd-btn { width: 160px; }
 }
 
-:root { --row-wave-alpha: .48; --row-wave-bar: #8b8b97; } /* lighter grey: rows are brighter than the player's dark panel */
-:root[data-theme="light"] { --row-wave-alpha: .32; --row-wave-bar: var(--wave-bar); }
+:root { --row-wave-alpha: .4; --row-wave-bar: #8b8b97; } /* lighter grey: rows are brighter than the player's dark panel */
+:root[data-theme="light"] { --row-wave-alpha: .2; --row-wave-bar: var(--wave-bar); }
