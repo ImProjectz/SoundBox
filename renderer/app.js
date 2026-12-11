@@ -210,7 +210,7 @@ function rowHtml(it, i) {
     <div class="num">${fmtDur(it.duration)}</div>
     <div class="cell"><span class="badge ${licClass(it)}" title="${esc(it.licenseUrl)}">${esc(it.license)}</span></div>
     <div class="cell sub">${esc(it.sourceLabel)}</div>
-    <div><button class="dl${done ? ' done' : ''}" data-act="download">${done ? '✓ Saved' : busy ? 'Saving…' : '↓ Save'}</button></div>
+    <div><button class="dl${done ? ' done' : ''}" data-act="download" title="${done ? esc(REVEAL_LABEL) : 'Save to your downloads folder'}">${done ? '✓ Saved' : busy ? 'Saving…' : '↓ Save'}</button></div>
   </div>`;
 }
 
@@ -849,6 +849,7 @@ window.addEventListener('resize', () => { renderRows(); drawWave(); });
 let rowDown = null;
 $('#rows').addEventListener('mousedown', (e) => {
   rowDown = null;
+  if (e.button !== 0) return; // right-click is handled by the context menu, without playing
   const row = e.target.closest('.row'); if (!row) return;
   const i = +row.dataset.i;
   if (e.target.closest('[data-act]')) return;
@@ -865,7 +866,7 @@ $('#rows').addEventListener('click', async (e) => {
     const row = e.target.closest('.row');
     const it = row && S.list[+row.dataset.i];
     if (it && act.dataset.act === 'fav') return toggleFav(it);
-    if (it && act.dataset.act === 'download') return downloadItem(it);
+    if (it && act.dataset.act === 'download') return it.localPath ? revealItem(it) : downloadItem(it);
     return;
   }
 });
@@ -970,11 +971,72 @@ $('#moreMenu').addEventListener('click', (e) => {
   const it = S.current; if (!it) return;
   ({
     download: () => downloadItem(it),
-    reveal: () => api.reveal(it.kind === 'local' ? it.path : it.localPath),
+    reveal: () => revealItem(it),
     credit: () => copyCredit(it),
     page: () => api.openUrl(it.pageUrl),
     fav: () => toggleFav(it),
   })[b.dataset.act]?.();
+});
+
+// ---------- show in Finder / right-click menu ----------
+const REVEAL_LABEL = navigator.platform.startsWith('Mac') ? 'Show in Finder'
+  : navigator.platform.startsWith('Win') ? 'Show in File Explorer' : 'Show in folder';
+$$('.reveal-label').forEach((b) => (b.textContent = REVEAL_LABEL));
+
+async function revealItem(it) {
+  if (!it) return;
+  let p = it.kind === 'local' ? it.path : it.localPath;
+  if (!p && it.kind === 'online') p = await downloadItem(it); // not saved yet: save first, then show it
+  if (p && !(await api.reveal(p))) toast('That file is no longer there. It may have been moved or deleted.', 'err');
+}
+
+// Select a row without starting playback (right-click), keeping a multi-selection it belongs to.
+function selectQuietly(i) {
+  if (!S.sel.has(i)) { S.sel.clear(); S.sel.add(i); S.anchor = i; }
+  S.cursor = i;
+  renderRows(); renderStatus();
+}
+
+$('#rows').addEventListener('contextmenu', async (e) => {
+  const row = e.target.closest('.row'); if (!row) return;
+  e.preventDefault();
+  const i = +row.dataset.i, it = S.list[i]; if (!it) return;
+  selectQuietly(i);
+  const local = it.kind === 'local';
+  const saved = local || !!it.localPath;
+  const isCurrentPlaying = S.current && S.current.id === it.id && !audio.paused;
+  const multi = S.sel.size > 1 ? ` (${S.sel.size})` : '';
+  const items = [
+    { id: 'reveal', label: saved ? REVEAL_LABEL : `Save and ${REVEAL_LABEL.toLowerCase()}` },
+    { id: 'play', label: isCurrentPlaying ? 'Pause' : 'Play' },
+    { type: 'separator' },
+    local ? { id: 'fav', label: S.favorites.has(it.path) ? 'Remove from favorites' : 'Add to favorites' }
+          : { id: 'download', label: saved ? 'Saved' : 'Save to downloads', enabled: !saved },
+    ...(local ? [] : [
+      { id: 'credit', label: 'Copy attribution' },
+      { id: 'page', label: 'Open source page', enabled: !!it.pageUrl },
+    ]),
+    { type: 'separator' },
+    { id: 'pool', label: `Import to Media Pool${multi}` },
+    { id: 'head', label: `Place at Playhead${multi}` },
+  ];
+  const act = await api.popupMenu(items);
+  ({
+    reveal: () => revealItem(it),
+    play: () => { if (S.current && S.current.id === it.id) togglePlay(); else load(it, true).then(renderRows); },
+    fav: () => toggleFav(it),
+    download: () => downloadItem(it),
+    credit: () => copyCredit(it),
+    page: () => api.openUrl(it.pageUrl),
+    pool: () => sendToResolve('import'),
+    head: () => sendToResolve('playhead'),
+  })[act]?.();
+});
+
+$('#openDlBtn').addEventListener('click', async (e) => {
+  e.stopPropagation(); // don't also switch to the Downloaded view
+  const err = await api.openDownloads();
+  if (err) toast(`Couldn't open the downloads folder: ${err}`, 'err');
 });
 
 // Keyboard

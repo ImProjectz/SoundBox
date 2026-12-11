@@ -67,7 +67,7 @@ Paste keys in **Settings** (gear icon). Every result shows its license:
 green = CC0 / public domain (use freely), blue = credit the author, amber = **non-commercial** or no-derivatives.
 Tick **Commercial-safe** to hide NC results.
 
-**Save** downloads into your *Soundbox Downloads* folder, sorted by source. Each file gets a `.license.txt` with the attribution, and a running `CREDITS.txt` collects everything you used, ready to paste into a video description.
+**Save** downloads into your *Soundbox Downloads* folder (click **✓ Saved** to show the file in Finder, or the folder icon next to *Downloaded* to open the folder), sorted by source. Each file gets a `.license.txt` with the attribution, and a running `CREDITS.txt` collects everything you used, ready to paste into a video description.
 
 ## Getting sounds into Resolve
 
@@ -90,6 +90,7 @@ Tip: turn on **Keep window on top** in Settings to float the browser over Resolv
 | Click the playing sound | Pause / resume |
 | Drag in the waveform | Scrub (you hear the sound under the cursor) |
 | Click in the waveform | Play from that point |
+| Right-click a sound | Show in Finder, play, favorite, save, copy attribution, send to Resolve |
 | `← →` (Shift = 5 s) | Scrub 1 s |
 | `F` · `L` · `D` | Favorite · Loop · Download |
 | `I` · `P` | Import to media pool · Place at playhead |

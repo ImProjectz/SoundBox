@@ -237,7 +237,12 @@ body:not(.tab-online) .online-only { display: none; }
   cursor: pointer; padding: 2px 8px; font-size: 11.5px;
 }
 .dl:hover { color: var(--text); border-color: var(--muted); }
-.dl.done { color: var(--green); border-color: transparent; cursor: default; }
+.dl.done { color: var(--green); border-color: transparent; }
+.dl.done:hover { border-color: var(--green); }
+.nav-end { display: inline-flex; align-items: center; gap: 6px; }
+.open-dl { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; color: var(--dim); opacity: .6; }
+.nav-item:hover .open-dl, .nav-item.active .open-dl { opacity: 1; }
+.open-dl:hover { color: var(--text); background: var(--line); }
 .tags { color: var(--dim); }
 
 .empty {

@@ -46,7 +46,10 @@
       <div class="nav">
         <button class="nav-item active" data-view="all"><span>All sounds</span><em id="cntAll">0</em></button>
         <button class="nav-item" data-view="fav"><span>Favorites</span><em id="cntFav">0</em></button>
-        <button class="nav-item" data-view="downloads"><span>Downloaded</span><em id="cntDl">0</em></button>
+        <button class="nav-item" data-view="downloads"><span>Downloaded</span>
+          <span class="nav-end"><span class="open-dl" id="openDlBtn" role="button" title="Open the downloads folder">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          </span><em id="cntDl">0</em></span></button>
       </div>
       <div class="side-head" id="libCatsHead" hidden><span>Categories</span></div>
       <div id="libCats" class="nav"></div>
@@ -111,7 +114,7 @@
       <button class="icon-btn" id="moreBtn" title="More">⋯</button>
       <div class="menu" id="moreMenu" hidden>
         <button data-act="download">Download</button>
-        <button data-act="reveal">Show in folder</button>
+        <button data-act="reveal" class="reveal-label">Show in folder</button>
         <button data-act="credit">Copy attribution</button>
         <button data-act="page">Open source page</button>
         <button data-act="fav">Toggle favorite</button>

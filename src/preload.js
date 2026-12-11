@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('api', {
   audioBytes: (src) => ipcRenderer.invoke('audio:bytes', src),
   startDrag: (files) => ipcRenderer.send('drag:start', files),
   reveal: (p) => ipcRenderer.invoke('shell:reveal', p),
+  openDownloads: () => ipcRenderer.invoke('downloads:open'),
+  popupMenu: (items) => ipcRenderer.invoke('menu:popup', items),
   openUrl: (u) => ipcRenderer.invoke('shell:open', u),
   searchOnline: (q) => ipcRenderer.invoke('online:search', q),
   download: (item) => ipcRenderer.invoke('online:download', item),

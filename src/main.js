@@ -1,5 +1,5 @@
 // Soundbox — main process
-const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, net, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
@@ -290,7 +290,28 @@ ipcMain.on('drag:start', (e, files) => {
   e.sender.startDrag({ files: valid, file: valid[0], icon: dragIcon() });
 });
 
-ipcMain.handle('shell:reveal', (_e, p) => shell.showItemInFolder(p));
+ipcMain.handle('shell:reveal', (_e, p) => {
+  if (typeof p !== 'string' || !fs.existsSync(p)) return false;
+  shell.showItemInFolder(p);
+  return true;
+});
+ipcMain.handle('downloads:open', async () => {
+  const dir = store.get().settings.downloadDir;
+  await fsp.mkdir(dir, { recursive: true }).catch(() => {});
+  return shell.openPath(dir);
+});
+
+// Native right-click menu. Resolves with the id of the chosen item, or null.
+ipcMain.handle('menu:popup', (e, items) => new Promise((resolve) => {
+  let chosen = null;
+  const tpl = items.map((it) => (it.type === 'separator'
+    ? { type: 'separator' }
+    : { label: it.label, enabled: it.enabled !== false, click: () => { chosen = it.id; } }));
+  Menu.buildFromTemplate(tpl).popup({
+    window: BrowserWindow.fromWebContents(e.sender),
+    callback: () => setTimeout(() => resolve(chosen), 0), // click handlers run before this on all platforms
+  });
+}));
 ipcMain.handle('shell:open', (_e, url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
 
 ipcMain.handle('online:search', async (_e, q) => {
