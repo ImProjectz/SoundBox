@@ -33,7 +33,7 @@ First-time install on a Mac:
 
 ```bash
 cd ~/Documents
-git clone https://github.com/<your-account>/resolve-sound-browser.git
+git clone https://github.com/ImProjectz/resolve-sound-browser.git
 cd resolve-sound-browser
 npm start
 ```
