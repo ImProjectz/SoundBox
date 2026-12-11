@@ -193,10 +193,11 @@ function renderHead() {
 function rowHtml(it, i) {
   const sel = S.sel.has(i) ? ' sel' : '';
   const cur = S.current && S.current.id === it.id ? ' cur' : '';
+  const eq = cur ? '<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>' : '';
   if (it.kind === 'local') {
     const fav = S.favorites.has(it.path);
     const d = new Date(it.mtime);
-    return `<div class="row${sel}${cur}" data-i="${i}" draggable="true">
+    return `<div class="row${sel}${cur}" data-i="${i}" draggable="true">${eq}
       <button class="star${fav ? ' on' : ''}" data-act="fav" title="Favorite (F)">${fav ? '★' : '☆'}</button>
       <div class="cell"><div class="nm">${esc(it.name)}</div><div class="sub">${esc(it.rel || baseName(it.root))}</div></div>
       <div class="num">${fmtDur(it.duration)}</div>
@@ -206,7 +207,7 @@ function rowHtml(it, i) {
   }
   const done = !!it.localPath;
   const busy = S.downloading.has(it.id);
-  return `<div class="row${sel}${cur}" data-i="${i}" draggable="true">
+  return `<div class="row${sel}${cur}" data-i="${i}" draggable="true">${eq}
     <div class="cell"><div class="nm">${esc(it.title)}</div><div class="sub">${esc(it.creator || 'Unknown')}${it.tags && it.tags.length ? ' · <span class="tags">' + esc(it.tags.slice(0, 5).join(', ')) + '</span>' : ''}</div></div>
     <div class="num">${fmtDur(it.duration)}</div>
     <div class="cell"><span class="badge ${licClass(it)}" title="${esc(it.licenseUrl)}">${esc(it.license)}</span></div>
@@ -630,7 +631,10 @@ function drawWave() {
 }
 
 function tick() { drawWave(); if (!audio.paused) requestAnimationFrame(tick); }
-const setPlayIcon = (playing) => $('#playBtn').classList.toggle('playing', playing);
+const setPlayIcon = (playing) => {
+  $('#playBtn').classList.toggle('playing', playing);
+  document.body.classList.toggle('is-playing', playing); // drives the now-playing bars in the list
+};
 audio.addEventListener('play', () => { setPlayIcon(true); requestAnimationFrame(tick); });
 audio.addEventListener('pause', () => { setPlayIcon(false); drawWave(); });
 audio.addEventListener('ended', () => { setPlayIcon(false); drawWave(); });
