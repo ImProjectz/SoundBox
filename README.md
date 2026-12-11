@@ -96,6 +96,7 @@ Tip: turn on **Keep window on top** in Settings to float the browser over Resolv
 | Click the playing sound | Pause / resume |
 | Drag in a waveform (in a row or at the bottom) | Scrub (you hear the sound under the cursor) |
 | Click in a waveform (in a row or at the bottom) | Play from that point |
+| ⏮ next to a row's waveform | Play that sound from the start |
 | Right-click a sound | Show in Finder, play, favorite, save, copy attribution, send to Resolve |
 | `← →` (Shift = 5 s) | Scrub 1 s |
 | `F` · `L` · `D` | Favorite · Loop · Download |
