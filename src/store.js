@@ -19,6 +19,7 @@ const defaults = (docs) => ({
     autoplay: true,
     volume: 0.8,
     alwaysOnTop: false,
+    theme: 'dark',
   },
 });
 

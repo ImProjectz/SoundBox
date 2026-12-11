@@ -553,6 +553,19 @@ function computePeaks(ab, n) {
 }
 
 let hoverX = null;
+// Waveform colours come from the current theme.
+let C = {};
+function readThemeColors() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (n) => cs.getPropertyValue(n).trim();
+  C = { accent: v('--accent'), accent2: v('--accent-2'), bar: v('--wave-bar'), empty: v('--wave-empty'), hover: v('--wave-hover') };
+}
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+  $('#themeBtn').title = theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode';
+  readThemeColors();
+  drawWave();
+}
 function drawWave() {
   const cv = $('#wave');
   const dpr = window.devicePixelRatio || 1;
@@ -569,22 +582,23 @@ function drawWave() {
     const x = i * (bar + gap);
     const v = peaks ? peaks[Math.floor((i / nb) * peaks.length)] : 0.02;
     const bh = Math.max(1, v * (h - 6));
-    g.fillStyle = x / w < prog ? '#f08f3a' : peaks ? '#4a4a53' : '#2f2f35';
+    g.fillStyle = x / w < prog ? C.accent : peaks ? C.bar : C.empty;
     g.fillRect(x, mid - bh / 2, bar, bh);
   }
   if (dur) {
-    g.fillStyle = '#ffb36b';
+    g.fillStyle = C.accent2;
     g.fillRect(Math.round(prog * w), 0, 1, h);
   }
-  if (hoverX != null) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(hoverX, 0, 1, h); }
+  if (hoverX != null) { g.fillStyle = C.hover; g.fillRect(hoverX, 0, 1, h); }
   $('#tCur').textContent = fmtTime(audio.currentTime || 0);
   $('#tDur').textContent = fmtTime(dur);
 }
 
 function tick() { drawWave(); if (!audio.paused) requestAnimationFrame(tick); }
-audio.addEventListener('play', () => { $('#icoPlay').hidden = true; $('#icoPause').hidden = false; requestAnimationFrame(tick); });
-audio.addEventListener('pause', () => { $('#icoPlay').hidden = false; $('#icoPause').hidden = true; drawWave(); });
-audio.addEventListener('ended', () => { $('#icoPlay').hidden = false; $('#icoPause').hidden = true; drawWave(); });
+const setPlayIcon = (playing) => $('#playBtn').classList.toggle('playing', playing);
+audio.addEventListener('play', () => { setPlayIcon(true); requestAnimationFrame(tick); });
+audio.addEventListener('pause', () => { setPlayIcon(false); drawWave(); });
+audio.addEventListener('ended', () => { setPlayIcon(false); drawWave(); });
 audio.addEventListener('loadedmetadata', drawWave);
 audio.addEventListener('error', () => { if (S.current) $('#nowMeta').textContent = 'Preview unavailable for this file'; });
 
@@ -736,7 +750,10 @@ $('#catSeg').addEventListener('click', (e) => {
   $$('#catSeg button').forEach((x) => x.classList.toggle('on', x === b));
   if (S.online.query) searchOnline(); else refresh();
 });
-$('#commercial').addEventListener('change', (e) => { S.online.commercial = e.target.checked; if (S.online.query) searchOnline(); });
+$('#commercial').addEventListener('change', (e) => {
+  S.online.commercial = e.target.checked;
+  if (S.online.query || S.online.cat) searchOnline(); else refresh();
+});
 
 $('#sources').addEventListener('click', (e) => {
   const b = e.target.closest('[data-src]'); if (!b) return;
@@ -788,6 +805,11 @@ $('#status').addEventListener('click', (e) => { const b = e.target.closest('[dat
 $('#addFolderBtn').addEventListener('click', addFolder);
 $('#rescanBtn').addEventListener('click', () => rescan().then(() => toast(`Indexed ${S.files.length.toLocaleString()} sounds`, 'ok')));
 $('#settingsBtn').addEventListener('click', openSettings);
+$('#themeBtn').addEventListener('click', async () => {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  applyTheme(next);
+  S.settings = await api.setSettings({ theme: next });
+});
 
 $('#listhead').addEventListener('click', (e) => {
   const b = e.target.closest('[data-sort]'); if (!b) return;
@@ -926,6 +948,7 @@ api.on('library:meta', (batch) => {
   buildCatRx();
   S.sep = cfg.platform === 'win32' ? '\\' : '/';
   document.body.classList.add('os-' + cfg.platform);
+  applyTheme(S.settings.theme);
   audio.volume = S.settings.volume ?? 0.8;
   $('#vol').value = audio.volume;
   $('#autoBtn').classList.toggle('on', S.settings.autoplay !== false);
