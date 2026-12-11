@@ -372,7 +372,10 @@ ipcMain.handle('audio:bytes', async (_e, src) => {
   if (src.url && /^https?:/.test(src.url)) {
     const r = await online.fetch(src.url);
     if (!r.ok) return null;
-    return await r.arrayBuffer();
+    const max = src.max || MAX_DECODE, len = +(r.headers.get('content-length') || 0);
+    if (len > max) return null; // e.g. a long recording, only wanted for its waveform
+    const buf = await r.arrayBuffer();
+    return buf.byteLength > max ? null : buf;
   }
   return null;
 });
@@ -446,16 +449,18 @@ ipcMain.handle('online:waveform', async (_e, id) => {
 
 // Waveform images that come with Freesound results (fetched here: the CDN may not allow CORS).
 ipcMain.handle('image:bytes', async (_e, url) => {
-  if (!/^https:\/\/([a-z0-9-]+\.)*freesound\.org\//.test(url)) return null;
+  if (!/^https:\/\/([a-z0-9-]+\.)*(freesound|xeno-canto)\.org\//.test(url)) return null;
   try { const r = await online.fetch(url); return r.ok ? await r.arrayBuffer() : null; } catch { return null; }
 });
 
 ipcMain.handle('sources:check', async (_e, { id, key }) => online.checkSource(id, key));
 
+const sourceKeys = (s) => ({ freesound: s.settings.freesoundKey, jamendo: s.settings.jamendoClientId, europeana: s.settings.europeanaKey, xenocanto: s.settings.xenocantoKey });
+ipcMain.handle('online:plan', (_e, q) => online.plan({ ...q, keys: sourceKeys(store.get()) }));
 ipcMain.handle('online:search', async (_e, q) => {
   const s = store.get();
   try {
-    const res = await online.search({ ...q, keys: { freesound: s.settings.freesoundKey, jamendo: s.settings.jamendoClientId } });
+    const res = await online.search({ ...q, keys: sourceKeys(s) });
     const dls = s.downloads || {};
     for (const it of res.items) {
       const p = dls[it.id];

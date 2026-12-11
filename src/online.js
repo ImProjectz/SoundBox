@@ -246,17 +246,187 @@ async function jamendo({ query, page = 1, commercial, keys, cat }) {
   return { items, hasMore: page * limit < total, total };
 }
 
-const SOURCES = { openverse, freesound, jamendo };
-const NAMES = { openverse: 'Openverse', freesound: 'Freesound', jamendo: 'Jamendo' };
+// ---------- helpers for the sources below ----------
+const https = (u) => (u ? String(u).replace(/^\/\//, 'https://').replace(/^http:\/\//, 'https://') : '');
+function parseLength(v) { // "4.15", "2:03", "0:14:44" → seconds
+  if (v == null || v === '') return null;
+  const s = String(v);
+  if (!s.includes(':')) { const n = parseFloat(s); return isFinite(n) ? n : null; }
+  return s.split(':').reduce((acc, x) => acc * 60 + (parseFloat(x) || 0), 0);
+}
+// Run fn over items, a few at a time.
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (i < items.length) { const k = i++; try { out[k] = await fn(items[k]); } catch { out[k] = null; } }
+  }));
+  return out;
+}
+const kindOf = (q) => (q.cat ? q.cat.kind : q.category === 'music' ? 'music' : q.category === 'sound_effect' ? 'sfx' : 'all');
+const queryFor = (q, query) => (q.cat ? (query ? `${q.cat.ovq} ${query}` : q.cat.ovq) : query);
+
+// ---------- Internet Archive (no key) ----------
+// Search finds items; each item's file list gives the playable file and its length.
+const AUDIO_RX = /\.(mp3|ogg|oga|wav|flac|aiff?|m4a)$/i;
+async function internetarchive(q) {
+  const { query, page = 1, commercial, cat } = q, kind = kindOf(q);
+  // Match titles and subject tags only (descriptions pull in podcasts that mention every word),
+  // and leave out spoken-word collections.
+  const t = queryFor(q, query).replace(/[():"\\]/g, ' ').trim();
+  const parts = [`(title:(${t}) OR subject:(${t}))`, 'mediatype:(audio)', 'licenseurl:(*creativecommons.org* OR *publicdomain*)',
+    '-collection:(podcasts OR oldtimeradio OR radioprograms OR audio_podcast OR librivoxaudio)'];
+  if (commercial) parts.push('-licenseurl:(*-nc*)');
+  if (kind === 'sfx') {
+    parts.push('-identifier:(jamendo-*)'); // Jamendo music mirrors
+    // Archive.org is mostly music: for sound effects, only items labelled as such.
+    parts.push('(subject:("sound effect" OR "sound effects" OR sfx OR foley OR "field recording" OR ambience) OR title:("sound effect" OR "sound effects" OR sfx))');
+  }
+  const p = new URLSearchParams({ q: parts.join(' AND '), rows: '20', page: String(page), output: 'json' });
+  for (const f of ['identifier', 'title', 'creator', 'licenseurl', 'subject']) p.append('fl[]', f);
+  if (cat && !query) p.append('sort[]', 'downloads desc');
+  const j = await getJSON(`https://archive.org/advancedsearch.php?${p}`);
+  const docs = (j.response && j.response.docs) || [];
+  const items = await mapLimit(docs, 10, async (d) => {
+    const fj = await getJSON(`https://archive.org/metadata/${encodeURIComponent(d.identifier)}/files`);
+    const files = (fj.result || []).filter((f) => AUDIO_RX.test(f.name));
+    if (!files.length) return null;
+    const mp3 = files.find((f) => /mp3/i.test(f.format || '') && f.source === 'derivative') || files.find((f) => /\.mp3$/i.test(f.name)) || files[0];
+    const orig = files.find((f) => f.source === 'original' && f.name.split('.')[0] === mp3.name.split('.')[0]) || mp3;
+    const dl = (+orig.size || 0) <= 80e6 ? orig : mp3;
+    const url = (f) => `https://archive.org/download/${encodeURIComponent(d.identifier)}/${f.name.split('/').map(encodeURIComponent).join('/')}`;
+    const creator = Array.isArray(d.creator) ? d.creator[0] : d.creator;
+    const nAudio = new Set(files.map((f) => f.name.replace(/\.[^.]+$/, ''))).size;
+    return finish({
+      id: `internetarchive:${d.identifier}`,
+      source: 'internetarchive', sourceLabel: 'Internet Archive',
+      title: Array.isArray(d.title) ? d.title[0] : d.title || d.identifier,
+      creator: creator || '',
+      duration: parseLength(mp3.length),
+      license: labelFromUrl(d.licenseurl), licenseUrl: d.licenseurl || '',
+      previewUrl: url(mp3), downloadUrl: url(dl),
+      pageUrl: `https://archive.org/details/${d.identifier}`,
+      ext: (dl.name.match(/\.([a-z0-9]+)$/i) || [, 'mp3'])[1].toLowerCase(),
+      tags: [...(nAudio > 1 ? [`${nAudio} files in this item`] : []), ...[].concat(d.subject || []).slice(0, 6)],
+      category: kind === 'music' ? 'music' : 'sound_effect',
+    });
+  });
+  const found = (j.response && j.response.numFound) || 0;
+  return { items: items.filter(Boolean), hasMore: page * 20 < found, total: found };
+}
+
+// ---------- NASA Image and Video Library (no key) ----------
+// Public-domain mission audio. Each result's asset list gives a 128 kbps MP3 preview and the original.
+async function nasa(q) {
+  const { query, page = 1 } = q;
+  const p = new URLSearchParams({ q: queryFor(q, query), media_type: 'audio', page: String(page), page_size: '20' });
+  const j = await getJSON(`https://images-api.nasa.gov/search?${p}`);
+  const col = j.collection || {}, found = (col.metadata && col.metadata.total_hits) || 0;
+  const items = await mapLimit(col.items || [], 6, async (it) => {
+    const d = (it.data || [])[0]; if (!d) return null;
+    const id = d.nasa_id, base = `https://images-assets.nasa.gov/audio/${encodeURIComponent(id)}/`;
+    const [assets, meta] = await Promise.all([
+      getJSON(`https://images-api.nasa.gov/asset/${encodeURIComponent(id)}`),
+      getJSON(`${base}metadata.json`).catch(() => ({})),
+    ]);
+    const hrefs = ((assets.collection && assets.collection.items) || []).map((x) => https(x.href));
+    const prev = hrefs.find((h) => /~128k\.mp3$/i.test(h)) || hrefs.find((h) => /\.mp3$/i.test(h));
+    const orig = hrefs.find((h) => /~orig\.(wav|mp3|aiff?|flac|m4a)$/i.test(h));
+    if (!prev && !orig) return null;
+    const mib = parseFloat(String(meta['File:FileSize'] || '').replace(/[^\d.]/g, '')) * (/GiB/i.test(meta['File:FileSize'] || '') ? 1024 : 1);
+    const dl = orig && (!mib || mib <= 100) ? orig : prev || orig;   // huge originals: give the MP3
+    const pageUrl = `https://images.nasa.gov/details/${encodeURIComponent(id)}`;
+    const item = {
+      id: `nasa:${id}`, source: 'nasa', sourceLabel: 'NASA',
+      title: d.title || id, creator: `NASA${d.center ? ' ' + d.center : ''}`,
+      duration: parseLength(meta['Composite:Duration']),
+      license: 'Public Domain', licenseUrl: 'https://www.nasa.gov/nasa-brand-center/images-and-media/',
+      previewUrl: prev || orig, downloadUrl: dl, pageUrl,
+      ext: (dl.match(/\.([a-z0-9]+)$/i) || [, 'mp3'])[1].toLowerCase(),
+      tags: (d.keywords || []).slice(0, 8), category: 'sound_effect',
+    };
+    item.attribution = `"${item.title}" courtesy of NASA (${pageUrl}). NASA media is generally not subject to copyright; check the item page for third-party material.`;
+    return finish(item);
+  });
+  return { items: items.filter(Boolean), hasMore: page * 20 < found, total: found };
+}
+
+// ---------- Europeana (free key) ----------
+// Cultural-heritage sound archives; reusability=open keeps only licences that allow reuse incl. commercial.
+async function europeana(q) {
+  const { query, page = 1, keys } = q;
+  if (!keys.europeana) { const e = new Error('Europeana needs a free API key. Add it in Settings (get one at pro.europeana.eu/page/get-api).'); e.needsKey = true; throw e; }
+  const rows = 20;
+  const p = new URLSearchParams({ wskey: keys.europeana, query: queryFor(q, query), qf: 'TYPE:SOUND', reusability: 'open', media: 'true', rows: String(rows), start: String((page - 1) * rows + 1), profile: 'rich' });
+  const j = await getJSON(`https://api.europeana.eu/record/v2/search.json?${p}`);
+  if (j.success === false) throw new Error(j.error || 'Europeana error');
+  const items = (j.items || []).map((r) => {
+    const media = https((r.edmIsShownBy || [])[0]);
+    if (!media) return null;
+    const lic = (r.rights || [])[0] || '';
+    return finish({
+      id: `europeana:${r.id}`, source: 'europeana', sourceLabel: 'Europeana',
+      title: (r.title || [])[0] || 'Untitled',
+      creator: (r.dcCreator || [])[0] || (r.dataProvider || [])[0] || '',
+      duration: null,
+      license: labelFromUrl(lic), licenseUrl: lic,
+      previewUrl: media, downloadUrl: media,
+      pageUrl: String(r.guid || '').split('?')[0],
+      ext: (media.match(/\.([a-z0-9]{2,4})$/i) || [, ''])[1].toLowerCase(),
+      tags: [...new Set([...(r.edmConceptLabel || []).map((c) => c.def).filter(Boolean)])].slice(0, 6),
+      category: kindOf(q) === 'music' ? 'music' : 'sound_effect',
+    });
+  });
+  const found = j.totalResults || 0;
+  return { items: items.filter(Boolean), hasMore: page * rows < found, total: found };
+}
+
+// ---------- xeno-canto (free key, API v3) ----------
+// Wildlife recordings. Licences are mostly non-commercial (CC BY-NC-SA).
+async function xenocanto(q) {
+  const { query, page = 1, keys } = q;
+  if (!keys.xenocanto) { const e = new Error('xeno-canto needs a free API key. Add it in Settings (log in at xeno-canto.org, then Account).'); e.needsKey = true; throw e; }
+  // v3 only takes tagged searches: match the English name, or browse top-quality recordings.
+  const term = query ? `en:"${query.replace(/"/g, '')}"` : 'q:A';
+  const p = new URLSearchParams({ query: term, key: keys.xenocanto, page: String(page), per_page: '50' });
+  const j = await getJSON(`https://xeno-canto.org/api/3/recordings?${p}`);
+  if (j.error) throw new Error(j.message || j.error);
+  const items = (j.recordings || []).map((r) => {
+    const lic = https(r.lic);
+    const osci = r.osci && (r.osci.large || r.osci.med || r.osci.small);
+    return finish({
+      id: `xenocanto:${r.id}`, source: 'xenocanto', sourceLabel: 'xeno-canto',
+      title: `${r.en || 'Unknown'}${r.gen ? ` (${r.gen} ${r.sp || ''})`.replace(/ \)$/, ')') : ''}`,
+      creator: r.rec || '',
+      duration: parseLength(r.length),
+      license: labelFromUrl(lic), licenseUrl: lic,
+      previewUrl: https(r.file), downloadUrl: https(r.file),
+      pageUrl: https(r.url),
+      ext: ((r['file-name'] || '').match(/\.([a-z0-9]+)$/i) || [, 'mp3'])[1].toLowerCase(),
+      tags: [r.type, r.cnt, r.loc].filter(Boolean).slice(0, 4),
+      waveformImage: osci ? https(osci) : '',
+      category: 'sound_effect',
+    });
+  });
+  return { items, hasMore: page < (+j.numPages || 0), total: +j.numRecordings || items.length };
+}
+
+const SOURCES = { openverse, freesound, jamendo, internetarchive, nasa, europeana, xenocanto };
+const NAMES = { openverse: 'Openverse', freesound: 'Freesound', jamendo: 'Jamendo', internetarchive: 'Internet Archive', nasa: 'NASA', europeana: 'Europeana', xenocanto: 'xeno-canto' };
+// Search order: originals before aggregators, so the original's copy of a duplicate wins.
+const ORDER = ['freesound', 'jamendo', 'xenocanto', 'europeana', 'internetarchive', 'nasa', 'openverse'];
+// Does this source make sense for what's being searched?
+function fits(src, q) {
+  const kind = kindOf(q), cat = q.cat;
+  if (src === 'freesound' || src === 'nasa') return kind !== 'music';
+  if (src === 'jamendo') return kind !== 'sfx';
+  if (src === 'xenocanto') return kind !== 'music' && (!cat || cat.id === 'nature');
+  return true;
+}
 
 // Which sources "All sources" asks, given the keys you have and what you're looking for.
-function sourcesFor({ cat, category, keys }) {
-  const kind = cat ? cat.kind : category === 'music' ? 'music' : category === 'sound_effect' ? 'sfx' : 'all';
-  const list = [];
-  if (keys.freesound && kind !== 'music') list.push('freesound');
-  if (keys.jamendo && kind !== 'sfx') list.push('jamendo');
-  list.push('openverse');
-  return list;
+function sourcesFor(q) {
+  const needs = { freesound: 'freesound', jamendo: 'jamendo', europeana: 'europeana', xenocanto: 'xenocanto' };
+  return ORDER.filter((s) => (!needs[s] || q.keys[needs[s]]) && fits(s, q));
 }
 
 // The same Freesound sound can come back from Freesound and from Openverse.
@@ -265,6 +435,8 @@ function dupKey(it) {
   const m = /freesound\.org\/(?:s|people\/[^/]+\/sounds)\/(\d+)/.exec(it.pageUrl || '');
   if (m) return 'fs:' + m[1];
   if (it.source === 'jamendo') return 'jm:' + it.id.split(':')[1];
+  const ia = /^internetarchive:jamendo-(\d+)$/.exec(it.id); // Internet Archive's Jamendo mirrors
+  if (ia) return 'jm:' + ia[1];
   const j = /jamendo\.com\/track\/(\d+)/.exec(it.pageUrl || '');
   return j ? 'jm:' + j[1] : it.id;
 }
@@ -274,9 +446,8 @@ function dupKey(it) {
 function chosenSources(q) {
   const picked = q.sources || (q.source && q.source !== 'all' ? [q.source] : 'all');
   if (picked === 'all') return sourcesFor(q);
-  const kind = q.cat ? q.cat.kind : q.category === 'music' ? 'music' : q.category === 'sound_effect' ? 'sfx' : 'all';
-  let list = ['freesound', 'jamendo', 'openverse'].filter((s) => picked.includes(s));
-  if (list.length > 1 && kind === 'sfx') list = list.filter((s) => s !== 'jamendo'); // Jamendo only has music
+  let list = ORDER.filter((s) => picked.includes(s));
+  if (list.length > 1) list = list.filter((s) => fits(s, q)) ; // e.g. no Jamendo for sound effects
   return list.length ? list : ['openverse'];
 }
 
@@ -318,6 +489,7 @@ async function search(q) {
   else {
     res = await SOURCES[list[0]](args); // a single source: its errors (e.g. missing key) show as-is
     res.sources = [NAMES[list[0]]];
+    for (const it of res.items) it.dup = dupKey(it); // lets the app de-duplicate across sources
   }
   res.items = res.items.filter((i) => i.previewUrl);
   // Safety net: some APIs can't filter by license server-side.
@@ -342,7 +514,25 @@ async function checkSource(id, key) {
       if (r.status === 429) return { state: 'warn', message: 'Connected, but busy right now (rate limit)' };
       return { state: 'error', message: `Not responding (HTTP ${r.status})` };
     }
+    if (id === 'internetarchive' || id === 'nasa') {
+      const r = await doFetch(id === 'nasa' ? 'https://images-api.nasa.gov/search?q=test&media_type=audio&page_size=1' : 'https://archive.org/advancedsearch.php?q=test&rows=1&output=json&fl[]=identifier', { headers: { 'User-Agent': UA } });
+      return r.ok ? { state: 'ok', message: 'Connected' } : { state: 'error', message: `Not responding (HTTP ${r.status})` };
+    }
     if (!k) return { state: 'none', message: 'Not set' };
+    if (id === 'europeana') {
+      const r = await doFetch(`https://api.europeana.eu/record/v2/search.json?wskey=${encodeURIComponent(k)}&query=test&rows=1`, { headers: { 'User-Agent': UA } });
+      const j = await r.json().catch(() => null);
+      if (r.ok && j && j.success) return { state: 'ok', message: 'Connected' };
+      if (r.status === 401 || (j && /key/i.test(j.error || ''))) return { state: 'error', message: 'Key not accepted. Check you copied the whole API key.' };
+      return { state: 'error', message: `Europeana answered HTTP ${r.status}` };
+    }
+    if (id === 'xenocanto') {
+      const r = await doFetch(`https://xeno-canto.org/api/3/recordings?query=q:A&per_page=50&key=${encodeURIComponent(k)}`, { headers: { 'User-Agent': UA } });
+      const j = await r.json().catch(() => null);
+      if (r.ok && j && !j.error) return { state: 'ok', message: 'Connected' };
+      if (j && /key/i.test(j.message || '')) return { state: 'error', message: 'Key not accepted. Copy it from your xeno-canto account page.' };
+      return { state: 'error', message: `xeno-canto answered HTTP ${r.status}` };
+    }
     if (id === 'freesound') {
       const r = await doFetch(`https://freesound.org/apiv2/search/text/?query=test&page_size=1&fields=id&token=${encodeURIComponent(k)}`, { headers: { 'User-Agent': UA } });
       if (r.ok) return { state: 'ok', message: 'Connected' };
@@ -363,4 +553,9 @@ async function checkSource(id, key) {
   }
 }
 
-module.exports = { search, checkSource, openverseWaveform, setFetch, fetch: (...a) => doFetch(...a), labelFromUrl, labelFromCode, licenseFlags };
+// Which sources a search will use (so the app can ask them one by one and show results as they arrive).
+function plan(q) {
+  return chosenSources({ ...q, cat: q.cat ? CATS[q.cat] : null, keys: q.keys || {} });
+}
+
+module.exports = { search, plan, checkSource, openverseWaveform, setFetch, fetch: (...a) => doFetch(...a), labelFromUrl, labelFromCode, licenseFlags };

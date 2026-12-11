@@ -9,6 +9,10 @@ const SOURCES = [
   { id: 'openverse', name: 'Openverse', desc: 'Freesound, Jamendo, ccMixter, Wikimedia — no key', key: null },
   { id: 'freesound', name: 'Freesound', desc: '600k+ sound effects', key: 'freesoundKey' },
   { id: 'jamendo', name: 'Jamendo', desc: 'Royalty-free CC music', key: 'jamendoClientId' },
+  { id: 'internetarchive', name: 'Internet Archive', desc: 'Field recordings, effects, music — no key', key: null },
+  { id: 'nasa', name: 'NASA', desc: 'Public-domain mission audio — no key', key: null },
+  { id: 'europeana', name: 'Europeana', desc: 'Cultural-heritage sound archives', key: 'europeanaKey' },
+  { id: 'xenocanto', name: 'xeno-canto', desc: 'Wildlife recordings (mostly non-commercial)', key: 'xenocantoKey' },
 ];
 
 const S = {
@@ -447,6 +451,8 @@ function pickSource(id) {
 function closeSrcMenu() { $('#srcMenu').hidden = true; $('#srcDdBtn').setAttribute('aria-expanded', 'false'); }
 
 // ---------- online ----------
+// Each source is asked separately and its results are shown as soon as they arrive,
+// so a slow source (e.g. Internet Archive) never holds up the fast ones.
 async function searchOnline(reset = true) {
   const o = S.online;
   // Skip repeats of the search already on screen or in flight (e.g. typing pause, then Enter).
@@ -458,23 +464,41 @@ async function searchOnline(reset = true) {
   const seq = ++o.seq;
   o.loading = true;
   refresh({ keepSel: !reset });
-  const res = await api.searchOnline({ sources: o.sources, query: o.query, page: o.page, category: o.category, commercial: o.commercial, cat: o.cat });
-  if (seq !== o.seq) return; // a newer search started
-  o.loading = false;
-  if (res.error) {
-    o.error = res.error;
-    o.needsKey = /needs a free/i.test(res.error);
-  } else {
-    const seen = new Set(o.items.map((i) => i.dup || i.id));
-    o.items.push(...res.items.filter((i) => !seen.has(i.dup || i.id)).map((i) => ({ ...i, kind: 'online' })));
-    if (reset) { o.usedSources = res.sources || [srcLabel()]; o.warnings = res.warnings || []; }
-    o.hasMore = res.hasMore;
-    setTimeout(() => wantThumbs(o.items, false), 0);
-    o.total = res.total || o.items.length;
+  const base = { query: o.query, category: o.category, commercial: o.commercial, cat: o.cat };
+  if (reset) {
+    o.plan = await api.planSources({ ...base, sources: o.sources });
+    if (seq !== o.seq) return;
+    o.src = Object.fromEntries(o.plan.map((id) => [id, { page: 1, more: true, total: 0, asked: false }]));
+    o.usedSources = []; o.warnings = []; o.failures = [];
   }
-  refresh({ keepSel: !reset });
+  const todo = o.plan.filter((id) => (reset ? true : o.src[id].more));
+  if (!reset) todo.forEach((id) => o.src[id].page++);
+  let pending = todo.length;
+  await Promise.all(todo.map(async (id) => {
+    const st = o.src[id];
+    const res = await api.searchOnline({ ...base, sources: [id], page: st.page });
+    if (seq !== o.seq) return; // a newer search started
+    pending--;
+    if (res.error) { st.more = false; if (st.page === 1) o.failures.push(`${srcName(id)}: ${res.error}`); }
+    else {
+      const seen = new Set(o.items.map((i) => i.dup || i.id));
+      o.items.push(...res.items.filter((i) => !seen.has(i.dup || i.id)).map((i) => ({ ...i, kind: 'online' })));
+      st.more = res.hasMore; st.total = res.total || res.items.length;
+      if (!o.usedSources.includes(srcName(id))) o.usedSources.push(srcName(id));
+    }
+    o.loading = pending > 0;
+    o.hasMore = o.plan.some((x) => o.src[x].more);
+    o.total = o.plan.reduce((n, x) => n + o.src[x].total, 0);
+    // Only an error if nothing at all came back; otherwise a note about the sources that failed.
+    const allFailed = !o.loading && !o.items.length && o.failures.length && o.failures.length === o.plan.length;
+    o.error = allFailed ? o.failures[0].replace(/^[^:]+: /, '') : null;
+    o.needsKey = !!o.error && /needs a free/i.test(o.error);
+    o.warnings = allFailed ? [] : o.failures;
+    refresh({ keepSel: true });
+    setTimeout(() => wantThumbs(o.items, false), 0);
+  }));
 }
-function loadMoreOnline() { S.online.page++; searchOnline(false); }
+function loadMoreOnline() { searchOnline(false); }
 
 async function downloadItem(it, { quiet = false } = {}) {
   if (it.localPath) return it.localPath;
@@ -840,9 +864,9 @@ async function onlineThumb(it) {
     if (r.points) t = thumbFromHeights(r.points);
     else if (r.limited) { onlineQ.pausedUntil = Date.now() + 60000; thumbAsked.delete(it.id); return; } // try again later
   }
-  if (!t && it.previewUrl && (it.duration || 0) <= 60) {
+  if (!t && it.previewUrl && (it.duration == null || it.duration <= 120)) {
     try {
-      const buf = await api.audioBytes({ url: it.previewUrl });
+      const buf = await api.audioBytes({ url: it.previewUrl, max: 4e6 }); // ≤ 4 MB, just for the shape
       if (buf) { actx = actx || new AudioContext(); t = thumbFromBuffer(await actx.decodeAudioData(buf)); }
     } catch {}
   }
@@ -1041,14 +1065,19 @@ async function addFolder() {
 }
 
 // ---------- settings ----------
+const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin'];
 function openSettings() {
   const f = $('#settingsForm');
-  for (const k of ['freesoundKey', 'jamendoClientId', 'downloadDir', 'pythonPath', 'resolveBin']) f.elements[k].value = S.settings[k] || '';
+  for (const k of SETTING_FIELDS) f.elements[k].value = S.settings[k] || '';
   f.elements.alwaysOnTop.checked = !!S.settings.alwaysOnTop;
   $('#settings').showModal();
   checkSourceStatus('openverse');
+  checkSourceStatus('internetarchive');
+  checkSourceStatus('nasa');
   checkSourceStatus('freesound', f.elements.freesoundKey.value);
   checkSourceStatus('jamendo', f.elements.jamendoClientId.value);
+  checkSourceStatus('europeana', f.elements.europeanaKey.value);
+  checkSourceStatus('xenocanto', f.elements.xenocantoKey.value);
 }
 
 // ---------- connection status in Settings ----------
@@ -1068,7 +1097,7 @@ function setSourceStatus(src, res) {
 }
 async function checkSourceStatus(src, key) {
   const seq = (statusSeq[src] = (statusSeq[src] || 0) + 1);
-  if (src !== 'openverse' && !(key || '').trim()) return setSourceStatus(src, { state: 'none', message: 'Not set' });
+  if (!['openverse', 'internetarchive', 'nasa'].includes(src) && !(key || '').trim()) return setSourceStatus(src, { state: 'none', message: 'Not set' });
   setSourceStatus(src, { state: 'checking', message: '' });
   const res = await api.checkSource(src, key);
   if (seq === statusSeq[src]) setSourceStatus(src, res); // ignore answers to older keystrokes
@@ -1077,11 +1106,15 @@ const recheckFs = debounce((v) => checkSourceStatus('freesound', v), 700);
 const recheckJm = debounce((v) => checkSourceStatus('jamendo', v), 700);
 $('#settingsForm').elements.freesoundKey.addEventListener('input', (e) => { setSourceStatus('freesound', { state: 'checking', message: '' }); recheckFs(e.target.value); });
 $('#settingsForm').elements.jamendoClientId.addEventListener('input', (e) => { setSourceStatus('jamendo', { state: 'checking', message: '' }); recheckJm(e.target.value); });
+const recheckEu = debounce((v) => checkSourceStatus('europeana', v), 700);
+const recheckXc = debounce((v) => checkSourceStatus('xenocanto', v), 700);
+$('#settingsForm').elements.europeanaKey.addEventListener('input', (e) => { setSourceStatus('europeana', { state: 'checking', message: '' }); recheckEu(e.target.value); });
+$('#settingsForm').elements.xenocantoKey.addEventListener('input', (e) => { setSourceStatus('xenocanto', { state: 'checking', message: '' }); recheckXc(e.target.value); });
 $('#settings').addEventListener('close', async () => {
   if ($('#settings').returnValue !== 'save') return;
   const f = $('#settingsForm');
   const patch = {};
-  for (const k of ['freesoundKey', 'jamendoClientId', 'downloadDir', 'pythonPath', 'resolveBin']) patch[k] = f.elements[k].value.trim();
+  for (const k of SETTING_FIELDS) patch[k] = f.elements[k].value.trim();
   patch.alwaysOnTop = f.elements.alwaysOnTop.checked;
   const dlChanged = patch.downloadDir !== S.settings.downloadDir;
   S.settings = await api.setSettings(patch);

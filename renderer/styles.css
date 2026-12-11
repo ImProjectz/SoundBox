@@ -517,3 +517,4 @@ dialog label:has(.src-status) { position: relative; }
 @keyframes tw-pulse { 50% { opacity: .35; } }
 /* no waveform available: a visible dashed line, so the click/scrub area is still clear */
 .thumb .tw-empty:not(.loading) { stroke: var(--dim); stroke-dasharray: 4 4; opacity: .7; }
+dialog form { max-height: calc(100vh - 60px); overflow-y: auto; }

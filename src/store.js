@@ -13,6 +13,8 @@ const defaults = (docs) => ({
   settings: {
     freesoundKey: '',
     jamendoClientId: '',
+    europeanaKey: '',
+    xenocantoKey: '',
     downloadDir: path.join(docs, 'Soundbox Downloads'),
     pythonPath: '',
     resolveBin: 'Soundbox',

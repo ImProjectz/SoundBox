@@ -63,6 +63,10 @@ With a free Freesound key, categories search Freesound's tags and show the most-
 | **Openverse** | none | Searches Freesound, Jamendo, ccMixter and Wikimedia Commons in one go |
 | **Freesound** | free API key ([apply here](https://freesound.org/apiv2/apply)) | 600k+ sound effects (downloads are the HQ MP3 previews; originals need a Freesound login on the website) |
 | **Jamendo** | free client ID ([devportal.jamendo.com](https://devportal.jamendo.com)) | Creative-Commons music |
+| **Internet Archive** | none | Field recordings, sound effects and music (only items with a Creative Commons or public-domain licence) |
+| **NASA** | none | Public-domain mission audio: launches, radio chatter, space recordings |
+| **Europeana** | free API key ([pro.europeana.eu/page/get-api](https://pro.europeana.eu/page/get-api)) | Cultural-heritage sound archives; only openly licensed items |
+| **xeno-canto** | free API key (on your [xeno-canto account](https://xeno-canto.org/account) page) | Wildlife recordings, mostly birds. Most are **non-commercial** (CC BY-NC-SA) |
 
 Paste keys in **Settings** (gear icon). Next to each source, Settings shows whether it's connected, or why a key isn't accepted. By default the Online tab searches **All sources**: every source you have a working key for, plus Openverse, mixed together with duplicates removed. Use the **sources dropdown** next to the search box to pick one, several or all sources; your choice is remembered. Every result shows its license:
 green = CC0 / public domain (use freely), blue = credit the author, amber = **non-commercial** or no-derivatives.
