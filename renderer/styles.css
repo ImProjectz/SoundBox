@@ -429,7 +429,8 @@ dialog label:has(.src-status) { position: relative; }
 .src-dd-btn:hover, .src-dd-btn[aria-expanded="true"] { border-color: var(--line-2); background: var(--panel-2); }
 .src-dd-btn svg { color: var(--muted); flex: none; }
 .src-dd-btn .caret { margin-left: 1px; }
-#srcDdLabel { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+.src-dd-btn { width: 216px; } /* fixed, so changing sources never moves the top bar */
+#srcDdLabel { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 .src-menu {
   position: absolute; top: 38px; left: 0; z-index: 30; width: 300px; padding: 5px;
   background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 9px; box-shadow: 0 12px 34px var(--shadow);
@@ -457,5 +458,5 @@ dialog label:has(.src-status) { position: relative; }
 .topbar .src-dd, .topbar .seg, .topbar .check, .topbar .tabs { flex: none; }
 @media (max-width: 1000px) {
   .topbar .check span { display: none; }
-  #srcDdLabel { max-width: 110px; }
+  .src-dd-btn { width: 160px; }
 }

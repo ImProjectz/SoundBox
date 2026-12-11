@@ -405,6 +405,7 @@ function renderSources() {
     S.online.sources = keep.length ? keep : 'all';
   }
   $('#srcDdLabel').textContent = srcLabel();
+  $('#srcDdBtn').title = `Searching: ${srcLabel()}. Click to choose sources.`; // full name if the label is cut off
   const active = new Set(activeSources());
   const all = S.online.sources === 'all';
   const opt = (id, name, desc, kind, checked, extra = '') =>
