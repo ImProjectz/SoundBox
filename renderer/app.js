@@ -566,12 +566,7 @@ let C = {};
 function readThemeColors() {
   const cs = getComputedStyle(document.documentElement);
   const v = (n) => cs.getPropertyValue(n).trim();
-  C = {
-    bg: v('--wave-bg'), rulerBg: v('--ruler-bg'), tick: v('--ruler-tick'), text: v('--ruler-text'),
-    clip: v('--clip-bg'), clipHead: v('--clip-head'), clipEdge: v('--clip-edge'), clipText: v('--clip-text'),
-    wave: v('--clip-wave'), center: v('--clip-center'), played: v('--clip-played'),
-    playhead: v('--playhead'), hover: v('--wave-hover'),
-  };
+  C = { accent: v('--accent'), accent2: v('--accent-2'), bar: v('--wave-bar'), empty: v('--wave-empty'), hover: v('--wave-hover') };
 }
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
@@ -579,15 +574,9 @@ function applyTheme(theme) {
   readThemeColors();
   drawWave();
 }
-const RULER_H = 15, HEAD_H = 13;
-const TICK_STEPS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
-function rulerLabel(t, step) {
-  if (step < 1) return t.toFixed(step < 0.1 ? 2 : 1) + 's';
-  const m = Math.floor(t / 60), sec = Math.round(t % 60);
-  return `${m}:${String(sec).padStart(2, '0')}`;
-}
 function curDuration() { return audio.duration || (curBuffer && curBuffer.duration) || (S.current && S.current.duration) || 0; }
 
+// Filled waveform per channel (left above right for stereo); played part in orange.
 function drawWave() {
   const cv = $('#wave');
   const dpr = window.devicePixelRatio || 1;
@@ -596,93 +585,37 @@ function drawWave() {
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   const g = cv.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.fillStyle = C.bg; g.fillRect(0, 0, w, h);
+  g.clearRect(0, 0, w, h);
   const dur = curDuration();
-  const pad = 6, cw = w - pad * 2;                 // clip spans the track with a little margin
-  const xAt = (t) => pad + (dur ? (t / dur) * cw : 0);
-
-  // Ruler with ticks and time labels
-  g.fillStyle = C.rulerBg; g.fillRect(0, 0, w, RULER_H);
-  if (dur) {
-    const pps = cw / dur;
-    const step = TICK_STEPS.find((s) => s * pps >= 64) || 600;
-    const minor = step / 5;
-    g.fillStyle = C.tick;
-    for (let t = 0; t <= dur + 1e-6; t += minor) {
-      const major = Math.abs(t / step - Math.round(t / step)) < 1e-6;
-      const x = Math.round(xAt(t)) + 0.5;
-      g.fillRect(x - 0.5, major ? 2 : RULER_H - 5, 1, major ? RULER_H - 2 : 5);
+  const progX = dur ? (audio.currentTime / dur) * w : 0;
+  const top = 3, lanesH = h - 6;
+  const nch = peaks ? peaks.chans.length : 1;
+  const laneH = lanesH / nch;
+  for (let c = 0; c < nch; c++) {
+    const mid = top + laneH * c + laneH / 2;
+    const amp = laneH / 2 - 0.5;
+    if (!peaks) { g.fillStyle = C.empty; g.fillRect(0, Math.round(mid) - 0.5, w, 1); continue; }
+    const { min, max } = peaks.chans[c];
+    const n = peaks.n, cols = Math.max(1, Math.round(w));
+    const lo = new Float32Array(cols);
+    const path = new Path2D();
+    for (let px = 0; px < cols; px++) {
+      const a = Math.floor(px / cols * n), b = Math.max(a + 1, Math.floor((px + 1) / cols * n));
+      let hi = 0, l = 0;
+      for (let k = a; k < b && k < n; k++) { if (max[k] > hi) hi = max[k]; if (min[k] < l) l = min[k]; }
+      lo[px] = l;
+      const y = mid - Math.max(0.5, hi * amp);
+      px === 0 ? path.moveTo(px, y) : path.lineTo(px, y);
     }
-    g.fillStyle = C.text; g.font = '9px -apple-system, "Segoe UI", sans-serif'; g.textBaseline = 'top';
-    for (let t = 0; t <= dur + 1e-6; t += step) {
-      const x = xAt(t) + 3;
-      if (x < w - 24) g.fillText(rulerLabel(t, step), x, 2);
-    }
+    for (let px = cols - 1; px >= 0; px--) path.lineTo(px, mid + Math.max(0.5, -lo[px] * amp));
+    path.closePath();
+    g.fillStyle = C.bar; g.fill(path);
+    if (progX > 0) { g.save(); g.beginPath(); g.rect(0, 0, progX, h); g.clip(); g.fillStyle = C.accent; g.fill(path); g.restore(); }
   }
-
-  // Clip body
-  const top = RULER_H + 3, bottom = h - 3, ch = bottom - top;
-  if (S.current) {
-    const x0 = pad, x1 = dur ? xAt(dur) : w - pad;
-    g.fillStyle = C.clip; roundRect(g, x0, top, x1 - x0, ch, 3); g.fill();
-    g.save(); roundRect(g, x0, top, x1 - x0, ch, 3); g.clip();
-    g.fillStyle = C.clipHead; g.fillRect(x0, top, x1 - x0, HEAD_H);
-    g.fillStyle = C.clipText; g.font = '600 9.5px -apple-system, "Segoe UI", sans-serif'; g.textBaseline = 'middle';
-    g.fillText(S.current.kind === 'local' ? S.current.name : S.current.title, x0 + 5, top + HEAD_H / 2 + 0.5, Math.max(10, x1 - x0 - 10));
-
-    // Lanes: one per channel, waveform mirrored around each lane's centre line
-    const lanesTop = top + HEAD_H, lanesH = ch - HEAD_H;
-    const nch = peaks ? peaks.chans.length : 1;
-    const laneH = lanesH / nch;
-    for (let c = 0; c < nch; c++) {
-      const mid = lanesTop + laneH * c + laneH / 2;
-      const amp = laneH / 2 - 1.5;
-      if (c > 0) { g.fillStyle = C.clipHead; g.fillRect(x0, lanesTop + laneH * c, x1 - x0, 1); }
-      g.fillStyle = C.center; g.fillRect(x0, Math.round(mid), x1 - x0, 1);
-      if (!peaks) continue;
-      const { min, max } = peaks.chans[c];
-      const n = peaks.n, cols = Math.max(1, Math.round(x1 - x0));
-      g.beginPath();
-      const lo = new Float32Array(cols);
-      for (let px = 0; px < cols; px++) {
-        const a = Math.floor(px / cols * n), b = Math.max(a + 1, Math.floor((px + 1) / cols * n));
-        let hi = 0, l = 0;
-        for (let k = a; k < b && k < n; k++) { if (max[k] > hi) hi = max[k]; if (min[k] < l) l = min[k]; }
-        lo[px] = l;
-        const y = mid - Math.max(0.5, hi * amp);
-        px === 0 ? g.moveTo(x0 + px, y) : g.lineTo(x0 + px, y);
-      }
-      for (let px = cols - 1; px >= 0; px--) g.lineTo(x0 + px, mid + Math.max(0.5, -lo[px] * amp));
-      g.closePath();
-      g.fillStyle = C.wave; g.fill();
-    }
-    // Played part: subtle highlight, like the area left of Resolve's playhead
-    if (dur) { g.fillStyle = C.played; g.fillRect(x0, lanesTop, xAt(audio.currentTime || 0) - x0, lanesH); }
-    g.restore();
-    g.strokeStyle = C.clipEdge; g.lineWidth = 1; roundRect(g, x0 + 0.5, top + 0.5, x1 - x0 - 1, ch - 1, 3); g.stroke();
-  }
-
-  // Hover line
-  if (hoverX != null && dur) { g.fillStyle = C.hover; g.fillRect(Math.round(hoverX), RULER_H, 1, h - RULER_H); }
-
-  // Playhead: red line with a marker on the ruler, as in Resolve
-  if (dur) {
-    const x = Math.round(xAt(audio.currentTime || 0)) + 0.5;
-    g.fillStyle = C.playhead;
-    g.fillRect(x - 0.5, 0, 1.5, h);
-    g.beginPath(); g.moveTo(x - 5, 0); g.lineTo(x + 5, 0); g.lineTo(x + 5, 6); g.lineTo(x, 11); g.lineTo(x - 5, 6); g.closePath(); g.fill();
-  }
+  if (dur) { g.fillStyle = C.accent2; g.fillRect(Math.round(progX), 0, 1, h); }
+  if (hoverX != null) { g.fillStyle = C.hover; g.fillRect(hoverX, 0, 1, h); }
   $('#tCur').textContent = fmtTime(audio.currentTime || 0);
   $('#tDur').textContent = fmtTime(dur);
-}
-
-function roundRect(g, x, y, w, h, r) {
-  g.beginPath();
-  g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
-  g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
-  g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y);
-  g.closePath();
 }
 
 function tick() { drawWave(); if (!audio.paused) requestAnimationFrame(tick); }
@@ -992,8 +925,8 @@ function playGrain(pos) {
   src.start(t, Math.max(0, Math.min(pos, curBuffer.duration - 0.01)), len);
 }
 function posFromX(clientX) {
-  const r = wave.getBoundingClientRect(), pad = 6, dur = curDuration();
-  return Math.min(dur, Math.max(0, (clientX - r.left - pad) / (r.width - pad * 2) * dur));
+  const r = wave.getBoundingClientRect(), dur = curDuration();
+  return Math.min(dur, Math.max(0, (clientX - r.left) / r.width * dur));
 }
 wave.addEventListener('mousedown', (e) => {
   if (!S.current || !curDuration()) return;
