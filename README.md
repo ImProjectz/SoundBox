@@ -1,0 +1,101 @@
+# Sound Browser for DaVinci Resolve
+
+A fast desktop sound browser that sits next to Resolve. It searches your own sound folders and free online libraries in one place, and you drag results straight onto Resolve's timeline or media pool.
+
+## Install & run
+
+You need **Node.js 18+** ([nodejs.org](https://nodejs.org), the LTS version).
+
+**Windows:** double-click **Start Sound Browser (Windows).bat**. The first run sets everything up.
+
+**macOS / Linux:**
+
+```bash
+cd ~/Downloads/resolve-sound-browser
+npm start
+```
+
+The first run installs everything automatically (about a minute, needs internet). After that, `npm start` opens the app straight away.
+
+To build a normal double-click app (`.dmg` on macOS, installer on Windows, AppImage on Linux):
+
+```bash
+npm run dist
+```
+
+The result lands in `dist/`.
+
+## Updates
+
+If you installed with `git clone` (see below), `npm start` checks GitHub for a newer version every time it starts and updates itself, so there's nothing to download. Your folders, favorites and keys are stored separately and aren't touched.
+
+First-time install on a Mac:
+
+```bash
+cd ~/Documents
+git clone https://github.com/<your-account>/resolve-sound-browser.git
+cd resolve-sound-browser
+npm start
+```
+
+## What it does
+
+**Library tab: your folders**
+- Click **＋** under *Folders* to add as many folders as you like. Subfolders are indexed and shown as a tree.
+- Search is instant across file names and folder names:
+  - `whoosh metal`: both words must match
+  - `whoosh -reverse`: exclude a word
+  - `<3s` / `>10` / `<1m`: filter by length
+- ★ favorites, sort by name, length, type or date. The index refreshes on every launch, or with **↻**.
+- **Categories** (Whooshes, Impacts, Risers, Pads & Drones, UI, Foley…) group your sounds automatically by file and folder name. Click *Find more … online* in the status bar to jump to the same category online.
+
+**Online tab: free sounds & music**
+
+Open the Online tab and click a **category** (whooshes, impacts, risers, drops, transitions, braams, pads & drones, ambience, glitch, UI, stingers, foley, nature, crowd, cartoon, camera & tech, plus six music moods). You can preview every result straight away and save it with one click. Type in the search box to narrow a category down (e.g. *metal* inside Impacts).
+
+With a free Freesound key, categories search Freesound's tags and show the most-downloaded sounds first. Without one, they use Openverse.
+
+| Source | Key | What you get |
+|---|---|---|
+| **Openverse** | none | Searches Freesound, Jamendo, ccMixter and Wikimedia Commons in one go |
+| **Freesound** | free API key ([apply here](https://freesound.org/apiv2/apply)) | 600k+ sound effects (downloads are the HQ MP3 previews; originals need a Freesound login on the website) |
+| **Jamendo** | free client ID ([devportal.jamendo.com](https://devportal.jamendo.com)) | Creative-Commons music |
+
+Paste keys in **Settings** (gear icon). Every result shows its license:
+green = CC0 / public domain (use freely), blue = credit the author, amber = **non-commercial** or no-derivatives.
+Tick **Commercial-safe** to hide NC results.
+
+**Save** downloads into your *Sound Browser Downloads* folder, sorted by source. Each file gets a `.license.txt` with the attribution, and a running `CREDITS.txt` collects everything you used, ready to paste into a video description.
+
+## Getting sounds into Resolve
+
+1. **Drag & drop** (works in free Resolve and Studio): drag any row, several selected rows, or the **Drag to Resolve** chip onto the timeline or the media pool. Online results download first: drag, wait for "Saved", drag again.
+2. **Media Pool** / **At Playhead** buttons (**Resolve Studio only**): import into a *Sound Browser* bin, or drop the sound at the playhead on the first free audio track. A new track is added if all are busy. One-time setup:
+   - Resolve → Preferences → System → General → **External scripting using: Local**
+   - Python 3 installed (`python3` on macOS, `python` on Windows; set another path in Settings if needed)
+
+   Resolve's free version doesn't allow external scripts. That's Blackmagic's restriction, so use drag & drop there.
+
+Tip: turn on **Keep window on top** in Settings to float the browser over Resolve.
+
+## Keyboard
+
+| Key | Action |
+|---|---|
+| `/` or `Ctrl/⌘+F` | Search |
+| `↑ ↓` (Shift to extend) | Browse (auto-plays) |
+| `Space` / `Enter` | Play-pause / restart |
+| `← →` (Shift = 5 s) | Scrub 1 s |
+| `F` · `L` · `D` | Favorite · Loop · Download |
+| `I` · `P` | Import to media pool · Place at playhead |
+| `Ctrl/⌘+1 / 2` | Library / Online tab |
+
+## Files
+
+- `src/main.js`: window, folder indexing, downloads, drag-out, Resolve bridge launcher
+- `src/online.js`: Openverse / Freesound / Jamendo search, license parsing
+- `src/categories.js`: the category list (edit it to add your own)
+- `renderer/`: the UI
+- `resolve/resolve_bridge.py`: talks to Resolve's scripting API
+
+Settings and the index live in the app's user-data folder (`~/Library/Application Support/resolve-sound-browser` on macOS, `%APPDATA%\resolve-sound-browser` on Windows).

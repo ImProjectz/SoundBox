@@ -1,0 +1,347 @@
+// Sound Browser for Resolve — main process
+const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, net } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const fsp = fs.promises;
+const { pathToFileURL } = require('url');
+const { spawn } = require('child_process');
+const store = require('./store');
+const online = require('./online');
+const { CATEGORIES } = require('./categories');
+
+const AUDIO_EXT = new Set(['.wav', '.bwf', '.mp3', '.aif', '.aiff', '.flac', '.ogg', '.oga', '.m4a', '.aac', '.opus', '.caf', '.wma']);
+
+let win = null;
+let index = new Map(); // path -> entry
+let scanning = false;
+let metaQueue = [];
+let metaRunning = false;
+
+// ---------- helpers ----------
+function send(channel, payload) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+function toEntry(p, st, root, prev) {
+  const ext = path.extname(p).toLowerCase();
+  const same = prev && prev.size === st.size && prev.mtime === st.mtimeMs;
+  return {
+    path: p,
+    url: pathToFileURL(p).href,
+    name: path.basename(p, path.extname(p)),
+    ext: ext.slice(1),
+    dir: path.dirname(p),
+    root,
+    rel: path.relative(root, path.dirname(p)),
+    size: st.size,
+    mtime: st.mtimeMs,
+    duration: same ? prev.duration : null,
+    channels: same ? prev.channels : null,
+    sampleRate: same ? prev.sampleRate : null,
+  };
+}
+
+async function walk(root, dir, out, onProgress) {
+  let ents;
+  try { ents = await fsp.readdir(dir, { withFileTypes: true }); } catch { return; }
+  for (const e of ents) {
+    if (e.name.startsWith('.')) continue;
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) {
+      await walk(root, full, out, onProgress);
+    } else if (e.isFile() && AUDIO_EXT.has(path.extname(e.name).toLowerCase())) {
+      try {
+        const st = await fsp.stat(full);
+        out.push(toEntry(full, st, root, index.get(full)));
+        if (out.length % 500 === 0) onProgress(out.length);
+      } catch { /* unreadable */ }
+    }
+  }
+}
+
+function allRoots() {
+  const s = store.get();
+  const roots = [...s.folders];
+  if (s.settings.downloadDir && !roots.includes(s.settings.downloadDir)) roots.push(s.settings.downloadDir);
+  return roots;
+}
+
+async function scanLibrary() {
+  if (scanning) return [...index.values()];
+  scanning = true;
+  const out = [];
+  try {
+    for (const root of allRoots()) {
+      send('library:progress', { root, count: out.length });
+      await walk(root, root, out, (n) => send('library:progress', { root, count: n }));
+    }
+    index = new Map(out.map((e) => [e.path, e]));
+    store.saveIndex(index);
+    queueMeta(out.filter((e) => e.duration == null));
+  } finally {
+    scanning = false;
+    send('library:progress', null);
+  }
+  return out;
+}
+
+// Read durations in the background so sorting by length works.
+function queueMeta(entries) {
+  metaQueue.push(...entries);
+  if (!metaRunning) runMeta();
+}
+
+async function runMeta() {
+  metaRunning = true;
+  let mm;
+  try { mm = require('music-metadata'); } catch { metaRunning = false; return; }
+  let batch = [];
+  while (metaQueue.length) {
+    const e = metaQueue.shift();
+    if (!index.has(e.path)) continue;
+    try {
+      const meta = await mm.parseFile(e.path, { duration: e.ext === 'mp3' ? false : true, skipCovers: true });
+      e.duration = meta.format.duration || 0;
+      e.channels = meta.format.numberOfChannels || null;
+      e.sampleRate = meta.format.sampleRate || null;
+    } catch {
+      e.duration = 0;
+    }
+    batch.push({ path: e.path, duration: e.duration, channels: e.channels, sampleRate: e.sampleRate });
+    if (batch.length >= 150) { send('library:meta', batch); batch = []; await new Promise((r) => setImmediate(r)); }
+  }
+  if (batch.length) send('library:meta', batch);
+  store.saveIndex(index);
+  metaRunning = false;
+}
+
+function dragIcon() {
+  // Small orange waveform glyph, generated so we ship no binary assets.
+  const w = 32, h = 32, buf = Buffer.alloc(w * h * 4);
+  const bars = [6, 12, 20, 26, 16, 22, 10, 18, 24, 8];
+  for (let i = 0; i < bars.length; i++) {
+    const x0 = 2 + i * 3, bh = bars[i];
+    for (let x = x0; x < x0 + 2; x++) for (let y = (h - bh) / 2; y < (h + bh) / 2; y++) {
+      const o = (Math.floor(y) * w + x) * 4;
+      buf[o] = 0x3a; buf[o + 1] = 0x8f; buf[o + 2] = 0xf0; buf[o + 3] = 0xff; // BGRA
+    }
+  }
+  return nativeImage.createFromBitmap(buf, { width: w, height: h });
+}
+
+function bridgeScriptPath() {
+  const packaged = path.join(process.resourcesPath || '', 'resolve', 'resolve_bridge.py');
+  if (app.isPackaged && fs.existsSync(packaged)) return packaged;
+  return path.join(__dirname, '..', 'resolve', 'resolve_bridge.py');
+}
+
+function runBridge(payload) {
+  const s = store.get().settings;
+  const py = s.pythonPath || (process.platform === 'win32' ? 'python' : 'python3');
+  return new Promise((resolve) => {
+    let out = '', err = '';
+    let child;
+    try {
+      child = spawn(py, [bridgeScriptPath()], { windowsHide: true });
+    } catch (e) {
+      return resolve({ ok: false, error: `Could not start Python (${py}): ${e.message}` });
+    }
+    const timer = setTimeout(() => { child.kill(); resolve({ ok: false, error: 'Timed out talking to DaVinci Resolve.' }); }, 45000);
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (err += d));
+    child.on('error', (e) => { clearTimeout(timer); resolve({ ok: false, error: `Could not start Python (${py}). Set the Python path in Settings. ${e.message}` }); });
+    child.on('close', () => {
+      clearTimeout(timer);
+      const line = out.trim().split('\n').pop();
+      try { resolve(JSON.parse(line)); } catch { resolve({ ok: false, error: (err || out || 'No response from bridge script').trim().slice(-600) }); }
+    });
+    child.stdin.end(JSON.stringify(payload));
+  });
+}
+
+// ---------- window ----------
+function createWindow() {
+  const s = store.get();
+  win = new BrowserWindow({
+    width: s.window?.width || 1280,
+    height: s.window?.height || 800,
+    minWidth: 820,
+    minHeight: 520,
+    backgroundColor: '#18181b',
+    title: 'Sound Browser',
+    alwaysOnTop: !!s.settings.alwaysOnTop,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  win.setMenuBarVisibility(false);
+  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  win.on('close', () => { const [width, height] = win.getSize(); store.update({ window: { width, height } }); });
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+}
+
+// Test hooks: isolated profile + stubbed network (used by the automated UI tests only).
+if (process.env.SB_USER_DATA) app.setPath('userData', process.env.SB_USER_DATA);
+
+app.whenReady().then(async () => {
+  store.init(app.getPath('userData'), process.env.SB_DOCUMENTS || app.getPath('documents'));
+  index = store.loadIndex();
+  online.setFetch(process.env.SB_TEST_FETCH ? require(process.env.SB_TEST_FETCH) : (url, opts) => net.fetch(url, opts));
+  const dl = store.get().settings.downloadDir;
+  try { await fsp.mkdir(dl, { recursive: true }); } catch {}
+  createWindow();
+});
+app.on('window-all-closed', () => app.quit());
+
+// ---------- IPC ----------
+ipcMain.handle('config:get', () => {
+  const s = store.get();
+  return { settings: s.settings, folders: s.folders, favorites: s.favorites, downloads: s.downloads, platform: process.platform, categories: CATEGORIES };
+});
+
+ipcMain.handle('settings:set', async (_e, patch) => {
+  const s = store.get();
+  const settings = { ...s.settings, ...patch };
+  store.update({ settings });
+  if ('alwaysOnTop' in patch && win) win.setAlwaysOnTop(!!patch.alwaysOnTop);
+  if (patch.downloadDir && patch.downloadDir !== s.settings.downloadDir) {
+    try { await fsp.mkdir(patch.downloadDir, { recursive: true }); } catch {}
+  }
+  return settings;
+});
+
+ipcMain.handle('dialog:pickFolder', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
+  return r.canceled ? null : r.filePaths[0];
+});
+
+ipcMain.handle('folders:add', async (_e, dir) => {
+  let p = dir;
+  if (!p) {
+    const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'multiSelections'] });
+    if (r.canceled) return store.get().folders;
+    p = r.filePaths;
+  }
+  const list = Array.isArray(p) ? p : [p];
+  const folders = [...new Set([...store.get().folders, ...list])];
+  store.update({ folders });
+  return folders;
+});
+
+ipcMain.handle('folders:remove', (_e, dir) => {
+  const folders = store.get().folders.filter((f) => f !== dir);
+  store.update({ folders });
+  return folders;
+});
+
+ipcMain.handle('library:get', () => [...index.values()]);
+ipcMain.handle('library:scan', () => scanLibrary());
+
+ipcMain.handle('fav:toggle', (_e, id) => {
+  const fav = new Set(store.get().favorites);
+  fav.has(id) ? fav.delete(id) : fav.add(id);
+  store.update({ favorites: [...fav] });
+  return [...fav];
+});
+
+const MAX_DECODE = 80 * 1024 * 1024;
+ipcMain.handle('audio:bytes', async (_e, src) => {
+  if (src.path) {
+    const st = await fsp.stat(src.path);
+    if (st.size > MAX_DECODE) return null;
+    const b = await fsp.readFile(src.path);
+    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+  }
+  if (src.url && /^https?:/.test(src.url)) {
+    const r = await online.fetch(src.url);
+    if (!r.ok) return null;
+    return await r.arrayBuffer();
+  }
+  return null;
+});
+
+ipcMain.on('drag:start', (e, files) => {
+  const valid = (files || []).filter((f) => typeof f === 'string' && fs.existsSync(f));
+  if (!valid.length) return;
+  e.sender.startDrag({ files: valid, file: valid[0], icon: dragIcon() });
+});
+
+ipcMain.handle('shell:reveal', (_e, p) => shell.showItemInFolder(p));
+ipcMain.handle('shell:open', (_e, url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
+
+ipcMain.handle('online:search', async (_e, q) => {
+  const s = store.get();
+  try {
+    const res = await online.search({ ...q, keys: { freesound: s.settings.freesoundKey, jamendo: s.settings.jamendoClientId } });
+    const dls = s.downloads || {};
+    for (const it of res.items) {
+      const p = dls[it.id];
+      if (p && fs.existsSync(p)) { it.localPath = p; it.localUrl = pathToFileURL(p).href; }
+    }
+    return res;
+  } catch (err) {
+    return { items: [], hasMore: false, error: err.message || String(err) };
+  }
+});
+
+function safeName(s) {
+  return String(s || 'sound').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'sound';
+}
+
+ipcMain.handle('online:download', async (_e, item) => {
+  const s = store.get();
+  const dir = path.join(s.settings.downloadDir, safeName((item.sourceLabel || item.source).replace(/^Openverse · /, '')));
+  await fsp.mkdir(dir, { recursive: true });
+  const url = item.downloadUrl || item.previewUrl;
+  if (!/^https?:/.test(url)) throw new Error('No downloadable file for this result.');
+  const r = await online.fetch(url);
+  if (!r.ok) throw new Error(`Download failed (HTTP ${r.status})`);
+  let ext = (item.ext || '').toLowerCase();
+  if (!ext) {
+    const ct = r.headers.get('content-type') || '';
+    ext = ct.includes('wav') ? 'wav' : ct.includes('ogg') ? 'ogg' : ct.includes('flac') ? 'flac' : 'mp3';
+  }
+  const base = safeName(`${item.title}${item.creator ? ' - ' + item.creator : ''}`);
+  const file = path.join(dir, `${base} [${item.id.replace(/[^a-z0-9_-]/gi, '_')}].${ext}`);
+  const buf = Buffer.from(await r.arrayBuffer());
+  await fsp.writeFile(file, buf);
+  // License sidecar so attribution is never lost.
+  const credit = [
+    `Title: ${item.title}`,
+    `Creator: ${item.creator || 'Unknown'}`,
+    `Source: ${item.sourceLabel} (${item.pageUrl || ''})`,
+    `License: ${item.license}${item.licenseUrl ? ' — ' + item.licenseUrl : ''}`,
+    '',
+    `Attribution: ${item.attribution}`,
+    `Downloaded: ${new Date().toISOString()}`,
+  ].join('\n');
+  await fsp.writeFile(file.replace(/\.[^.]+$/, '.license.txt'), credit, 'utf8');
+  await appendCredits(s.settings.downloadDir, item);
+
+  const downloads = { ...(s.downloads || {}), [item.id]: file };
+  store.update({ downloads });
+  const st = await fsp.stat(file);
+  const entry = toEntry(file, st, s.settings.downloadDir, null);
+  entry.duration = item.duration || null;
+  index.set(file, entry);
+  store.saveIndex(index);
+  if (entry.duration == null) queueMeta([entry]);
+  return entry;
+});
+
+async function appendCredits(dir, item) {
+  const f = path.join(dir, 'CREDITS.txt');
+  const line = `${item.attribution}\n`;
+  try {
+    const cur = await fsp.readFile(f, 'utf8').catch(() => '');
+    if (!cur.includes(line)) await fsp.appendFile(f, line, 'utf8');
+  } catch {}
+}
+
+ipcMain.handle('resolve:send', (_e, payload) => {
+  const s = store.get().settings;
+  return runBridge({ ...payload, bin: s.resolveBin || 'Sound Browser' });
+});

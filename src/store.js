@@ -1,0 +1,59 @@
+// Tiny JSON persistence for settings, folders, favorites and the file index.
+const fs = require('fs');
+const path = require('path');
+
+let dir = null;
+let state = null;
+let indexTimer = null;
+
+const defaults = (docs) => ({
+  folders: [],
+  favorites: [],
+  downloads: {},
+  settings: {
+    freesoundKey: '',
+    jamendoClientId: '',
+    downloadDir: path.join(docs, 'Sound Browser Downloads'),
+    pythonPath: '',
+    resolveBin: 'Sound Browser',
+    autoplay: true,
+    volume: 0.8,
+    alwaysOnTop: false,
+  },
+});
+
+function readJSON(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+}
+
+function writeJSON(file, data) {
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(data));
+  fs.renameSync(tmp, file);
+}
+
+module.exports = {
+  init(userData, docs) {
+    dir = userData;
+    fs.mkdirSync(dir, { recursive: true });
+    const d = defaults(docs);
+    const saved = readJSON(path.join(dir, 'config.json'), {});
+    state = { ...d, ...saved, settings: { ...d.settings, ...(saved.settings || {}) } };
+  },
+  get() { return state; },
+  update(patch) {
+    state = { ...state, ...patch };
+    writeJSON(path.join(dir, 'config.json'), state);
+    return state;
+  },
+  loadIndex() {
+    const arr = readJSON(path.join(dir, 'index.json'), []);
+    return new Map(arr.map((e) => [e.path, e]));
+  },
+  saveIndex(map) {
+    clearTimeout(indexTimer);
+    indexTimer = setTimeout(() => {
+      try { writeJSON(path.join(dir, 'index.json'), [...map.values()]); } catch {}
+    }, 500);
+  },
+};

@@ -1,0 +1,938 @@
+/* Sound Browser for Resolve — renderer */
+'use strict';
+/* global api — exposed by preload via contextBridge */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const ROW_H = 44;
+
+const SOURCES = [
+  { id: 'openverse', name: 'Openverse', desc: 'Freesound, Jamendo, ccMixter, Wikimedia — no key', key: null },
+  { id: 'freesound', name: 'Freesound', desc: '600k+ sound effects', key: 'freesoundKey' },
+  { id: 'jamendo', name: 'Jamendo', desc: 'Royalty-free CC music', key: 'jamendoClientId' },
+];
+
+const S = {
+  tab: 'library',
+  settings: {},
+  platform: 'darwin',
+  sep: '/',
+  folders: [],
+  favorites: new Set(),
+  files: [],
+  byPath: new Map(),
+  view: { type: 'all' },
+  query: '',
+  sort: { key: 'name', dir: 1 },
+  list: [],
+  sel: new Set(),
+  cursor: -1,
+  anchor: -1,
+  expanded: new Set(),
+  scanning: null,
+  categories: [],
+  catRx: [],
+  online: { source: 'openverse', category: 'sound_effect', commercial: false, cat: null, query: '', items: [], page: 1, hasMore: false, loading: false, error: null, total: 0, seq: 0 },
+  current: null,
+  downloading: new Set(),
+};
+
+// ---------- utils ----------
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function fmtDur(s) {
+  if (!s || !isFinite(s)) return '—';
+  if (s < 10) return s.toFixed(1) + 's';
+  const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+  return `${m}:${String(sec).padStart(2, '0')}`;
+}
+function fmtTime(s) {
+  if (!isFinite(s)) s = 0;
+  const m = Math.floor(s / 60), sec = s % 60;
+  return `${m}:${sec < 10 ? '0' : ''}${sec.toFixed(s < 60 ? 1 : 0)}`.replace(/\.0$/, '');
+}
+function fmtSize(b) {
+  if (b < 1024 * 1024) return (b / 1024).toFixed(0) + ' KB';
+  return (b / 1024 / 1024).toFixed(1) + ' MB';
+}
+let toastT;
+function toast(msg, kind = '') {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'toast ' + kind;
+  t.hidden = false;
+  clearTimeout(toastT);
+  toastT = setTimeout(() => (t.hidden = true), kind === 'err' ? 6500 : 2600);
+}
+function debounce(fn, ms) { let t; const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; d.cancel = () => clearTimeout(t); return d; }
+function licClass(it) {
+  if (!it.flags) return 'key';
+  if (!it.flags.commercial) return 'nc';
+  if (it.license === 'CC0' || it.license === 'Public Domain') return 'ok';
+  if (it.flags.noDerivs) return 'warn';
+  return 'by';
+}
+
+// ---------- categories ----------
+const catById = (id) => S.categories.find((c) => c.id === id);
+
+function buildCatRx() {
+  const escRx = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s*');
+  S.catRx = S.categories.map((c) => ({ id: c.id, rx: new RegExp('\\b(?:' + c.terms.map(escRx).join('|') + ')(?:s|es)?\\b') }));
+}
+
+const SHAPES = {
+  swell: (x) => Math.pow(Math.sin(Math.PI * x), 1.5),
+  spike: (x) => (x < 0.1 ? x / 0.1 : Math.exp(-(x - 0.1) * 5)),
+  rise: (x) => 0.08 + x * x,
+  fall: (x) => 0.08 + (1 - x) * (1 - x),
+  flat: (x) => 0.5 + 0.12 * Math.sin(x * 11),
+  noise: (x, i) => 0.3 + 0.45 * Math.abs(Math.sin(i * 12.9898) * 43758.5453 % 1),
+  steps: (x) => (Math.floor(x * 6) % 2 ? 0.85 : 0.3),
+  pulse: (x) => { const f = (x * 4) % 1; return f < 0.3 ? 0.95 - f * 2.4 : 0.12; },
+};
+function glyph(shape, w = 28, h = 14, n = 9) {
+  const fn = SHAPES[shape] || SHAPES.flat;
+  const bw = w / (n * 1.6);
+  let r = '';
+  for (let i = 0; i < n; i++) {
+    const v = Math.max(0.1, Math.min(1, fn(i / (n - 1), i)));
+    const bh = v * h;
+    r += `<rect x="${(i * w / n).toFixed(1)}" y="${((h - bh) / 2).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="${(bw / 2).toFixed(1)}"/>`;
+  }
+  return `<svg class="glyph" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${r}</svg>`;
+}
+
+// ---------- local library ----------
+function prepFile(f) {
+  f.kind = 'local';
+  f.id = f.path;
+  f._hay = (f.name + ' ' + f.rel + ' ' + f.ext).toLowerCase().replace(/[_\-./\\]+/g, ' ');
+  f.cats = S.catRx.filter((c) => c.rx.test(f._hay)).map((c) => c.id);
+  return f;
+}
+
+function setFiles(files) {
+  S.files = files.map(prepFile);
+  S.byPath = new Map(S.files.map((f) => [f.path, f]));
+}
+
+function parseQuery(q) {
+  const inc = [], exc = [], cmp = [];
+  for (const raw of q.toLowerCase().split(/\s+/).filter(Boolean)) {
+    const m = raw.match(/^([<>])(\d+(?:\.\d+)?)(s|m)?$/);
+    if (m) { cmp.push({ op: m[1], v: parseFloat(m[2]) * (m[3] === 'm' ? 60 : 1) }); continue; }
+    if (raw.startsWith('-') && raw.length > 1) exc.push(raw.slice(1));
+    else inc.push(raw.replace(/[_\-]+/g, ' '));
+  }
+  return { inc, exc, cmp };
+}
+
+function inView(f) {
+  const v = S.view;
+  if (v.type === 'fav') return S.favorites.has(f.path);
+  if (v.type === 'downloads') return f.root === S.settings.downloadDir;
+  if (v.type === 'cat') return f.cats.includes(v.id);
+  if (v.type === 'folder') {
+    if (f.root !== v.root) return false;
+    return !v.rel || f.rel === v.rel || f.rel.startsWith(v.rel + S.sep);
+  }
+  return true;
+}
+
+function computeLocal() {
+  const { inc, exc, cmp } = parseQuery(S.query);
+  let arr = S.files.filter((f) => {
+    if (!inView(f)) return false;
+    for (const t of inc) if (!f._hay.includes(t)) return false;
+    for (const t of exc) if (f._hay.includes(t)) return false;
+    for (const c of cmp) {
+      if (f.duration == null) return false;
+      if (c.op === '<' ? f.duration >= c.v : f.duration <= c.v) return false;
+    }
+    return true;
+  });
+  const { key, dir } = S.sort;
+  const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  const get = {
+    name: (f) => f.name,
+    folder: (f) => f.rel,
+    duration: (f) => f.duration ?? -1,
+    ext: (f) => f.ext,
+    recent: (f) => f.mtime,
+  }[key] || ((f) => f.name);
+  arr.sort((a, b) => {
+    const x = get(a), y = get(b);
+    const r = typeof x === 'number' ? x - y : coll.compare(x, y);
+    return (r || coll.compare(a.name, b.name)) * dir;
+  });
+  // Relevance: when searching by name, bubble up files whose *name* matches every term.
+  if (inc.length && key === 'name' && dir === 1) {
+    const nameHit = (f) => inc.every((t) => f.name.toLowerCase().replace(/[_\-]+/g, ' ').includes(t));
+    arr = [...arr.filter(nameHit), ...arr.filter((f) => !nameHit(f))];
+  }
+  return arr;
+}
+
+// ---------- list rendering ----------
+const COLS = {
+  library: { cols: '22px minmax(200px,1fr) 70px 56px 90px', head: [['', null], ['Name', 'name'], ['Length', 'duration'], ['Type', 'ext'], ['Modified', 'recent']] },
+  online: { cols: 'minmax(220px,1fr) 64px 110px 150px 96px', head: [['Name', null], ['Length', null], ['License', null], ['Source', null], ['', null]] },
+};
+
+function renderHead() {
+  const c = COLS[S.tab];
+  $('#app').style.setProperty('--cols', c.cols);
+  $('#listhead').style.setProperty('--cols', c.cols);
+  $('#listhead').innerHTML = c.head.map(([label, key]) => {
+    if (!key) return `<div>${label}</div>`;
+    const on = S.sort.key === key;
+    return `<button data-sort="${key}" class="${on ? 'sorted' : ''}">${label}${on ? (S.sort.dir > 0 ? ' ↑' : ' ↓') : ''}</button>`;
+  }).join('');
+}
+
+function rowHtml(it, i) {
+  const sel = S.sel.has(i) ? ' sel' : '';
+  const cur = S.current && S.current.id === it.id ? ' cur' : '';
+  if (it.kind === 'local') {
+    const fav = S.favorites.has(it.path);
+    const d = new Date(it.mtime);
+    return `<div class="row${sel}${cur}" data-i="${i}" draggable="true">
+      <button class="star${fav ? ' on' : ''}" data-act="fav" title="Favorite (F)">${fav ? '★' : '☆'}</button>
+      <div class="cell"><div class="nm">${esc(it.name)}</div><div class="sub">${esc(it.rel || baseName(it.root))}</div></div>
+      <div class="num">${fmtDur(it.duration)}</div>
+      <div class="fmt">${esc(it.ext)}</div>
+      <div class="num">${d.toLocaleDateString(undefined, { year: '2-digit', month: 'short', day: 'numeric' })}</div>
+    </div>`;
+  }
+  const done = !!it.localPath;
+  const busy = S.downloading.has(it.id);
+  return `<div class="row${sel}${cur}" data-i="${i}" draggable="true">
+    <div class="cell"><div class="nm">${esc(it.title)}</div><div class="sub">${esc(it.creator || 'Unknown')}${it.tags && it.tags.length ? ' · <span class="tags">' + esc(it.tags.slice(0, 5).join(', ')) + '</span>' : ''}</div></div>
+    <div class="num">${fmtDur(it.duration)}</div>
+    <div class="cell"><span class="badge ${licClass(it)}" title="${esc(it.licenseUrl)}">${esc(it.license)}</span></div>
+    <div class="cell sub">${esc(it.sourceLabel)}</div>
+    <div><button class="dl${done ? ' done' : ''}" data-act="download">${done ? '✓ Saved' : busy ? 'Saving…' : '↓ Save'}</button></div>
+  </div>`;
+}
+
+function baseName(p) { return String(p).split(/[\\/]/).filter(Boolean).pop() || p; }
+
+function renderRows() {
+  const list = $('#list');
+  const n = S.list.length;
+  $('#spacer').style.height = n * ROW_H + 'px';
+  const top = list.scrollTop, h = list.clientHeight || 600;
+  const start = Math.max(0, Math.floor(top / ROW_H) - 6);
+  const end = Math.min(n, Math.ceil((top + h) / ROW_H) + 6);
+  const rows = $('#rows');
+  rows.style.transform = `translateY(${start * ROW_H}px)`;
+  let html = '';
+  for (let i = start; i < end; i++) html += rowHtml(S.list[i], i);
+  rows.innerHTML = html;
+  // Only fetch the next page once the user actually scrolls near the end (sources rate-limit us).
+  if (S.tab === 'online' && S.online.hasMore && !S.online.loading && top > 0 && top + h > n * ROW_H - ROW_H * 4) loadMoreOnline();
+}
+
+function refresh({ keepSel = false } = {}) {
+  if (S.tab === 'library') S.list = computeLocal();
+  else S.list = S.online.items;
+  if (!keepSel) { S.sel.clear(); S.cursor = -1; S.anchor = -1; }
+  if (S.current && !keepSel) {
+    const i = S.list.findIndex((x) => x.id === S.current.id);
+    if (i >= 0) { S.cursor = i; S.sel.add(i); }
+  }
+  renderHead();
+  renderRows();
+  renderEmpty();
+  renderStatus();
+}
+
+function renderEmpty() {
+  const el = $('#empty');
+  let html = '';
+  if (S.tab === 'library') {
+    if (!S.folders.length && !S.files.length) {
+      html = `<h3>Add your sound folders</h3><p>Point the browser at the folders where you keep sound effects and music. They're indexed once and searched instantly — subfolders included.</p><button class="btn primary" data-empty="add">Add folder…</button>`;
+    } else if (!S.list.length && S.scanning) {
+      html = `<div class="spinner"></div><p>Indexing… ${S.scanning.count || 0} files</p>`;
+    } else if (!S.list.length) {
+      const vc = S.view.type === 'cat' ? catById(S.view.id) : null;
+      html = vc && S.query ? `<h3>No ${esc(vc.name.toLowerCase())} match “${esc(S.query)}”</h3><p>Try the free online libraries.</p><button class="btn" data-empty="catonline">Browse ${esc(vc.name)} online</button>`
+        : S.query ? `<h3>No matches for “${esc(S.query)}”</h3><p>Try fewer words, or search the free online libraries instead.</p><button class="btn" data-empty="online">Search “${esc(S.query)}” online</button>`
+        : S.view.type === 'fav' ? `<h3>No favorites yet</h3><p>Press <kbd>F</kbd> or click ☆ on any sound.</p>`
+        : `<h3>Nothing here</h3><p>This folder has no audio files.</p>`;
+    }
+  } else {
+    const o = S.online;
+    if (o.loading && !o.items.length) html = `<div class="spinner"></div><p>Searching ${esc(srcName(o.source))}…</p>`;
+    else if (o.error) {
+      html = `<h3>Couldn't search ${esc(srcName(o.source))}</h3><p>${esc(o.error)}</p>` + (o.needsKey ? `<button class="btn primary" data-empty="settings">Open settings</button>` : `<button class="btn" data-empty="retry">Try again</button>`);
+    } else if (!o.query && !o.cat) {
+      el.innerHTML = tilesHtml();
+      el.className = 'empty tiles';
+      el.hidden = false;
+      return;
+    } else if (!o.items.length) {
+      const what = o.query ? `“${esc(o.query)}”` : esc(catById(o.cat).name);
+      html = `<h3>No results for ${what}${o.query && o.cat ? ' in ' + esc(catById(o.cat).name) : ''}</h3><p>Try another source in the sidebar${o.commercial ? ', or turn off Commercial-safe' : ''}${o.cat && o.query ? ', or clear the search to see the whole category' : ''}.</p>`;
+    }
+  }
+  el.className = 'empty';
+  el.innerHTML = html;
+  el.hidden = !html;
+}
+
+function tilesHtml() {
+  const group = (kind, title) => `<div class="tile-group"><h4>${title}</h4><div class="tile-grid">${
+    S.categories.filter((c) => c.kind === kind).map((c) => `<button class="tile ${kind}" data-cat="${c.id}">${glyph(c.shape, 46, 20, 13)}<b>${esc(c.name)}</b><small>${esc(c.terms.slice(0, 3).join(', '))}…</small></button>`).join('')
+  }</div></div>`;
+  return `<h3>Browse free sounds by category</h3><p>Click a category to hear what's there, or type above to search everything. Every result shows its license.</p>
+    ${group('sfx', 'Sound effects')}${group('music', 'Music')}`;
+}
+
+function srcName(id) { return (SOURCES.find((s) => s.id === id) || {}).name || id; }
+
+function renderStatus() {
+  let s = '';
+  if (S.tab === 'library') {
+    s = `${S.list.length.toLocaleString()} of ${S.files.length.toLocaleString()} sounds`;
+    if (S.scanning) s += ` · indexing ${S.scanning.count || 0}…`;
+  } else {
+    const o = S.online;
+    s = o.query || o.cat ? `${o.items.length}${o.total > o.items.length ? ' of ' + o.total.toLocaleString() : ''} results from ${srcName(o.source)}${o.loading ? ' · loading…' : ''}` : srcName(o.source);
+  }
+  if (S.tab === 'online' && S.online.cat) s = s.replace(/ results from /, ` ${catById(S.online.cat).name.toLowerCase()} from `);
+  if (S.sel.size > 1) s += ` · ${S.sel.size} selected`;
+  let html = esc(s);
+  if (S.tab === 'library' && S.view.type === 'cat') html += ` · <button class="linkish" data-more-online="${S.view.id}">Find more ${esc(catById(S.view.id).name.toLowerCase())} online →</button>`;
+  $('#status').innerHTML = html;
+  $('#cntAll').textContent = S.files.length.toLocaleString();
+  $('#cntFav').textContent = S.files.filter((f) => S.favorites.has(f.path)).length.toLocaleString();
+  $('#cntDl').textContent = S.files.filter((f) => f.root === S.settings.downloadDir).length.toLocaleString();
+}
+
+// ---------- folder tree ----------
+function buildTree() {
+  const roots = [...S.folders];
+  const out = [];
+  for (const root of roots) {
+    const node = { name: baseName(root), root, rel: '', count: 0, kids: new Map() };
+    for (const f of S.files) {
+      if (f.root !== root) continue;
+      node.count++;
+      if (!f.rel) continue;
+      let n = node, acc = '';
+      for (const part of f.rel.split(S.sep)) {
+        acc = acc ? acc + S.sep + part : part;
+        if (!n.kids.has(part)) n.kids.set(part, { name: part, root, rel: acc, count: 0, kids: new Map() });
+        n = n.kids.get(part);
+        n.count++;
+      }
+    }
+    out.push(node);
+  }
+  return out;
+}
+
+function renderTree() {
+  const tree = buildTree();
+  const v = S.view;
+  const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  let html = '';
+  const walk = (n, depth) => {
+    const key = n.root + '|' + n.rel;
+    const hasKids = n.kids.size > 0;
+    const open = S.expanded.has(key);
+    const active = v.type === 'folder' && v.root === n.root && v.rel === n.rel;
+    html += `<div class="tnode${depth === 0 ? ' root' : ''}${active ? ' active' : ''}" style="padding-left:${6 + depth * 12}px" data-root="${esc(n.root)}" data-rel="${esc(n.rel)}" title="${esc(depth === 0 ? n.root : n.rel)}">
+      <span class="tw" data-tw="1">${hasKids ? (open ? '▾' : '▸') : ''}</span>
+      <span class="tn">${esc(n.name)}</span><span class="tc">${n.count}</span>
+      ${depth === 0 ? `<button class="rm" data-rm="${esc(n.root)}" title="Remove from library">✕</button>` : ''}
+    </div>`;
+    if (hasKids && open) [...n.kids.values()].sort((a, b) => coll.compare(a.name, b.name)).forEach((k) => walk(k, depth + 1));
+  };
+  tree.forEach((n) => walk(n, 0));
+  $('#tree').innerHTML = html || `<div class="tree-empty">No folders yet. Click ＋ to add one.</div>`;
+  $$('.nav-item[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v.type));
+  // Categories found in your own files
+  const counts = {};
+  for (const f of S.files) for (const c of f.cats) counts[c] = (counts[c] || 0) + 1;
+  const present = S.categories.filter((c) => counts[c.id]);
+  $('#libCatsHead').hidden = !present.length;
+  $('#libCats').innerHTML = present.map((c) => `<button class="nav-item cat-item${v.type === 'cat' && v.id === c.id ? ' active' : ''}" data-cat="${c.id}">
+    <span>${glyph(c.shape)}<span>${esc(c.name)}</span></span><em>${counts[c.id]}</em></button>`).join('');
+}
+
+function renderOnlineCats() {
+  const item = (c) => `<button class="nav-item cat-item${S.online.cat === c.id ? ' active' : ''}" data-cat="${c.id}"><span>${glyph(c.shape)}<span>${esc(c.name)}</span></span></button>`;
+  $('#onCats').innerHTML = S.categories.filter((c) => c.kind === 'sfx').map(item).join('') +
+    '<div class="side-sub">Music</div>' + S.categories.filter((c) => c.kind === 'music').map(item).join('');
+  const c = S.online.cat ? catById(S.online.cat) : null;
+  $('#catChip').hidden = !c || S.tab !== 'online';
+  $('#catChip').textContent = c ? c.name : '';
+  document.body.classList.toggle('has-cat', !!c);
+  if (S.tab === 'online') $('#q').placeholder = c ? `Narrow down ${c.name.toLowerCase()}… (optional)` : `Search ${srcName(S.online.source)}… (Enter)`;
+  $('#fsTip').hidden = !!S.settings.freesoundKey;
+}
+
+function setOnlineCat(id) {
+  const o = S.online;
+  o.cat = id && o.cat !== id ? id : null;
+  const c = o.cat ? catById(o.cat) : null;
+  const hasKey = (src) => { const s = SOURCES.find((x) => x.id === src); return !s.key || !!S.settings[s.key]; };
+  if (c) {
+    if (c.kind === 'sfx' && o.source === 'jamendo') o.source = hasKey('freesound') ? 'freesound' : 'openverse';
+    if (c.kind === 'music' && o.source !== 'jamendo' && hasKey('jamendo')) o.source = 'jamendo';
+    if (!hasKey(o.source)) o.source = 'openverse';
+  }
+  renderSources();
+  searchOnline();
+}
+
+function renderSources() {
+  renderOnlineCats();
+  $('#sources').innerHTML = SOURCES.map((s) => {
+    const needs = s.key && !S.settings[s.key];
+    return `<button class="nav-item${S.online.source === s.id ? ' active' : ''}" data-src="${s.id}">
+      <span><span>${s.name}</span><span class="src-desc">${s.desc}</span></span>
+      ${needs ? '<span class="badge key">needs key</span>' : ''}
+    </button>`;
+  }).join('');
+}
+
+// ---------- online ----------
+async function searchOnline(reset = true) {
+  const o = S.online;
+  // Skip repeats of the search already on screen or in flight (e.g. typing pause, then Enter).
+  const key = JSON.stringify([o.source, o.query.trim(), o.category, o.commercial, o.cat]);
+  if (reset && key === o.lastKey && !o.error && (o.loading || o.items.length)) return;
+  if (reset) { o.items = []; o.page = 1; o.hasMore = false; o.error = null; o.needsKey = false; $('#list').scrollTop = 0; }
+  if (!o.query.trim() && !o.cat) { o.loading = false; o.lastKey = null; refresh(); return; }
+  if (reset) o.lastKey = key;
+  const seq = ++o.seq;
+  o.loading = true;
+  refresh({ keepSel: !reset });
+  const res = await api.searchOnline({ source: o.source, query: o.query, page: o.page, category: o.category, commercial: o.commercial, cat: o.cat });
+  if (seq !== o.seq) return; // a newer search started
+  o.loading = false;
+  if (res.error) {
+    o.error = res.error;
+    o.needsKey = /needs a free/i.test(res.error);
+  } else {
+    const seen = new Set(o.items.map((i) => i.id));
+    o.items.push(...res.items.filter((i) => !seen.has(i.id)).map((i) => ({ ...i, kind: 'online' })));
+    o.hasMore = res.hasMore;
+    o.total = res.total || o.items.length;
+  }
+  refresh({ keepSel: !reset });
+}
+function loadMoreOnline() { S.online.page++; searchOnline(false); }
+
+async function downloadItem(it, { quiet = false } = {}) {
+  if (it.localPath) return it.localPath;
+  if (S.downloading.has(it.id)) return null;
+  S.downloading.add(it.id);
+  renderRows();
+  try {
+    const entry = await api.download(it);
+    it.localPath = entry.path;
+    it.localUrl = entry.url;
+    const f = prepFile(entry);
+    if (!S.byPath.has(f.path)) { S.files.push(f); S.byPath.set(f.path, f); }
+    if (!quiet) toast(`Saved “${it.title}” · ${it.license}`, 'ok');
+    renderTree();
+    return it.localPath;
+  } catch (e) {
+    toast(`Download failed: ${e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`, 'err');
+    return null;
+  } finally {
+    S.downloading.delete(it.id);
+    renderRows();
+    updatePlayerButtons();
+  }
+}
+
+// ---------- selection ----------
+function selectedItems() {
+  if (!S.sel.size && S.current) return [S.current];
+  return [...S.sel].sort((a, b) => a - b).map((i) => S.list[i]).filter(Boolean);
+}
+
+function setCursor(i, { extend = false, toggle = false, play } = {}) {
+  if (i < 0 || i >= S.list.length) return;
+  if (extend && S.anchor >= 0) {
+    S.sel.clear();
+    const [a, b] = S.anchor < i ? [S.anchor, i] : [i, S.anchor];
+    for (let k = a; k <= b; k++) S.sel.add(k);
+  } else if (toggle) {
+    S.sel.has(i) ? S.sel.delete(i) : S.sel.add(i);
+    S.anchor = i;
+  } else {
+    S.sel.clear(); S.sel.add(i); S.anchor = i;
+  }
+  S.cursor = i;
+  ensureVisible(i);
+  const it = S.list[i];
+  if (!S.current || S.current.id !== it.id) load(it, play ?? S.settings.autoplay);
+  renderRows();
+  renderStatus();
+}
+
+function ensureVisible(i) {
+  const list = $('#list');
+  const y = i * ROW_H;
+  if (y < list.scrollTop) list.scrollTop = y;
+  else if (y + ROW_H > list.scrollTop + list.clientHeight) list.scrollTop = y + ROW_H - list.clientHeight;
+}
+
+// ---------- player ----------
+const audio = new Audio();
+audio.preload = 'auto';
+let peaks = null, loadToken = 0, actx = null;
+const peakCache = new Map();
+
+function srcFor(it) {
+  if (it.kind === 'local') return { url: it.url, bytes: { path: it.path } };
+  if (it.localPath) return { url: it.localUrl || null, bytes: { path: it.localPath } };
+  return { url: it.previewUrl, bytes: { url: it.previewUrl } };
+}
+
+async function load(it, autoplay) {
+  S.current = it;
+  const tok = ++loadToken;
+  const src = srcFor(it);
+  audio.src = src.url || it.previewUrl || '';
+  audio.loop = $('#loopBtn').classList.contains('on');
+  if (autoplay) audio.play().catch(() => {});
+  $('#nowTitle').textContent = it.kind === 'local' ? it.name : it.title;
+  $('#nowTitle').title = it.kind === 'local' ? it.path : it.title;
+  $('#nowMeta').textContent = metaLine(it);
+  updatePlayerButtons();
+  peaks = peakCache.get(it.id) || null;
+  drawWave();
+  if (!peaks) {
+    try {
+      const buf = await api.audioBytes(src.bytes);
+      if (tok !== loadToken || !buf) return;
+      actx = actx || new AudioContext();
+      const ab = await actx.decodeAudioData(buf);
+      if (tok !== loadToken) return;
+      peaks = computePeaks(ab, 900);
+      peakCache.set(it.id, peaks);
+      if (peakCache.size > 300) peakCache.delete(peakCache.keys().next().value);
+      if (it.duration == null || it.duration === 0) { it.duration = ab.duration; $('#nowMeta').textContent = metaLine(it); renderRows(); }
+      drawWave();
+    } catch { /* undecodable — keep flat line */ }
+  }
+}
+
+function metaLine(it) {
+  if (it.kind === 'local') {
+    const bits = [fmtDur(it.duration), it.ext.toUpperCase()];
+    if (it.sampleRate) bits.push((it.sampleRate / 1000).toFixed(1).replace(/\.0$/, '') + ' kHz');
+    if (it.channels) bits.push(it.channels === 1 ? 'mono' : it.channels === 2 ? 'stereo' : it.channels + 'ch');
+    bits.push(fmtSize(it.size));
+    return bits.join(' · ');
+  }
+  return [it.creator || 'Unknown', it.license, it.sourceLabel].filter(Boolean).join(' · ');
+}
+
+function computePeaks(ab, n) {
+  const chans = [];
+  for (let c = 0; c < Math.min(ab.numberOfChannels, 2); c++) chans.push(ab.getChannelData(c));
+  const len = chans[0].length, step = Math.max(1, Math.floor(len / n));
+  const out = new Float32Array(n);
+  let max = 0;
+  for (let i = 0; i < n; i++) {
+    let m = 0;
+    const s = i * step, e = Math.min(len, s + step);
+    for (const d of chans) for (let k = s; k < e; k += 4) { const v = Math.abs(d[k]); if (v > m) m = v; }
+    out[i] = m; if (m > max) max = m;
+  }
+  if (max > 0) for (let i = 0; i < n; i++) out[i] /= max;
+  return out;
+}
+
+let hoverX = null;
+function drawWave() {
+  const cv = $('#wave');
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== w * dpr || cv.height !== h * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const dur = audio.duration || (S.current && S.current.duration) || 0;
+  const prog = dur ? audio.currentTime / dur : 0;
+  const mid = h / 2;
+  const bar = 2, gap = 1, nb = Math.floor(w / (bar + gap));
+  for (let i = 0; i < nb; i++) {
+    const x = i * (bar + gap);
+    const v = peaks ? peaks[Math.floor((i / nb) * peaks.length)] : 0.02;
+    const bh = Math.max(1, v * (h - 6));
+    g.fillStyle = x / w < prog ? '#f08f3a' : peaks ? '#4a4a53' : '#2f2f35';
+    g.fillRect(x, mid - bh / 2, bar, bh);
+  }
+  if (dur) {
+    g.fillStyle = '#ffb36b';
+    g.fillRect(Math.round(prog * w), 0, 1, h);
+  }
+  if (hoverX != null) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(hoverX, 0, 1, h); }
+  $('#tCur').textContent = fmtTime(audio.currentTime || 0);
+  $('#tDur').textContent = fmtTime(dur);
+}
+
+function tick() { drawWave(); if (!audio.paused) requestAnimationFrame(tick); }
+audio.addEventListener('play', () => { $('#icoPlay').hidden = true; $('#icoPause').hidden = false; requestAnimationFrame(tick); });
+audio.addEventListener('pause', () => { $('#icoPlay').hidden = false; $('#icoPause').hidden = true; drawWave(); });
+audio.addEventListener('ended', () => { $('#icoPlay').hidden = false; $('#icoPause').hidden = true; drawWave(); });
+audio.addEventListener('loadedmetadata', drawWave);
+audio.addEventListener('error', () => { if (S.current) $('#nowMeta').textContent = 'Preview unavailable for this file'; });
+
+function togglePlay() {
+  if (!S.current) { if (S.list.length) setCursor(0, { play: true }); return; }
+  if (audio.paused) { if (audio.ended) audio.currentTime = 0; audio.play().catch(() => {}); } else audio.pause();
+}
+
+function updatePlayerButtons() {
+  const it = S.current;
+  const online = it && it.kind === 'online';
+  $('#dragChip').classList.toggle('disabled', !it);
+  $('#poolBtn').disabled = !it;
+  $('#headBtn').disabled = !it;
+  const m = $('#moreMenu');
+  m.querySelector('[data-act=download]').disabled = !online || !!it.localPath;
+  m.querySelector('[data-act=download]').textContent = online && it.localPath ? 'Downloaded ✓' : 'Download';
+  m.querySelector('[data-act=reveal]').disabled = !it || (online && !it.localPath);
+  m.querySelector('[data-act=credit]').disabled = !online;
+  m.querySelector('[data-act=page]').disabled = !online || !it.pageUrl;
+  m.querySelector('[data-act=fav]').disabled = !it || it.kind !== 'local';
+}
+
+// ---------- drag & resolve ----------
+async function pathsFor(items, { download = false } = {}) {
+  const out = [];
+  for (const it of items) {
+    if (it.kind === 'local') out.push({ path: it.path, duration: it.duration });
+    else if (it.localPath) out.push({ path: it.localPath, duration: it.duration });
+    else if (download) { const p = await downloadItem(it, { quiet: true }); if (p) out.push({ path: p, duration: it.duration }); }
+  }
+  return out;
+}
+
+function startDragFor(items, e) {
+  e.preventDefault();
+  const ready = items.filter((it) => it.kind === 'local' || it.localPath);
+  const pending = items.filter((it) => it.kind === 'online' && !it.localPath);
+  if (ready.length) api.startDrag(ready.map((it) => it.path || it.localPath));
+  if (pending.length) {
+    toast(`Downloading ${pending.length > 1 ? pending.length + ' sounds' : '“' + pending[0].title + '”'}… drag again when it says Saved.`);
+    pending.forEach((it) => downloadItem(it));
+  }
+}
+
+async function sendToResolve(action) {
+  const items = selectedItems();
+  if (!items.length) return;
+  const files = await pathsFor(items, { download: true });
+  if (!files.length) return;
+  toast(action === 'playhead' ? 'Placing at playhead…' : 'Importing to media pool…');
+  const r = await api.sendToResolve({ action, files });
+  toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
+}
+
+async function copyCredit(it) {
+  if (!it || !it.attribution) return;
+  try { await navigator.clipboard.writeText(it.attribution); }
+  catch {
+    const ta = document.createElement('textarea'); ta.value = it.attribution; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove();
+  }
+  toast('Attribution copied to clipboard', 'ok');
+}
+
+async function toggleFav(it) {
+  if (!it || it.kind !== 'local') return;
+  S.favorites = new Set(await api.toggleFav(it.path));
+  if (S.view.type === 'fav') refresh({ keepSel: false }); else { renderRows(); renderStatus(); }
+}
+
+// ---------- tabs / views ----------
+function setTab(tab) {
+  S.tab = tab;
+  document.body.classList.toggle('tab-online', tab === 'online');
+  $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
+  $('#libSide').hidden = tab !== 'library';
+  $('#onSide').hidden = tab !== 'online';
+  const q = $('#q');
+  q.value = tab === 'library' ? S.query : S.online.query;
+  q.placeholder = tab === 'library' ? 'Search your sounds…   e.g.  whoosh -reverse <3s' : `Search ${srcName(S.online.source)}… (Enter)`;
+  $('#list').scrollTop = 0;
+  if (tab === 'online') renderSources(); else { $('#catChip').hidden = true; }
+  refresh();
+}
+
+async function rescan() {
+  S.scanning = { count: 0 };
+  renderStatus(); renderEmpty();
+  const files = await api.scan();
+  S.scanning = null;
+  setFiles(files);
+  renderTree();
+  refresh({ keepSel: true });
+}
+
+async function addFolder() {
+  const before = S.folders.length;
+  S.folders = await api.addFolders();
+  if (S.folders.length !== before) {
+    const last = S.folders[S.folders.length - 1];
+    S.expanded.add(last + '|');
+    renderTree();
+    await rescan();
+    toast(`Indexed ${S.files.length.toLocaleString()} sounds`, 'ok');
+  }
+}
+
+// ---------- settings ----------
+function openSettings() {
+  const f = $('#settingsForm');
+  for (const k of ['freesoundKey', 'jamendoClientId', 'downloadDir', 'pythonPath', 'resolveBin']) f.elements[k].value = S.settings[k] || '';
+  f.elements.alwaysOnTop.checked = !!S.settings.alwaysOnTop;
+  $('#settings').showModal();
+}
+$('#settings').addEventListener('close', async () => {
+  if ($('#settings').returnValue !== 'save') return;
+  const f = $('#settingsForm');
+  const patch = {};
+  for (const k of ['freesoundKey', 'jamendoClientId', 'downloadDir', 'pythonPath', 'resolveBin']) patch[k] = f.elements[k].value.trim();
+  patch.alwaysOnTop = f.elements.alwaysOnTop.checked;
+  const dlChanged = patch.downloadDir !== S.settings.downloadDir;
+  S.settings = await api.setSettings(patch);
+  renderSources();
+  toast('Settings saved', 'ok');
+  if (dlChanged) rescan();
+  if (S.tab === 'online' && S.online.error && S.online.query) searchOnline();
+});
+$('#pickDl').addEventListener('click', async () => { const p = await api.pickFolder(); if (p) $('#settingsForm').elements.downloadDir.value = p; });
+$('#settingsForm').addEventListener('click', (e) => { const a = e.target.closest('a[data-url]'); if (a) { e.preventDefault(); api.openUrl(a.dataset.url); } });
+
+// ---------- events ----------
+$$('.tab').forEach((t) => t.addEventListener('click', () => setTab(t.dataset.tab)));
+
+const localSearch = debounce(() => { refresh(); }, 70);
+const onlineSearch = debounce(() => searchOnline(), 700);
+$('#q').addEventListener('input', (e) => {
+  if (S.tab === 'library') { S.query = e.target.value; localSearch(); }
+  else { S.online.query = e.target.value; onlineSearch(); }
+});
+$('#q').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && S.tab === 'online') { onlineSearch.cancel(); S.online.query = e.target.value; searchOnline(); }
+  if (e.key === 'Escape') { if (e.target.value) { e.target.value = ''; e.target.dispatchEvent(new Event('input')); } else e.target.blur(); }
+  if (e.key === 'ArrowDown') { e.preventDefault(); e.target.blur(); $('#list').focus(); setCursor(Math.max(0, S.cursor + (S.cursor < 0 ? 1 : 0))); }
+});
+
+$('#catSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.online.category = b.dataset.cat;
+  $$('#catSeg button').forEach((x) => x.classList.toggle('on', x === b));
+  if (S.online.query) searchOnline(); else refresh();
+});
+$('#commercial').addEventListener('change', (e) => { S.online.commercial = e.target.checked; if (S.online.query) searchOnline(); });
+
+$('#sources').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-src]'); if (!b) return;
+  S.online.source = b.dataset.src;
+  if (b.dataset.src === 'jamendo' && S.online.category === 'sound_effect') { S.online.category = 'music'; $$('#catSeg button').forEach((x) => x.classList.toggle('on', x.dataset.cat === 'music')); }
+  renderSources();
+  $('#q').placeholder = `Search ${srcName(S.online.source)}… (Enter)`;
+  searchOnline();
+});
+
+$$('.nav-item[data-view]').forEach((b) => b.addEventListener('click', () => {
+  S.view = { type: b.dataset.view };
+  renderTree(); $('#list').scrollTop = 0; refresh();
+}));
+
+$('#tree').addEventListener('click', async (e) => {
+  const rm = e.target.closest('[data-rm]');
+  if (rm) {
+    e.stopPropagation();
+    S.folders = await api.removeFolder(rm.dataset.rm);
+    if (S.view.root === rm.dataset.rm) S.view = { type: 'all' };
+    await rescan();
+    return;
+  }
+  const n = e.target.closest('.tnode'); if (!n) return;
+  const key = n.dataset.root + '|' + n.dataset.rel;
+  const isActive = S.view.type === 'folder' && S.view.root === n.dataset.root && S.view.rel === n.dataset.rel;
+  if (e.target.dataset.tw || isActive) { S.expanded.has(key) ? S.expanded.delete(key) : S.expanded.add(key); }
+  else S.expanded.add(key);
+  S.view = { type: 'folder', root: n.dataset.root, rel: n.dataset.rel };
+  renderTree(); $('#list').scrollTop = 0; refresh();
+});
+
+$('#libCats').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cat]'); if (!b) return;
+  S.view = { type: 'cat', id: b.dataset.cat };
+  renderTree(); $('#list').scrollTop = 0; refresh();
+});
+$('#onCats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) setOnlineCat(b.dataset.cat); });
+$('#catChip').addEventListener('click', () => setOnlineCat(null));
+function browseOnline(catId) {
+  setTab('online');
+  S.online.query = ''; $('#q').value = '';
+  S.online.cat = null;
+  setOnlineCat(catId);
+}
+$('#status').addEventListener('click', (e) => { const b = e.target.closest('[data-more-online]'); if (b) browseOnline(b.dataset.moreOnline); });
+
+$('#addFolderBtn').addEventListener('click', addFolder);
+$('#rescanBtn').addEventListener('click', () => rescan().then(() => toast(`Indexed ${S.files.length.toLocaleString()} sounds`, 'ok')));
+$('#settingsBtn').addEventListener('click', openSettings);
+
+$('#listhead').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sort]'); if (!b) return;
+  const k = b.dataset.sort;
+  S.sort = S.sort.key === k ? { key: k, dir: -S.sort.dir } : { key: k, dir: k === 'recent' || k === 'duration' ? -1 : 1 };
+  refresh({ keepSel: false });
+});
+
+$('#list').addEventListener('scroll', () => requestAnimationFrame(renderRows));
+window.addEventListener('resize', () => { renderRows(); drawWave(); });
+
+$('#rows').addEventListener('mousedown', (e) => {
+  const row = e.target.closest('.row'); if (!row) return;
+  const i = +row.dataset.i;
+  const act = e.target.closest('[data-act]');
+  if (act) return;
+  $('#list').focus();
+  // Keep a multi-selection intact when starting a drag from inside it.
+  if (S.sel.has(i) && S.sel.size > 1 && !e.shiftKey && !(e.metaKey || e.ctrlKey)) { row.dataset.pending = '1'; return; }
+  setCursor(i, { extend: e.shiftKey, toggle: e.metaKey || e.ctrlKey });
+});
+$('#rows').addEventListener('click', async (e) => {
+  const row = e.target.closest('.row'); if (!row) return;
+  const it = S.list[+row.dataset.i];
+  const act = e.target.closest('[data-act]');
+  if (act && act.dataset.act === 'fav') return toggleFav(it);
+  if (act && act.dataset.act === 'download') return downloadItem(it);
+  if (row.dataset.pending) setCursor(+row.dataset.i);
+});
+$('#rows').addEventListener('dblclick', (e) => {
+  const row = e.target.closest('.row'); if (!row || e.target.closest('[data-act]')) return;
+  const it = S.list[+row.dataset.i];
+  if (S.current !== it) load(it, true); else { audio.currentTime = 0; audio.play().catch(() => {}); }
+});
+$('#rows').addEventListener('dragstart', (e) => {
+  const row = e.target.closest('.row'); if (!row) return;
+  const i = +row.dataset.i;
+  const items = S.sel.has(i) ? selectedItems() : [S.list[i]];
+  startDragFor(items, e);
+});
+$('#dragChip').addEventListener('dragstart', (e) => startDragFor(selectedItems(), e));
+
+$('#empty').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-empty],[data-q],[data-cat]'); if (!b) return;
+  if (b.dataset.cat) { setOnlineCat(b.dataset.cat); return; }
+  if (b.dataset.q) { S.online.query = b.dataset.q; $('#q').value = b.dataset.q; searchOnline(); return; }
+  const a = b.dataset.empty;
+  if (a === 'add') addFolder();
+  if (a === 'settings') openSettings();
+  if (a === 'catonline') { browseOnline(S.view.id); return; }
+  if (a === 'retry') { searchOnline(); return; }
+  if (a === 'online') { const q = S.query; setTab('online'); S.online.query = q; $('#q').value = q; searchOnline(); }
+});
+
+// Player
+$('#playBtn').addEventListener('click', togglePlay);
+$('#loopBtn').addEventListener('click', (e) => { const on = e.currentTarget.classList.toggle('on'); audio.loop = on; });
+$('#autoBtn').addEventListener('click', async (e) => { const on = e.currentTarget.classList.toggle('on'); S.settings = await api.setSettings({ autoplay: on }); });
+$('#vol').addEventListener('input', (e) => { audio.volume = +e.target.value; });
+$('#vol').addEventListener('change', (e) => api.setSettings({ volume: +e.target.value }));
+const wave = $('#wave');
+wave.addEventListener('mousedown', (e) => {
+  const dur = audio.duration; if (!dur) return;
+  const seek = (ev) => { const r = wave.getBoundingClientRect(); audio.currentTime = Math.min(dur, Math.max(0, (ev.clientX - r.left) / r.width * dur)); drawWave(); };
+  seek(e);
+  if (audio.paused) audio.play().catch(() => {});
+  const up = () => { window.removeEventListener('mousemove', seek); window.removeEventListener('mouseup', up); };
+  window.addEventListener('mousemove', seek); window.addEventListener('mouseup', up);
+});
+wave.addEventListener('mousemove', (e) => { hoverX = e.offsetX; if (audio.paused) drawWave(); });
+wave.addEventListener('mouseleave', () => { hoverX = null; if (audio.paused) drawWave(); });
+$('#poolBtn').addEventListener('click', () => sendToResolve('import'));
+$('#headBtn').addEventListener('click', () => sendToResolve('playhead'));
+$('#moreBtn').addEventListener('click', (e) => { e.stopPropagation(); $('#moreMenu').hidden = !$('#moreMenu').hidden; });
+document.addEventListener('click', () => ($('#moreMenu').hidden = true));
+$('#moreMenu').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const it = S.current; if (!it) return;
+  ({
+    download: () => downloadItem(it),
+    reveal: () => api.reveal(it.kind === 'local' ? it.path : it.localPath),
+    credit: () => copyCredit(it),
+    page: () => api.openUrl(it.pageUrl),
+    fav: () => toggleFav(it),
+  })[b.dataset.act]?.();
+});
+
+// Keyboard
+document.addEventListener('keydown', (e) => {
+  const typing = e.target.matches('input, textarea') || $('#settings').open;
+  if (typing) return;
+  const mod = e.metaKey || e.ctrlKey;
+  const k = e.key;
+  if (k === '/' || (mod && k.toLowerCase() === 'f')) { e.preventDefault(); $('#q').focus(); $('#q').select(); return; }
+  if (mod && k.toLowerCase() === 'a') { e.preventDefault(); S.sel = new Set(S.list.map((_, i) => i)); renderRows(); renderStatus(); return; }
+  if (mod && k === ',') { e.preventDefault(); openSettings(); return; }
+  if (mod && k === '1') { e.preventDefault(); setTab('library'); return; }
+  if (mod && k === '2') { e.preventDefault(); setTab('online'); return; }
+  if (mod) return;
+  switch (k) {
+    case 'ArrowDown': e.preventDefault(); setCursor(Math.min(S.list.length - 1, S.cursor + 1), { extend: e.shiftKey }); break;
+    case 'ArrowUp': e.preventDefault(); setCursor(Math.max(0, S.cursor - 1), { extend: e.shiftKey }); break;
+    case 'PageDown': e.preventDefault(); setCursor(Math.min(S.list.length - 1, S.cursor + 10)); break;
+    case 'PageUp': e.preventDefault(); setCursor(Math.max(0, S.cursor - 10)); break;
+    case 'Home': e.preventDefault(); setCursor(0); break;
+    case 'End': e.preventDefault(); setCursor(S.list.length - 1); break;
+    case ' ': e.preventDefault(); togglePlay(); break;
+    case 'Enter': if (S.current) { audio.currentTime = 0; audio.play().catch(() => {}); } break;
+    case 'ArrowRight': if (audio.duration) audio.currentTime = Math.min(audio.duration, audio.currentTime + (e.shiftKey ? 5 : 1)); drawWave(); break;
+    case 'ArrowLeft': if (audio.duration) audio.currentTime = Math.max(0, audio.currentTime - (e.shiftKey ? 5 : 1)); drawWave(); break;
+    case 'f': case 'F': toggleFav(S.current); break;
+    case 'l': case 'L': $('#loopBtn').click(); break;
+    case 'i': case 'I': sendToResolve('import'); break;
+    case 'p': case 'P': sendToResolve('playhead'); break;
+    case 'd': case 'D': if (S.current && S.current.kind === 'online') downloadItem(S.current); break;
+    case 'Escape': audio.pause(); break;
+  }
+});
+
+// Background updates from main
+api.on('library:progress', (p) => { S.scanning = p; renderStatus(); if (!S.list.length) renderEmpty(); });
+api.on('library:meta', (batch) => {
+  for (const m of batch) { const f = S.byPath.get(m.path); if (f) Object.assign(f, m); }
+  if (S.tab === 'library') { if (S.sort.key === 'duration' || /[<>]\d/.test(S.query)) refresh({ keepSel: true }); else renderRows(); }
+  if (S.current && S.current.kind === 'local') $('#nowMeta').textContent = metaLine(S.current);
+});
+
+// ---------- boot ----------
+(async function boot() {
+  const cfg = await api.getConfig();
+  S.settings = cfg.settings;
+  S.folders = cfg.folders;
+  S.favorites = new Set(cfg.favorites);
+  S.platform = cfg.platform;
+  S.categories = cfg.categories || [];
+  buildCatRx();
+  S.sep = cfg.platform === 'win32' ? '\\' : '/';
+  document.body.classList.add('os-' + cfg.platform);
+  audio.volume = S.settings.volume ?? 0.8;
+  $('#vol').value = audio.volume;
+  $('#autoBtn').classList.toggle('on', S.settings.autoplay !== false);
+  S.folders.forEach((f) => S.expanded.add(f + '|'));
+  setFiles(await api.getLibrary());
+  renderTree();
+  setTab('library');
+  updatePlayerButtons();
+  rescan(); // pick up changes since last launch
+})();
