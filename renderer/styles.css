@@ -309,6 +309,7 @@ body:not(.tab-online) .online-only { display: none; }
   box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 .play svg { width: 22px; height: 22px; }
+.player .play { margin-top: -14px; } /* centred on the waveform, not the times under it */
 .play:hover { background: var(--accent-2); }
 .now { width: 220px; flex: none; min-width: 0; }
 .now-title { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
