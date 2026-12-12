@@ -49,6 +49,8 @@ npm start
   - `whoosh -reverse`: exclude a word
   - `<3s` / `>10` / `<1m`: filter by length
 - Every sound shows its waveform in the list. Click it to play from that point, or drag to scrub. Waveforms are made once in the background and cached (WAVs are read directly; other formats are decoded one at a time).
+- Each row shows sample rate, bit depth and channels. Files that aren't 48 kHz (Resolve's timeline rate) are shown in amber, since Resolve will resample them.
+- Categories are colour-coded with Resolve's clip colours (teal whooshes, orange impacts, yellow risers…), shown as a coloured edge on each row.
 - ★ favorites, sort by name, length or date. The index refreshes on every launch, or with **↻**.
 - **Categories** (Whooshes, Impacts, Risers, Pads & Drones, UI, Foley…) group your sounds automatically by file and folder name. Click *Find more … online* in the status bar to jump to the same category online.
 
@@ -83,6 +85,8 @@ Tick **Commercial-safe** to hide NC results.
 
    Resolve's free version doesn't allow external scripts. That's Blackmagic's restriction, so use drag & drop there.
 
+The player shows timecode inside its waveform, plus left/right level meters. Set **Timecode frame rate** in Settings (23.976 to 60 fps, including 29.97 and 59.94 drop-frame) to match your Resolve timeline.
+
 Tip: turn on **Keep window on top** in Settings to float the browser over Resolve.
 
 ## Keyboard
@@ -102,6 +106,7 @@ Tip: turn on **Keep window on top** in Settings to float the browser over Resolv
 | `F` · `L` · `D` | Favorite · Loop · Download |
 | `I` · `P` | Import to media pool · Place at playhead |
 | `Ctrl/⌘+1 / 2` | Library / Online tab |
+| `?` | Show all keyboard shortcuts |
 
 ## Files
 

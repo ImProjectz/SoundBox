@@ -204,6 +204,21 @@
     </fieldset>
     <fieldset>
       <legend>DaVinci Resolve</legend>
+      <label>Timecode frame rate
+        <select name="fps">
+          <option value="23.976">23.976 fps</option>
+          <option value="24">24 fps</option>
+          <option value="25">25 fps</option>
+          <option value="29.97df">29.97 fps drop-frame</option>
+          <option value="29.97">29.97 fps non-drop</option>
+          <option value="30">30 fps</option>
+          <option value="50">50 fps</option>
+          <option value="59.94df">59.94 fps drop-frame</option>
+          <option value="59.94">59.94 fps non-drop</option>
+          <option value="60">60 fps</option>
+        </select>
+        <small>Match your Resolve timeline, so the timecode in the player reads the same as in Resolve.</small>
+      </label>
       <label>Media pool bin name <input name="resolveBin" /></label>
       <label>Python executable
         <input name="pythonPath" placeholder="python3 (macOS/Linux) or python (Windows)" />

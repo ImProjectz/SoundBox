@@ -22,6 +22,7 @@ const defaults = (docs) => ({
     volume: 0.8,
     alwaysOnTop: false,
     theme: 'dark',
+    fps: '24',
     sources: 'all',
   },
 });
