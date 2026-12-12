@@ -99,14 +99,13 @@ Tick **Commercial-safe** to hide NC results.
 
 ## Getting sounds into your editor
 
-Pick your editor with the button at the bottom left. Editors installed on your computer show their own icon. **Drag & drop works with every editor**: drag any row, several selected rows, or the **Drag to …** chip onto the timeline or into a bin. Online results download first: drag, wait for "Saved", drag again.
+Pick your editor with the button next to **Drag Sound** at the bottom right. Editors installed on your computer show their own icon. **Drag & drop works with every editor** (also ones not in the list, like Media Composer or CapCut): drag any row, several selected rows, or the **Drag Sound** chip onto the timeline or into a bin. Online results download first: drag, wait for "Saved", drag again.
 
 | Editor | Import button | At Playhead | One-time setup |
 |---|---|---|---|
-| **DaVinci Resolve** | Media Pool (bin *Soundbox*) | ✓ first free audio track; adds one if all are busy | **Studio only**: Preferences → System → General → External scripting using: **Local**, and Python 3 (`python3` on macOS, `python` on Windows) |
+| **DaVinci Resolve** | Import into the Media Pool (bin *Soundbox*) | ✓ first free audio track; adds one if all are busy | **Studio only**: Preferences → System → General → External scripting using: **Local**, and Python 3 (`python3` on macOS, `python` on Windows) |
 | **Premiere Pro** | Import (bin *Soundbox*) | ✓ first free audio track | Settings → **Install Premiere panel**, restart Premiere, open **Window → Extensions → Soundbox** and keep it open (it can be tucked away) |
 | **Final Cut Pro** (macOS) | Import (event *Soundbox*, with the Effects or Music role) | ✗ drag onto the timeline instead | none: Final Cut asks which library to use |
-| **Media Composer, CapCut, VEGAS Pro, Lightworks** | ✗ | ✗ | none: drag into a bin or onto the timeline |
 
 The bin / event name can be changed in Settings. Resolve's free version doesn't allow external scripts (Blackmagic's restriction), so use drag & drop there.
 

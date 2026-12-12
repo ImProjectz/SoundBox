@@ -1101,7 +1101,7 @@ function startDragFor(items, e) {
 }
 
 // ---------- editing software: which editor the deck sends to ----------
-const HOST_FALLBACK = { id: 'resolve', name: 'DaVinci Resolve', short: 'Resolve', initials: 'DR', import: 'Media Pool', playhead: true, note: '' };
+const HOST_FALLBACK = { id: 'resolve', name: 'DaVinci Resolve', short: 'Resolve', initials: 'DR', import: 'Import', playhead: true, note: '' };
 let HOSTS = [HOST_FALLBACK];
 const curHost = () => HOSTS.find((h) => h.id === S.settings.host) || HOSTS[0];
 const hostIcon = (h, size) => h.icon ? `<img src="${h.icon}" width="${size}" height="${size}" alt="">` : `<span class="mono" style="width:${size}px;height:${size}px">${esc(h.initials)}</span>`;
@@ -1116,7 +1116,7 @@ function applyHost() {
   $('#hostBtn').title = `Sending to ${h.name}. Click to choose your editor.`;
   $('#dragChip').title = 'Drag this into any editor, onto its timeline or media panel';
   $('#poolBtn').hidden = !h.import; $('#poolBtn').textContent = h.import || '';
-  $('#poolBtn').title = `${h.import === 'Media Pool' ? 'Import into the Media Pool' : 'Import into ' + h.short} (I)`;
+  $('#poolBtn').title = `${h.id === 'resolve' ? 'Import into the Media Pool' : 'Import into ' + h.short} (I)`;
   $('#headBtn').hidden = !h.playhead;
   $('#headBtn').title = `Place at ${h.short}'s playhead on a free audio track (P)`;
   document.body.dataset.host = h.id;
@@ -1124,7 +1124,7 @@ function applyHost() {
 }
 function renderHostMenu() {
   const sel = curHost().id;
-  const caps = (h) => ['Drag and drop', h.import && (h.import === 'Media Pool' ? 'Media Pool' : 'Import'), h.playhead && 'At Playhead'].filter(Boolean).join(', ');
+  const caps = (h) => ['Drag and drop', h.import && 'Import', h.playhead && 'At Playhead'].filter(Boolean).join(', ');
   const state = (h) => h.unavailable || (h.installed ? 'Installed' : 'Not found on this computer');
   $('#hostMenu').innerHTML = HOSTS.map((h) => `<button class="host-opt${h.id === sel ? ' on' : ''}${h.unavailable ? ' unavailable' : ''}" data-host="${h.id}" role="menuitemradio" aria-checked="${h.id === sel}">
       ${hostIcon(h, 28)}<span class="grow"><b>${esc(h.name)}</b><small>${esc(caps(h))}</small></span><em class="${h.installed ? 'yes' : ''}">${esc(state(h))}</em></button>`).join('') +
@@ -1578,7 +1578,7 @@ $('#rows').addEventListener('contextmenu', async (e) => {
       { id: 'page', label: 'Open source page', enabled: !!it.pageUrl },
     ]),
     { type: 'separator' },
-    ...(curHost().import ? [{ id: 'pool', label: `${curHost().import === 'Media Pool' ? 'Import to Media Pool' : 'Import to ' + curHost().short}${multi}` }] : []),
+    ...(curHost().import ? [{ id: 'pool', label: `${curHost().id === 'resolve' ? 'Import to Media Pool' : 'Import to ' + curHost().short}${multi}` }] : []),
     ...(curHost().playhead ? [{ id: 'head', label: `Place at ${curHost().short} playhead${multi}` }] : []),
   ];
   const act = await api.popupMenu(items);

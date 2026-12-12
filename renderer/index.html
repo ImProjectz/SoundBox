@@ -116,7 +116,7 @@
         <dt><kbd>/</kbd></dt><dd>Search</dd>
         <dt><kbd>F</kbd></dt><dd>Favorite</dd>
         <dt><kbd>L</kbd></dt><dd>Loop</dd>
-        <dt><kbd>I</kbd></dt><dd>Import to the Media Pool</dd>
+        <dt><kbd>I</kbd></dt><dd>Import into your editor</dd>
         <dt><kbd>P</kbd></dt><dd>Place at the playhead</dd>
         <dt>Drag a row</dt><dd>Drop it on your editor's timeline</dd>
       </dl>
@@ -164,7 +164,7 @@
         <svg viewBox="0 0 24 24" width="14" height="14"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
         <span class="chip-text" id="dragText">Drag Sound</span>
       </div>
-      <button class="btn" id="poolBtn" title="Import (I)">Media Pool</button>
+      <button class="btn" id="poolBtn" title="Import (I)">Import</button>
       <button class="btn primary" id="headBtn" title="Place at the playhead on a free audio track (P)">At Playhead</button>
       <button class="icon-btn" id="moreBtn" title="More">⋯</button>
       <div class="menu" id="moreMenu" hidden>
@@ -236,7 +236,7 @@
       </div>
       <label>Python executable (DaVinci Resolve)
         <input name="pythonPath" placeholder="python3 (macOS/Linux) or python (Windows)" />
-        <small>Only for the Media Pool / At Playhead buttons, which need Resolve <b>Studio</b> with
+        <small>Only for the Import / At Playhead buttons, which need Resolve <b>Studio</b> with
           Preferences → System → General → External scripting = <b>Local</b>. Drag &amp; drop works in every version.</small>
       </label>
       <label class="check"><input type="checkbox" name="alwaysOnTop" /> Keep window on top of your editor</label>

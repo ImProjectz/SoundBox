@@ -1,10 +1,9 @@
 // Editing software Soundbox can send sounds to.
 //
 // Drag & drop works with every editor. Beyond that:
-//   DaVinci Resolve  Media Pool + At Playhead, via Resolve's scripting API (Studio) — see resolve/
+//   DaVinci Resolve  Import (Media Pool) + At Playhead, via Resolve's scripting API (Studio) — see resolve/
 //   Premiere Pro     Import + At Playhead, via a small Soundbox panel inside Premiere — see hosts/premiere-panel/
 //   Final Cut Pro    Import into an event, by opening a generated FCPXML file (macOS)
-//   The others       drag & drop only: they offer no way for other apps to import.
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
@@ -19,8 +18,8 @@ const PF = process.env.ProgramFiles || 'C:\\Program Files';
 const LOCAL = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
 
 const HOSTS = [
-  { id: 'resolve', name: 'DaVinci Resolve', short: 'Resolve', initials: 'DR', import: 'Media Pool', playhead: true,
-    note: 'Media Pool and At Playhead need Resolve Studio with external scripting set to Local.',
+  { id: 'resolve', name: 'DaVinci Resolve', short: 'Resolve', initials: 'DR', import: 'Import', playhead: true,
+    note: 'Import (into the Media Pool) and At Playhead need Resolve Studio with external scripting set to Local.',
     mac: ['/Applications/DaVinci Resolve/DaVinci Resolve.app'], win: [path.join(PF, 'Blackmagic Design', 'DaVinci Resolve', 'Resolve.exe')] },
   { id: 'premiere', name: 'Adobe Premiere Pro', short: 'Premiere', initials: 'Pr', import: 'Import', playhead: true,
     note: 'Import and At Playhead use the Soundbox panel inside Premiere (Settings → Install Premiere panel).',
@@ -28,18 +27,6 @@ const HOSTS = [
   { id: 'fcp', name: 'Final Cut Pro', short: 'Final Cut', initials: 'FC', import: 'Import', playhead: false, macOnly: true,
     note: 'Import adds the sounds to an event in Final Cut. To place one at the playhead, drag it onto the timeline.',
     mac: ['/Applications/Final Cut Pro.app'], win: [] },
-  { id: 'avid', name: 'Avid Media Composer', short: 'Media Composer', initials: 'MC', import: null, playhead: false,
-    note: 'Drag sounds into a bin (they are linked, not copied) or onto the timeline.',
-    mac: ['/Applications/Avid Media Composer/AvidMediaComposer.app'], win: [path.join(PF, 'Avid', 'Avid Media Composer', 'AvidMediaComposer.exe')] },
-  { id: 'capcut', name: 'CapCut', short: 'CapCut', initials: 'CC', import: null, playhead: false,
-    note: 'Drag sounds onto CapCut\'s timeline or media panel.',
-    mac: ['/Applications/CapCut.app'], win: [path.join(LOCAL, 'CapCut', 'Apps', 'CapCut.exe')] },
-  { id: 'vegas', name: 'VEGAS Pro', short: 'VEGAS', initials: 'VP', import: null, playhead: false, winOnly: true,
-    note: 'Drag sounds onto VEGAS\'s timeline or Project Media.',
-    mac: [], win: [path.join(PF, 'VEGAS', 'VEGAS Pro *', 'vegas*.exe')] },
-  { id: 'lightworks', name: 'Lightworks', short: 'Lightworks', initials: 'LW', import: null, playhead: false,
-    note: 'Drag sounds into a Lightworks bin or onto the timeline.',
-    mac: ['/Applications/Lightworks.app', '/Applications/Lightworks/Lightworks.app'], win: [path.join(PF, 'Lightworks', 'lightworks.exe')] },
 ];
 
 // Tiny glob: '*' within a single path segment.
