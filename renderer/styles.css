@@ -688,3 +688,8 @@ dialog select:focus { border-color: var(--accent); }
 .kind-item.active .cat-ic { color: var(--accent); }
 .nav-item.zero:not(.active) { opacity: .5; }
 .nav-item.zero:not(.active):hover { opacity: .85; }
+
+/* "Hide empty" in the Library's category headers */
+.side-check { display: inline-flex; align-items: center; gap: 5px; margin-right: 4px; font-size: 11.5px; color: var(--dim); cursor: pointer; white-space: nowrap; user-select: none; }
+.side-check:hover { color: var(--muted); }
+.side-check input { margin: 0; width: 12px; height: 12px; accent-color: var(--accent); cursor: pointer; }

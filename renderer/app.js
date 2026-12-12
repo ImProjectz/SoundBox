@@ -435,8 +435,11 @@ function renderTree() {
   for (const kind of ['sfx', 'music']) {
     $(kind === 'music' ? '#libCatsMusic' : '#libCatsSfx').innerHTML =
       kindItem(kind, on(kind), kinds[kind]) +
-      S.categories.filter((c) => c.kind === kind).map((c) => catItem(c, v.type === 'cat' && v.id === c.id, counts[c.id] || 0)).join('');
+      S.categories.filter((c) => c.kind === kind)
+        .filter((c) => !S.settings.hideEmptyCats || counts[c.id] || (v.type === 'cat' && v.id === c.id)) // the open one stays
+        .map((c) => catItem(c, v.type === 'cat' && v.id === c.id, counts[c.id] || 0)).join('');
   }
+  $$('.hide-empty').forEach((b) => { b.checked = !!S.settings.hideEmptyCats; });
 }
 const renderTreeSoon = debounce(() => renderTree(), 300);
 
@@ -1455,6 +1458,12 @@ $('#tree').addEventListener('click', async (e) => {
   renderTree(); $('#list').scrollTop = 0; refresh();
 });
 
+// "Hide empty" (in both section headers): one setting, remembered.
+$$('.hide-empty').forEach((b) => b.addEventListener('change', async () => {
+  S.settings = await api.setSettings({ hideEmptyCats: b.checked });
+  renderTree();
+}));
+$$('.side-check').forEach((l) => l.addEventListener('click', (e) => e.stopPropagation()));
 $('#libSide').addEventListener('click', (e) => {
   const k = e.target.closest('.nav-item[data-kind]');
   if (k) { S.view = { type: 'all' }; setLibKind(k.dataset.kind === 'music' ? 'music' : 'sound_effect'); return; }
