@@ -591,7 +591,14 @@ const resourceDir = (name) => {
   const packaged = path.join(process.resourcesPath || '', name);
   return app.isPackaged && fs.existsSync(packaged) ? packaged : path.join(__dirname, '..', name);
 };
-ipcMain.handle('hosts:list', async () => ({ hosts: await hosts.detect((p, o) => app.getFileIcon(p, o)), premiereConnected: hosts.premiereConnected() }));
+ipcMain.handle('hosts:list', async () => ({
+  hosts: await hosts.detect({
+    icons: !process.env.SB_SAFE_MODE, // safe mode: no app icons, just initials
+    getFileIcon: (p, o) => app.getFileIcon(p, o), // Windows (macOS reads the icon files itself)
+    cacheDir: path.join(app.getPath('userData'), 'editor-icons'),
+  }),
+  premiereConnected: hosts.premiereConnected(),
+}));
 ipcMain.handle('host:send', async (_e, { host, action, files }) => {
   const bin = store.get().settings.resolveBin || 'Soundbox';
   const valid = (files || []).filter((f) => f && typeof f.path === 'string' && fs.existsSync(f.path));

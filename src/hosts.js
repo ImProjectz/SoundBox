@@ -59,15 +59,43 @@ function expand(pattern) {
   return found.filter((p) => fs.existsSync(p));
 }
 
+// macOS: the app's own .icns file, converted to PNG by `sips` in a separate process.
+// Not app.getFileIcon: on macOS 26 that crashes the whole app (SIGTRAP), and a crash in
+// a separate `sips` process can't take Soundbox down. Converted icons are cached.
+const BIN = { plutil: '/usr/bin/plutil', defaults: '/usr/bin/defaults', sips: '/usr/bin/sips' };
+const runOut = (cmd, args) => new Promise((resolve) => {
+  try { execFile(cmd, args, { timeout: 10000 }, (err, stdout) => resolve(err ? null : String(stdout).trim())); }
+  catch { resolve(null); }
+});
+async function macAppIcon(appPath, cacheDir) {
+  const contents = path.join(appPath, 'Contents');
+  const name = (await runOut(BIN.plutil, ['-extract', 'CFBundleIconFile', 'raw', '-o', '-', path.join(contents, 'Info.plist')]))
+    || (await runOut(BIN.defaults, ['read', path.join(contents, 'Info'), 'CFBundleIconFile']));
+  const icns = [name && (path.extname(name) ? name : name + '.icns'), 'AppIcon.icns']
+    .filter(Boolean).map((n) => path.join(contents, 'Resources', n)).find((p) => fs.existsSync(p));
+  if (!icns) return null; // icon only in an asset catalog: the menu shows initials instead
+  const key = crypto.createHash('sha1').update(icns + (await fsp.stat(icns)).mtimeMs).digest('hex').slice(0, 16);
+  const png = path.join(cacheDir, key + '.png');
+  if (!fs.existsSync(png)) {
+    await fsp.mkdir(cacheDir, { recursive: true });
+    await runOut(BIN.sips, ['-s', 'format', 'png', '-Z', '64', icns, '--out', png]);
+    if (!fs.existsSync(png)) return null;
+  }
+  return 'data:image/png;base64,' + (await fsp.readFile(png)).toString('base64');
+}
+
 // Which editors are installed here, with their real icons (from the apps themselves).
-async function detect(getFileIcon) {
+// icons: false skips them (safe mode); the menu then shows initials.
+async function detect({ getFileIcon, cacheDir, icons = true }) {
   const override = process.env.SB_HOST_PATHS ? JSON.parse(process.env.SB_HOST_PATHS) : {}; // tests
   const out = [];
   for (const h of HOSTS) {
     const patterns = override[h.id] ? [override[h.id]] : MAC ? h.mac : WIN ? h.win : [];
     const appPath = patterns.flatMap(expand)[0] || null;
     let icon = null;
-    if (appPath) { try { icon = (await getFileIcon(appPath, { size: 'large' })).toDataURL(); } catch {} }
+    if (appPath && icons) {
+      try { icon = MAC ? await macAppIcon(appPath, cacheDir) : (await getFileIcon(appPath, { size: 'large' })).toDataURL(); } catch {}
+    }
     const unavailable = (h.macOnly && !MAC && !override[h.id]) ? 'macOS only' : (h.winOnly && !WIN && !override[h.id]) ? 'Windows only' : null;
     const { mac, win, ...pub } = h;
     out.push({ ...pub, installed: !!appPath, appPath, icon, unavailable });
@@ -171,4 +199,4 @@ async function installPremierePanel(srcDir) {
   return { ok: true, message: 'Installed. Restart Premiere Pro, then open Window → Extensions → Soundbox (keep it open, it can be tucked away).' };
 }
 
-module.exports = { HOSTS, detect, fcpxml, sendToFinalCut, startPremiereBridge, sendToPremiere, premiereConnected, installPremierePanel, premiere };
+module.exports = { HOSTS, BIN, macAppIcon, detect, fcpxml, sendToFinalCut, startPremiereBridge, sendToPremiere, premiereConnected, installPremierePanel, premiere };
