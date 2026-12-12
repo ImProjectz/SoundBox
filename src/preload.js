@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('api', {
   popupMenu: (items) => ipcRenderer.invoke('menu:popup', items),
   openUrl: (u) => ipcRenderer.invoke('shell:open', u),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
+  toggleOnlineFav: (item) => ipcRenderer.invoke('fav:online', item),
   searchOnline: (q) => ipcRenderer.invoke('online:search', q),
   planSources: (q) => ipcRenderer.invoke('online:plan', q),
   checkSource: (id, key) => ipcRenderer.invoke('sources:check', { id, key }),

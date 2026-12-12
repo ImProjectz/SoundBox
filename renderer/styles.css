@@ -693,3 +693,6 @@ dialog select:focus { border-color: var(--accent); }
 .side-check { display: inline-flex; align-items: center; gap: 5px; margin-right: 4px; font-size: 11.5px; color: var(--dim); cursor: pointer; white-space: nowrap; user-select: none; }
 .side-check:hover { color: var(--muted); }
 .side-check input { margin: 0; width: 12px; height: 12px; accent-color: var(--accent); cursor: pointer; }
+
+/* Online rows: save + favorite, side by side */
+.row .acts { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }

@@ -372,7 +372,7 @@ app.on('will-quit', () => { if (thumbs.dirty && thumbs.file) writeThumbs(); });
 // ---------- IPC ----------
 ipcMain.handle('config:get', () => {
   const s = store.get();
-  return { settings: s.settings, folders: s.folders, favorites: s.favorites, downloads: s.downloads, downloadInfo: s.downloadInfo || {}, platform: process.platform, categories: CATEGORIES, donateUrl: DONATE_URL };
+  return { settings: s.settings, folders: s.folders, favorites: s.favorites, downloads: s.downloads, downloadInfo: s.downloadInfo || {}, onlineFavorites: onlineFavs(), platform: process.platform, categories: CATEGORIES, donateUrl: DONATE_URL };
 });
 
 ipcMain.handle('settings:set', async (_e, patch) => {
@@ -414,6 +414,21 @@ ipcMain.handle('folders:remove', (_e, dir) => {
 ipcMain.handle('library:get', () => [...index.values()]);
 ipcMain.handle('library:scan', () => scanLibrary());
 
+// Online favorites: the search result itself, newest first, with "saved" filled in from your downloads.
+function onlineFavs() {
+  const dls = store.get().downloads || {};
+  return (store.get().onlineFavorites || []).map((it) => {
+    const p = dls[it.id];
+    return p && fs.existsSync(p) ? { ...it, localPath: p, localUrl: pathToFileURL(p).href } : it;
+  });
+}
+ipcMain.handle('fav:online', (_e, item) => {
+  if (!item || typeof item.id !== 'string') return onlineFavs();
+  const list = store.get().onlineFavorites || [];
+  const next = list.some((x) => x.id === item.id) ? list.filter((x) => x.id !== item.id) : [item, ...list].slice(0, 5000);
+  store.update({ onlineFavorites: next });
+  return onlineFavs();
+});
 ipcMain.handle('fav:toggle', (_e, id) => {
   const fav = new Set(store.get().favorites);
   fav.has(id) ? fav.delete(id) : fav.add(id);

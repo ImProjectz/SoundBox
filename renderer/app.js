@@ -22,6 +22,7 @@ const S = {
   sep: '/',
   folders: [],
   favorites: new Set(),
+  onlineFavs: new Map(),     // id → saved online result
   files: [],
   byPath: new Map(),
   view: { type: 'all' },
@@ -251,7 +252,7 @@ function rowHtml(it, i) {
     <div class="cell"><div class="nm">${esc(it.title)}</div><div class="sub">${esc(it.creator || 'Unknown')}${it.tags && it.tags.length ? '<span class="tags">' + esc(it.tags.slice(0, 4).join(', ')) + '</span>' : ''}</div></div>
     ${thumbHtml(it, !!cur)}
     <div class="meta"><div class="num">${fmtDur(it.duration)}</div><div class="meta2"><span class="lic ${licClass(it)}" title="${esc(it.licenseUrl)}">${esc(it.license)}</span><span class="src" title="${esc(it.sourceLabel)}">${esc(it.sourceLabel.replace(/^Openverse · /, ''))}</span></div></div>
-    <div><button class="dl${done ? ' done' : ''}" data-act="download" title="${done ? esc(REVEAL_LABEL) : busy ? 'Saving…' : 'Save to your downloads folder'}">${done ? DL_DONE : busy ? DL_BUSY : DL_ICON}</button></div>
+    <div class="acts"><button class="dl${done ? ' done' : ''}" data-act="download" title="${done ? esc(REVEAL_LABEL) : busy ? 'Saving…' : 'Save to your downloads folder'}">${done ? DL_DONE : busy ? DL_BUSY : DL_ICON}</button><button class="star${S.onlineFavs.has(it.id) ? ' on' : ''}" data-act="fav" title="Favorite (F)">${S.onlineFavs.has(it.id) ? '★' : '☆'}</button></div>
   </div>`;
 }
 const DL_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
@@ -291,7 +292,7 @@ function renderRows() {
 
 function refresh({ keepSel = false } = {}) {
   if (S.tab === 'library') S.list = computeLocal();
-  else S.list = S.online.items;
+  else S.list = S.online.favs ? favItems() : S.online.items;
   if (!keepSel) { S.sel.clear(); S.cursor = -1; S.anchor = -1; }
   if (S.current && !keepSel) {
     const i = S.list.findIndex((x) => x.id === S.current.id);
@@ -320,7 +321,8 @@ function renderEmpty() {
     }
   } else {
     const o = S.online;
-    if (o.loading && !o.items.length) html = `<div class="spinner"></div><p>Searching ${esc(srcLabel())}…</p>`;
+    if (o.favs) html = S.onlineFavs.size ? '' : `<h3>No online favorites yet</h3><p>Click ☆ next to the save button on any result, or press <kbd>F</kbd>.</p>`;
+    else if (o.loading && !o.items.length) html = `<div class="spinner"></div><p>Searching ${esc(srcLabel())}…</p>`;
     else if (o.error) {
       html = `<h3>Couldn't search ${esc(srcLabel())}</h3><p>${esc(o.error)}</p>` + (o.needsKey ? `<button class="btn primary" data-empty="settings">Open settings</button>` : `<button class="btn" data-empty="retry">Try again</button>`);
     } else if (!o.query && !o.cat) {
@@ -369,7 +371,8 @@ function renderStatus() {
   } else {
     const o = S.online;
     const from = (o.usedSources && o.usedSources.length ? o.usedSources : [srcLabel()]).join(' + ');
-    s = o.query || o.cat ? `${o.items.length}${o.total > o.items.length ? ' of ' + o.total.toLocaleString() : ''} results from ${from}${o.loading ? ' · loading…' : ''}` : srcLabel();
+    if (o.favs) s = `${S.onlineFavs.size.toLocaleString()} favorite${S.onlineFavs.size === 1 ? '' : 's'}`;
+    else s = o.query || o.cat ? `${o.items.length}${o.total > o.items.length ? ' of ' + o.total.toLocaleString() : ''} results from ${from}${o.loading ? ' · loading…' : ''}` : srcLabel();
   }
   if (S.tab === 'online' && S.online.cat) s = s.replace(/ results from /, ` ${catById(S.online.cat).name.toLowerCase()} from `);
   if (S.sel.size > 1) s += ` · ${S.sel.size} selected`;
@@ -456,10 +459,12 @@ function catItem(c, active, count) {
 
 function renderOnlineCats() {
   const o = S.online;
+  $('#onFavs').classList.toggle('active', !!o.favs);
+  $('#cntOnFav').textContent = S.onlineFavs.size.toLocaleString();
   for (const kind of ['sfx', 'music']) {
     $(kind === 'music' ? '#onCatsMusic' : '#onCatsSfx').innerHTML =
-      kindItem(kind, !o.cat && o.category === (kind === 'music' ? 'music' : 'sound_effect')) +
-      S.categories.filter((c) => c.kind === kind).map((c) => catItem(c, o.cat === c.id)).join('');
+      kindItem(kind, !o.favs && !o.cat && o.category === (kind === 'music' ? 'music' : 'sound_effect')) +
+      S.categories.filter((c) => c.kind === kind).map((c) => catItem(c, !o.favs && o.cat === c.id)).join('');
   }
   syncSeg();
   const c = S.online.cat ? catById(S.online.cat) : null;
@@ -470,8 +475,26 @@ function renderOnlineCats() {
   $('#fsTip').hidden = !!S.settings.freesoundKey;
 }
 
+function setOnlineFavs(list) {
+  S.onlineFavs = new Map((list || []).map((i) => {
+    const r = S.classify({ name: i.title, text: (i.tags || []).join(' '), kind: i.category === 'music' ? 'music' : 'sfx' });
+    return [i.id, { ...i, kind: 'online', isMusic: r.kind === 'music', cats: r.cats }];
+  }));
+}
+// The Online tab's Favorites list; the same objects as in search results where possible, so state carries over.
+function favItems() {
+  const byId = new Map(S.online.items.map((i) => [i.id, i]));
+  return [...S.onlineFavs.values()].map((f) => byId.get(f.id) || f);
+}
+function showOnlineFavs() {
+  const o = S.online;
+  o.favs = true; o.cat = null;
+  renderSources(); $('#list').scrollTop = 0; refresh();
+  wantThumbs(S.list, false);
+}
 function setOnlineCat(id) {
   const o = S.online;
+  o.favs = false;
   o.cat = id && o.cat !== id ? id : null;
   if (o.cat) o.category = isMusicCat(o.cat) ? 'music' : 'sound_effect';
   renderSources();
@@ -524,6 +547,7 @@ function closeSrcMenu() { $('#srcMenu').hidden = true; $('#srcDdBtn').setAttribu
 // so a slow source (e.g. Internet Archive) never holds up the fast ones.
 async function searchOnline(reset = true) {
   const o = S.online;
+  if (reset) o.favs = false;
   // Skip repeats of the search already on screen or in flight (e.g. typing pause, then Enter).
   const key = JSON.stringify([o.sources, o.query.trim(), o.category, o.commercial, o.cat]);
   if (reset && key === o.lastKey && !o.error && (o.loading || o.items.length)) return;
@@ -895,7 +919,7 @@ function updatePlayerButtons() {
   m.querySelector('[data-act=reveal]').disabled = !it || (online && !it.localPath);
   m.querySelector('[data-act=credit]').disabled = !online;
   m.querySelector('[data-act=page]').disabled = !online || !it.pageUrl;
-  m.querySelector('[data-act=fav]').disabled = !it || it.kind !== 'local';
+  m.querySelector('[data-act=fav]').disabled = !it;
 }
 
 // ---------- waveform thumbnails in the list ----------
@@ -1261,7 +1285,16 @@ async function copyCredit(it) {
 }
 
 async function toggleFav(it) {
-  if (!it || it.kind !== 'local') return;
+  if (!it) return;
+  if (it.kind === 'online') {
+    // Keep the result itself (not what this window added to it), so it can be listed and played later.
+    const { kind, cats, isMusic, localPath, localUrl, waveformPeaks, ...keep } = it;
+    setOnlineFavs(await api.toggleOnlineFav(keep));
+    if (S.tab === 'online' && S.online.favs) refresh({ keepSel: false }); else { renderRows(); renderStatus(); }
+    renderOnlineCats();
+    return;
+  }
+  if (it.kind !== 'local') return;
   S.favorites = new Set(await api.toggleFav(it.path));
   if (S.view.type === 'fav') refresh({ keepSel: false }); else { renderRows(); renderStatus(); }
 }
@@ -1407,6 +1440,7 @@ function setLibKind(kind) {
 }
 function setOnlineKind(kind) {
   const o = S.online;
+  o.favs = false;
   o.category = kind;
   if (o.cat && kind !== 'all' && isMusicCat(o.cat) !== (kind === 'music')) o.cat = null;
   renderSources();
@@ -1476,6 +1510,7 @@ $('#libSide').addEventListener('click', (e) => {
   renderTree(); $('#list').scrollTop = 0; refresh();
 });
 $('#onSide').addEventListener('click', (e) => {
+  if (e.target.closest('#onFavs')) { showOnlineFavs(); return; }
   const k = e.target.closest('.nav-item[data-kind]');
   if (k) { S.online.cat = null; setOnlineKind(k.dataset.kind === 'music' ? 'music' : 'sound_effect'); return; }
   const b = e.target.closest('.nav-item[data-cat]'); if (b) setOnlineCat(b.dataset.cat);
@@ -1695,6 +1730,7 @@ $('#rows').addEventListener('contextmenu', async (e) => {
     { type: 'separator' },
     local ? { id: 'fav', label: S.favorites.has(it.path) ? 'Remove from favorites' : 'Add to favorites' }
           : { id: 'download', label: saved ? 'Saved' : 'Save to downloads', enabled: !saved },
+    ...(local ? [] : [{ id: 'fav', label: S.onlineFavs.has(it.id) ? 'Remove from favorites' : 'Add to favorites' }]),
     ...(local ? [] : [
       { id: 'credit', label: 'Copy attribution' },
       { id: 'page', label: 'Open source page', enabled: !!it.pageUrl },
@@ -1787,6 +1823,7 @@ async function startApp() {
   S.downloadInfo = cfg.downloadInfo || {};
   S.online.sources = Array.isArray(cfg.settings.sources) && cfg.settings.sources.length ? cfg.settings.sources : 'all';
   buildCatRx();
+  setOnlineFavs(cfg.onlineFavorites);
   S.sep = cfg.platform === 'win32' ? '\\' : '/';
   document.body.classList.add('os-' + cfg.platform);
   applyTheme(S.settings.theme);
