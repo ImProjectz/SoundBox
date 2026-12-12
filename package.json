@@ -2,12 +2,15 @@
   "name": "resolve-sound-browser",
   "productName": "Soundbox",
   "version": "1.0.0",
-  "description": "Soundbox: a fast sound effects & music browser for DaVinci Resolve: local folders + free online libraries, drag straight onto the timeline.",
+  "description": "Soundbox: a fast sound effects & music browser for video editors: your own folders + free online libraries, drag straight onto the timeline.",
+  "homepage": "https://improjectz.github.io/SoundBox/",
+  "repository": { "type": "git", "url": "https://github.com/ImProjectz/SoundBox.git" },
+  "author": "ImProjectz",
   "main": "src/main.js",
-  "funding": { "type": "individual", "url": "" },
+  "funding": { "type": "individual", "url": "https://improjectz.github.io/SoundBox/#donate" },
   "scripts": {
     "start": "node scripts/start.js",
-    "dist": "electron-builder"
+    "dist": "electron-builder --publish never"
   },
   "license": "MIT",
   "dependencies": {
@@ -20,10 +23,13 @@
   "build": {
     "appId": "be.funkit.soundbox",
     "productName": "Soundbox",
-    "files": ["src/**", "scripts/**", "renderer/**", "resolve/**", "hosts/**", "package.json"],
+    "directories": { "buildResources": "build", "output": "dist" },
+    "files": ["src/**", "renderer/**", "resolve/**", "hosts/**", "package.json"],
     "extraResources": [{ "from": "resolve", "to": "resolve" }, { "from": "hosts", "to": "hosts" }],
-    "mac": { "target": "dmg", "category": "public.app-category.video" },
-    "win": { "target": "nsis" },
-    "linux": { "target": "AppImage" }
+    "mac": { "target": [{ "target": "dmg", "arch": ["universal"] }], "category": "public.app-category.video", "identity": "-", "artifactName": "Soundbox-mac.${ext}" },
+    "dmg": { "artifactName": "Soundbox-mac.${ext}" },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "artifactName": "Soundbox-Windows-Setup.${ext}" },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Soundbox-Windows-Setup.${ext}" },
+    "linux": { "target": "AppImage", "executableName": "soundbox", "artifactName": "Soundbox-linux.${ext}" }
   }
 }

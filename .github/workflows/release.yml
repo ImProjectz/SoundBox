@@ -1,0 +1,70 @@
+# Builds the Mac and Windows installers and publishes them as a GitHub release.
+# Run it from GitHub: Actions → Release → Run workflow, and type the new version number.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version number, like 1.0.1 (higher than the last release)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            target: --mac
+          - os: windows-latest
+            target: --win
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check the version number
+        shell: bash
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Use a version like 1.0.1, not '$VERSION'"; exit 1; }
+      - run: npm ci
+      - name: Set the version
+        shell: bash
+        run: npm version "$VERSION" --no-git-tag-version --allow-same-version
+      - name: Build the installer
+        shell: bash
+        run: npx electron-builder ${{ matrix.target }} --publish never
+        env:
+          # No paid certificate yet: the Mac app is ad-hoc signed, Windows unsigned.
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.os }}
+          path: |
+            dist/Soundbox-mac.dmg
+            dist/Soundbox-Windows-Setup.exe
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish the release
+        run: |
+          gh release create "v$VERSION" out/Soundbox-mac.dmg out/Soundbox-Windows-Setup.exe \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Soundbox $VERSION" --generate-notes

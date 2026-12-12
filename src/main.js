@@ -467,6 +467,27 @@ ipcMain.handle('menu:popup', (e, items) => new Promise((resolve) => {
 }));
 ipcMain.handle('shell:open', (_e, url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
 
+// ---------- updates for installed copies ----------
+// Copies run with `npm start` update themselves through git. Installed ones (from the
+// Releases page) ask GitHub whether there's a newer release and offer the download.
+const RELEASES_API = 'https://api.github.com/repos/ImProjectz/SoundBox/releases/latest';
+const newer = (a, b) => { // is version a newer than b?
+  const pa = String(a).split(/[.-]/).map((n) => parseInt(n, 10) || 0), pb = String(b).split(/[.-]/).map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  return false;
+};
+ipcMain.handle('update:check', async () => {
+  if (!app.isPackaged && !process.env.SB_UPDATE_TEST) return null;
+  try {
+    const r = await (process.env.SB_UPDATE_TEST ? online.fetch : net.fetch)(RELEASES_API, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'Soundbox' } });
+    if (!r.ok) return null;
+    const rel = await r.json();
+    const version = String(rel.tag_name || '').replace(/^v/, '');
+    const current = process.env.SB_UPDATE_TEST || app.getVersion();
+    return version && !rel.draft && !rel.prerelease && newer(version, current) && /^https:\/\/github\.com\//.test(rel.html_url || '') ? { version, url: rel.html_url } : null;
+  } catch (e) { log('Update check failed:', e.message); return null; }
+});
+
 // Thumbnails: return cached ones; WAVs are read here in the background, other formats
 // are handed back to the renderer to decode with Web Audio.
 ipcMain.handle('thumbs:get', (_e, paths) => {

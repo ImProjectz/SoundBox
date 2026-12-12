@@ -2,9 +2,25 @@
 
 *A sound browser for video editors.*
 
-A fast desktop sound browser that sits next to your editing software: DaVinci Resolve, Premiere Pro, Final Cut Pro, Media Composer, CapCut, VEGAS Pro or Lightworks. It searches your own sound folders and free online libraries in one place, and you drag results straight into your editor.
+A fast desktop sound browser that sits next to your editing software: DaVinci Resolve, Premiere Pro, Final Cut Pro, or any editor that accepts drag and drop. It searches your own sound folders and free online libraries in one place, and you drag results straight into your editor.
 
-## Install & run
+**Website and downloads: [improjectz.github.io/SoundBox](https://improjectz.github.io/SoundBox/)**
+
+## Download
+
+| | |
+|---|---|
+| **Mac** (Apple Silicon & Intel, macOS 12+) | [Soundbox-mac.dmg](https://github.com/ImProjectz/SoundBox/releases/latest/download/Soundbox-mac.dmg) |
+| **Windows** (10 & 11, 64-bit) | [Soundbox-Windows-Setup.exe](https://github.com/ImProjectz/SoundBox/releases/latest/download/Soundbox-Windows-Setup.exe) |
+
+Soundbox isn't signed with a paid certificate yet, so the first launch needs one confirmation:
+
+- **Mac:** open Soundbox, click **Done** when macOS says it can't verify it, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+- **Windows:** if Windows says it protected your PC, click **More info → Run anyway**.
+
+Installed copies show an **Update to …** button in the top bar when a new version is out.
+
+## Run from the source code
 
 You need **Node.js 18+** ([nodejs.org](https://nodejs.org), the LTS version).
 
@@ -19,13 +35,15 @@ npm start
 
 The first run installs everything automatically (about a minute, needs internet). After that, `npm start` opens the app straight away.
 
-To build a normal double-click app (`.dmg` on macOS, installer on Windows, AppImage on Linux):
+## Publishing a new version
 
-```bash
-npm run dist
-```
+On GitHub, open **Actions → Release → Run workflow**, type the new version number (like `1.0.1`) and click **Run workflow**. About 10 minutes later the Mac and Windows installers are on the [Releases page](https://github.com/ImProjectz/SoundBox/releases), the download links point to them, and installed copies offer the update.
 
-The result lands in `dist/`.
+To build an installer on your own computer instead: `npm run dist` (it lands in `dist/`).
+
+## Website and donations
+
+The website lives in [`docs/`](docs) and is published by GitHub Pages. To set up donations, edit [`docs/donate.js`](docs/donate.js) on GitHub (pencil icon): fill in a Stripe Payment Link and/or your bank details, and commit. Options left empty stay hidden. Whatever you fill in there is public.
 
 ## Updates
 

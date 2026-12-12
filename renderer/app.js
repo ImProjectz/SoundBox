@@ -1671,4 +1671,16 @@ async function startApp() {
   setTab('library');
   updatePlayerButtons();
   rescan(); // pick up changes since last launch
+  checkForUpdate();
+}
+
+// Installed copies: a quiet button in the top bar when a newer version is out.
+async function checkForUpdate() {
+  const u = await api.checkUpdate().catch(() => null);
+  if (!u) return;
+  const b = $('#updateBtn');
+  b.textContent = `Update to ${u.version}`;
+  b.title = `Soundbox ${u.version} is available. Opens the download page.`;
+  b.onclick = () => api.openUrl(u.url);
+  b.hidden = false;
 }
