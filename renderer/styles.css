@@ -668,3 +668,9 @@ dialog select:focus { border-color: var(--accent); }
 .host-setting > div { display: flex; flex-direction: column; gap: 4px; color: var(--text); font-size: 12.5px; }
 .host-setting .src-status { position: static; display: inline-flex; }
 .host-setting .btn { flex: none; }
+
+/* Donate: bottom left of Settings, opposite Cancel / Save */
+.btn.donate { margin-right: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.btn.donate:hover { color: var(--text); }
+.btn.donate svg { color: #e5484d; }
+.btn.donate[hidden] { display: none; }

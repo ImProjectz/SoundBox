@@ -9,6 +9,8 @@ const store = require('./store');
 const online = require('./online');
 const { CATEGORIES } = require('./categories');
 const hosts = require('./hosts');
+// Donate link: the "funding" url in package.json. Empty: the Donate button stays hidden.
+const DONATE_URL = (() => { try { const f = require('../package.json').funding; const u = typeof f === 'string' ? f : f && f.url; return /^https:\/\//.test(u || '') ? u : ''; } catch { return ''; } })();
 const os = require('os');
 
 // ---------- log: userData/soundbox.log, so a problem on someone's machine can be diagnosed ----------
@@ -367,7 +369,7 @@ app.on('will-quit', () => { if (thumbs.dirty && thumbs.file) writeThumbs(); });
 // ---------- IPC ----------
 ipcMain.handle('config:get', () => {
   const s = store.get();
-  return { settings: s.settings, folders: s.folders, favorites: s.favorites, downloads: s.downloads, platform: process.platform, categories: CATEGORIES };
+  return { settings: s.settings, folders: s.folders, favorites: s.favorites, downloads: s.downloads, platform: process.platform, categories: CATEGORIES, donateUrl: DONATE_URL };
 });
 
 ipcMain.handle('settings:set', async (_e, patch) => {

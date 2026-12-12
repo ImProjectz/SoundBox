@@ -236,12 +236,16 @@
       </div>
       <label>Python executable (DaVinci Resolve)
         <input name="pythonPath" placeholder="python3 (macOS/Linux) or python (Windows)" />
-        <small>Only for the Import / At Playhead buttons, which need Resolve <b>Studio</b> with
+        <small>Only for the Import / Playhead buttons, which need Resolve <b>Studio</b> with
           Preferences → System → General → External scripting = <b>Local</b>. Drag &amp; drop works in every version.</small>
       </label>
       <label class="check"><input type="checkbox" name="alwaysOnTop" /> Keep window on top of your editor</label>
     </fieldset>
     <menu>
+      <button type="button" class="btn donate" id="donateBtn" title="Soundbox is free and open source. Support its development" hidden>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 20.5l-1.3-1.2C6 15.1 3 12.4 3 8.9 3 6.1 5.2 4 8 4c1.6 0 3.1.7 4 1.9C12.9 4.7 14.4 4 16 4c2.8 0 5 2.1 5 4.9 0 3.5-3 6.2-7.7 10.4z"/></svg>
+        Donate
+      </button>
       <button value="cancel" class="btn">Cancel</button>
       <button value="save" class="btn primary" id="saveSettings">Save</button>
     </menu>

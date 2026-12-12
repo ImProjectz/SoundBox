@@ -1651,6 +1651,7 @@ api.on('library:meta', (batch) => {
 async function startApp() {
   const cfg = await api.getConfig();
   S.settings = cfg.settings;
+  if (cfg.donateUrl) { $('#donateBtn').hidden = false; $('#donateBtn').onclick = () => api.openUrl(cfg.donateUrl); }
   S.folders = cfg.folders;
   S.favorites = new Set(cfg.favorites);
   S.platform = cfg.platform;
