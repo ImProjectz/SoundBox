@@ -127,6 +127,7 @@ function toEntry(p, st, root, prev) {
     duration: same ? prev.duration : null,
     channels: same ? prev.channels : null,
     sampleRate: same ? prev.sampleRate : null,
+    bits: same ? prev.bits : undefined,
   };
 }
 
@@ -168,7 +169,7 @@ async function scanLibrary() {
     store.saveIndex(index);
     for (const k of thumbs.map.keys()) if (!k.startsWith('online:') && !index.has(k)) thumbs.map.delete(k);
     saveThumbs();
-    queueMeta(out.filter((e) => e.duration == null));
+    queueMeta(out.filter((e) => e.duration == null || e.bits === undefined)); // bits: added later, fill in once
   } finally {
     scanning = false;
     send('library:progress', null);
@@ -194,11 +195,12 @@ async function runMeta() {
       const meta = await mm.parseFile(e.path, { duration: e.ext === 'mp3' ? false : true, skipCovers: true });
       e.duration = meta.format.duration || 0;
       e.channels = meta.format.numberOfChannels || null;
+      e.bits = meta.format.bitsPerSample || null; // null for MP3 & co. (no fixed bit depth)
       e.sampleRate = meta.format.sampleRate || null;
     } catch {
       e.duration = 0;
     }
-    batch.push({ path: e.path, duration: e.duration, channels: e.channels, sampleRate: e.sampleRate });
+    batch.push({ path: e.path, duration: e.duration, channels: e.channels, sampleRate: e.sampleRate, bits: e.bits });
     if (batch.length >= 150) { send('library:meta', batch); batch = []; await new Promise((r) => setImmediate(r)); }
   }
   if (batch.length) send('library:meta', batch);

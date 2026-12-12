@@ -42,9 +42,9 @@ const S = {
 
 // ---------- utils ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function fmtDur(s) {
+function fmtDur(s) { // one format for every length so the column lines up: 0:03.2, 1:35
   if (!s || !isFinite(s)) return '—';
-  if (s < 10) return s.toFixed(1) + 's';
+  if (s < 60) return `0:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
   const m = Math.floor(s / 60), sec = Math.floor(s % 60);
   return `${m}:${String(sec).padStart(2, '0')}`;
 }
@@ -82,6 +82,16 @@ function buildCatRx() {
   const escRx = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s*');
   S.catRx = S.categories.map((c) => ({ id: c.id, rx: new RegExp('\\b(?:' + c.terms.map(escRx).join('|') + ')(?:s|es)?\\b') }));
 }
+
+// Each category gets one of Resolve's clip colours, the way editors colour-code a timeline.
+const CAT_COLORS = {
+  whoosh: '#1fa5a0', impact: '#e8731a', riser: '#d9ab1c', drop: '#3f74c9', transition: '#9a63c9', braam: '#a8673d',
+  pad: '#c4609f', ambience: '#7d9a2f', glitch: '#e27fbd', ui: '#4e9ee2', sting: '#efa547', foley: '#b8a07c',
+  nature: '#4fa26b', crowd: '#c99a6a', cartoon: '#98c23a', tech: '#8e6c4c',
+  'm-cinematic': '#3a5fae', 'm-upbeat': '#efa547', 'm-chill': '#7a8fd6', 'm-ambient': '#5c9ea8', 'm-electronic': '#b45ad1', 'm-acoustic': '#b8834f',
+};
+const catOf = (it) => (it.kind === 'online' && S.online.cat) || (it.cats && it.cats[0]) || null;
+const clipColor = (it) => CAT_COLORS[catOf(it)] || 'transparent';
 
 // Line icons for the categories (tiles and sidebars).
 const CAT_ICONS = {
@@ -185,7 +195,7 @@ function computeLocal() {
 // ---------- list rendering ----------
 // Name | waveform (click to play from there, drag to scrub) | compact details on the right
 const COLS = {
-  library: { cols: '22px minmax(170px,1.05fr) minmax(120px,1fr) 104px' },
+  library: { cols: '22px minmax(170px,1.05fr) minmax(120px,1fr) 150px' },
   online: { cols: 'minmax(190px,1.05fr) minmax(120px,1fr) 150px 70px' },
 };
 
@@ -198,8 +208,8 @@ function renderHead() {
   $('#app').style.setProperty('--cols', c.cols);
   $('#listhead').style.setProperty('--cols', c.cols);
   $('#listhead').innerHTML = S.tab === 'library'
-    ? `<div></div>${sortBtn('Name', 'name')}<div class="h-wave">Waveform</div><div class="h-meta">${sortBtn('Length', 'duration')}<span>·</span>${sortBtn('Date', 'recent')}</div>`
-    : `<div>Name</div><div class="h-wave">Waveform</div><div class="h-meta">Length · License</div><div></div>`;
+    ? `<div></div>${sortBtn('Name', 'name')}<div class="h-wave"></div><div class="h-meta">${sortBtn('Length', 'duration')}${sortBtn('Date', 'recent')}</div>`
+    : `<div>Name</div><div class="h-wave"></div><div class="h-meta">Length and licence</div><div></div>`;
 }
 
 function rowHtml(it, i) {
@@ -207,22 +217,36 @@ function rowHtml(it, i) {
   const cur = S.current && S.current.id === it.id ? ' cur' : '';
   if (it.kind === 'local') {
     const fav = S.favorites.has(it.path);
-    const d = new Date(it.mtime).toLocaleDateString(undefined, { year: '2-digit', month: 'short', day: 'numeric' });
-    return `<div class="row${sel}${cur}" data-i="${i}" draggable="true">
+    const spec = specHtml(it);
+    return `<div class="row${sel}${cur}" data-i="${i}" draggable="true" style="--clip:${clipColor(it)}"><i class="edge"></i>
       <button class="star${fav ? ' on' : ''}" data-act="fav" title="Favorite (F)">${fav ? '★' : '☆'}</button>
       <div class="cell"><div class="nm">${esc(it.name)}</div><div class="sub">${esc(it.rel || baseName(it.root))}</div></div>
       ${thumbHtml(it, !!cur)}
-      <div class="meta"><div class="num">${fmtDur(it.duration)}</div><div class="meta2">${esc(it.ext.toUpperCase())} · ${esc(d)}</div></div>
+      <div class="meta"><div class="num">${fmtDur(it.duration)}</div><div class="meta2">${spec}</div></div>
     </div>`;
   }
   const done = !!it.localPath;
   const busy = S.downloading.has(it.id);
-  return `<div class="row${sel}${cur}" data-i="${i}" draggable="true">
-    <div class="cell"><div class="nm">${esc(it.title)}</div><div class="sub">${esc(it.creator || 'Unknown')}${it.tags && it.tags.length ? ' · <span class="tags">' + esc(it.tags.slice(0, 5).join(', ')) + '</span>' : ''}</div></div>
+  return `<div class="row${sel}${cur}" data-i="${i}" draggable="true" style="--clip:${clipColor(it)}"><i class="edge"></i>
+    <div class="cell"><div class="nm">${esc(it.title)}</div><div class="sub">${esc(it.creator || 'Unknown')}${it.tags && it.tags.length ? '<span class="tags">' + esc(it.tags.slice(0, 4).join(', ')) + '</span>' : ''}</div></div>
     ${thumbHtml(it, !!cur)}
-    <div class="meta"><div class="num"><span class="badge ${licClass(it)}" title="${esc(it.licenseUrl)}">${esc(it.license)}</span> ${fmtDur(it.duration)}</div><div class="meta2" title="${esc(it.sourceLabel)}">${esc(it.sourceLabel)}</div></div>
-    <div><button class="dl${done ? ' done' : ''}" data-act="download" title="${done ? esc(REVEAL_LABEL) : 'Save to your downloads folder'}">${done ? '✓ Saved' : busy ? '…' : '↓ Save'}</button></div>
+    <div class="meta"><div class="num">${fmtDur(it.duration)}</div><div class="meta2"><span class="lic ${licClass(it)}" title="${esc(it.licenseUrl)}">${esc(it.license)}</span><span class="src" title="${esc(it.sourceLabel)}">${esc(it.sourceLabel.replace(/^Openverse · /, ''))}</span></div></div>
+    <div><button class="dl${done ? ' done' : ''}" data-act="download" title="${done ? esc(REVEAL_LABEL) : busy ? 'Saving…' : 'Save to your downloads folder'}">${done ? DL_DONE : busy ? DL_BUSY : DL_ICON}</button></div>
   </div>`;
+}
+const DL_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+const DL_DONE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const DL_BUSY = '<svg class="spin" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 1-9 9"/></svg>';
+
+// "48 kHz, 24-bit, stereo": what an editor checks before dropping a file on a 48 kHz timeline.
+function specHtml(it) {
+  const parts = [];
+  const off = it.sampleRate && it.sampleRate !== 48000;
+  if (it.sampleRate) parts.push(`<span class="${off ? 'sr-off' : ''}" title="${off ? 'Resolve timelines run at 48 kHz; this file will be resampled' : ''}">${(it.sampleRate / 1000).toFixed(1).replace(/\.0$/, '')} kHz</span>`);
+  if (it.bits) parts.push(`${it.bits}-bit`);
+  else if (it.ext) parts.push(esc(it.ext.toUpperCase()));
+  if (it.channels) parts.push(it.channels === 1 ? 'mono' : it.channels === 2 ? 'stereo' : it.channels + ' ch');
+  return parts.map((p) => `<span class="spec">${p}</span>`).join('');
 }
 
 function baseName(p) { return String(p).split(/[\\/]/).filter(Boolean).pop() || p; }
@@ -296,7 +320,7 @@ function renderEmpty() {
 
 function tilesHtml() {
   const group = (kind, title) => `<div class="tile-group"><h4>${title}</h4><div class="tile-grid">${
-    S.categories.filter((c) => c.kind === kind).map((c) => `<button class="tile ${kind}" data-cat="${c.id}"><span class="tile-ic">${catIcon(c.id, 20, 'ic')}</span><b>${esc(c.name)}</b><small>${esc(c.terms.slice(0, 3).join(', '))}…</small></button>`).join('')
+    S.categories.filter((c) => c.kind === kind).map((c) => `<button class="tile ${kind}" data-cat="${c.id}" style="--clip:${CAT_COLORS[c.id]}"><span class="tile-ic">${catIcon(c.id, 20, 'ic')}</span><b>${esc(c.name)}</b><small>${esc(c.terms.slice(0, 3).join(', '))}…</small></button>`).join('')
   }</div></div>`;
   return `<h3>Browse free sounds by category</h3><p>Click a category to hear what's there, or type above to search everything. Every result shows its license.</p>
     ${group('sfx', 'Sound effects')}${group('music', 'Music')}`;
@@ -387,11 +411,11 @@ function renderTree() {
   const present = S.categories.filter((c) => counts[c.id]);
   $('#libCatsSec').hidden = !present.length;
   $('#libCats').innerHTML = present.map((c) => `<button class="nav-item cat-item${v.type === 'cat' && v.id === c.id ? ' active' : ''}" data-cat="${c.id}" title="${esc(c.name)}">
-    ${catIcon(c.id)}<span class="label">${esc(c.name)}</span><em>${counts[c.id]}</em></button>`).join('');
+    <span class="cat-ic" style="--clip:${CAT_COLORS[c.id]}">${catIcon(c.id)}</span><span class="label">${esc(c.name)}</span><em>${counts[c.id]}</em></button>`).join('');
 }
 
 function renderOnlineCats() {
-  const item = (c) => `<button class="nav-item cat-item${S.online.cat === c.id ? ' active' : ''}" data-cat="${c.id}" title="${esc(c.name)}">${catIcon(c.id)}<span class="label">${esc(c.name)}</span></button>`;
+  const item = (c) => `<button class="nav-item cat-item${S.online.cat === c.id ? ' active' : ''}" data-cat="${c.id}" title="${esc(c.name)}"><span class="cat-ic" style="--clip:${CAT_COLORS[c.id]}">${catIcon(c.id)}</span><span class="label">${esc(c.name)}</span></button>`;
   $('#onCatsSfx').innerHTML = S.categories.filter((c) => c.kind === 'sfx').map(item).join('');
   $('#onCatsMusic').innerHTML = S.categories.filter((c) => c.kind === 'music').map(item).join('');
   const c = S.online.cat ? catById(S.online.cat) : null;
@@ -482,7 +506,10 @@ async function searchOnline(reset = true) {
     if (res.error) { st.more = false; if (st.page === 1) o.failures.push(`${srcName(id)}: ${res.error}`); }
     else {
       const seen = new Set(o.items.map((i) => i.dup || i.id));
-      o.items.push(...res.items.filter((i) => !seen.has(i.dup || i.id)).map((i) => ({ ...i, kind: 'online' })));
+      o.items.push(...res.items.filter((i) => !seen.has(i.dup || i.id)).map((i) => {
+        const hay = (i.title + ' ' + (i.tags || []).join(' ')).toLowerCase().replace(/[_\-./\\]+/g, ' ');
+        return { ...i, kind: 'online', cats: S.catRx.filter((c) => c.rx.test(hay)).map((c) => c.id) };
+      }));
       st.more = res.hasMore; st.total = res.total || res.items.length;
       if (!o.usedSources.includes(srcName(id))) o.usedSources.push(srcName(id));
     }
@@ -607,14 +634,13 @@ async function load(it, autoplay) {
 }
 
 function metaLine(it) {
+  const chip = $('#nowChip'); chip.style.background = clipColor(it); chip.title = catOf(it) ? catById(catOf(it)).name : '';
   if (it.kind === 'local') {
-    const bits = [fmtDur(it.duration), it.ext.toUpperCase()];
-    if (it.sampleRate) bits.push((it.sampleRate / 1000).toFixed(1).replace(/\.0$/, '') + ' kHz');
-    if (it.channels) bits.push(it.channels === 1 ? 'mono' : it.channels === 2 ? 'stereo' : it.channels + 'ch');
-    bits.push(fmtSize(it.size));
-    return bits.join(' · ');
+    const sr = it.sampleRate ? (it.sampleRate / 1000).toFixed(1).replace(/\.0$/, '') + ' kHz' : '';
+    const ch = it.channels ? (it.channels === 1 ? 'mono' : it.channels === 2 ? 'stereo' : it.channels + ' ch') : '';
+    return [sr, it.bits ? it.bits + '-bit' : '', ch, it.ext.toUpperCase(), fmtSize(it.size)].filter(Boolean).join(', ');
   }
-  return [it.creator || 'Unknown', it.license, it.sourceLabel].filter(Boolean).join(' · ');
+  return [it.creator || 'Unknown', it.license, it.sourceLabel].filter(Boolean).join(', ');
 }
 
 // Per-channel min/max envelope at true level, like Resolve's clip waveforms.
@@ -643,7 +669,7 @@ let C = {};
 function readThemeColors() {
   const cs = getComputedStyle(document.documentElement);
   const v = (n) => cs.getPropertyValue(n).trim();
-  C = { accent: v('--accent'), accent2: v('--accent-2'), bar: v('--wave-bar'), empty: v('--wave-empty'), hover: v('--wave-hover') };
+  C = { accent: v('--accent'), accent2: v('--accent-2'), bar: v('--wave-bar'), empty: v('--wave-empty'), hover: v('--wave-hover'), text: v('--text'), meterBg: v('--meter-bg') };
 }
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
@@ -657,6 +683,9 @@ function curDuration() { return audio.duration || (curBuffer && curBuffer.durati
 // Shared by the player at the bottom and the preview behind the playing row.
 function paintWaveform(g, w, h, { pad = 3, playhead = true, bar = C.bar } = {}) {
   const dur = curDuration();
+  let peak = 0;
+  if (peaks) for (const ch of peaks.chans) for (let k = 0; k < peaks.n; k++) peak = Math.max(peak, -ch.min[k], ch.max[k]);
+  const gain = peak ? Math.min(24, 1 / peak) : 1; // same full-height scaling as the list
   const progX = dur ? (audio.currentTime / dur) * w : 0;
   const top = pad, lanesH = h - pad * 2;
   const nch = peaks ? peaks.chans.length : 1;
@@ -674,10 +703,10 @@ function paintWaveform(g, w, h, { pad = 3, playhead = true, bar = C.bar } = {}) 
       let hi = 0, l = 0;
       for (let k = a; k < b && k < n; k++) { if (max[k] > hi) hi = max[k]; if (min[k] < l) l = min[k]; }
       lo[px] = l;
-      const y = mid - Math.max(0.5, hi * amp);
+      const y = mid - Math.max(0.5, Math.min(1, hi * gain) * amp);
       px === 0 ? path.moveTo(px, y) : path.lineTo(px, y);
     }
-    for (let px = cols - 1; px >= 0; px--) path.lineTo(px, mid + Math.max(0.5, -lo[px] * amp));
+    for (let px = cols - 1; px >= 0; px--) path.lineTo(px, mid + Math.max(0.5, Math.min(1, -lo[px] * gain) * amp));
     path.closePath();
     g.fillStyle = bar; g.fill(path);
     if (progX > 0) { g.save(); g.beginPath(); g.rect(0, 0, progX, h); g.clip(); g.fillStyle = C.accent; g.fill(path); g.restore(); }
@@ -696,9 +725,46 @@ function drawWave() {
   g.clearRect(0, 0, w, h);
   paintWaveform(g, w, h);
   if (hoverX != null) { g.fillStyle = C.hover; g.fillRect(hoverX, 0, 1, h); }
-  $('#tCur').textContent = fmtTime(audio.currentTime || 0);
-  $('#tDur').textContent = fmtTime(curDuration());
+  $('#tCur').textContent = fmtTC(audio.currentTime || 0);
+  $('#tDur').textContent = fmtTC(curDuration());
   updateRowProgress();
+  drawMeters();
+}
+
+// Timecode at 24 fps, like Resolve's viewer: HH:MM:SS:FF
+function fmtTC(t) {
+  const fps = 24, f = Math.floor((t || 0) * fps + 1e-6), p = (n) => String(n).padStart(2, '0');
+  return `${p(Math.floor(f / (fps * 3600)))}:${p(Math.floor(f / (fps * 60)) % 60)}:${p(Math.floor(f / fps) % 60)}:${p(f % fps)}`;
+}
+
+// L/R peak meters from the decoded audio at the playhead (-60..0 dBFS), with a slow fall.
+const meter = { lv: [0, 0], hold: [0, 0] };
+function drawMeters() {
+  const cv = $('#meters'); if (!cv) return;
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const live = curBuffer && !audio.paused;
+  for (let c = 0; c < 2; c++) {
+    let pk = 0;
+    if (live) {
+      const d = curBuffer.getChannelData(Math.min(c, curBuffer.numberOfChannels - 1)), sr = curBuffer.sampleRate;
+      const end = Math.floor(audio.currentTime * sr), start = Math.max(0, end - Math.floor(sr * 0.05));
+      for (let k = start; k < end && k < d.length; k += 4) { const v = Math.abs(d[k]); if (v > pk) pk = v; }
+    }
+    const db = pk > 0 ? 20 * Math.log10(pk) : -90, v = Math.max(0, Math.min(1, (db + 60) / 60));
+    meter.lv[c] = v > meter.lv[c] ? v : meter.lv[c] * 0.9;
+    meter.hold[c] = Math.max(meter.lv[c], meter.hold[c] - 0.006);
+  }
+  const bw = (w - 3) / 2, grad = g.createLinearGradient(0, h, 0, 0);
+  grad.addColorStop(0, '#3fae5f'); grad.addColorStop(0.7, '#3fae5f'); grad.addColorStop(0.85, '#d9b23a'); grad.addColorStop(1, '#e0533f');
+  for (let c = 0; c < 2; c++) {
+    const x = c * (bw + 3);
+    g.fillStyle = C.meterBg || 'rgba(127,127,127,.15)'; g.fillRect(x, 0, bw, h);
+    const lh = Math.round(meter.lv[c] * h); g.fillStyle = grad; g.fillRect(x, h - lh, bw, lh);
+    if (meter.hold[c] > 0.02) { g.fillStyle = meter.hold[c] > 0.97 ? '#e0533f' : C.text || '#ddd'; g.fillRect(x, Math.round(h - meter.hold[c] * h), bw, 1); }
+  }
+  if (!live && (meter.lv[0] > 0.01 || meter.lv[1] > 0.01 || meter.hold[0] > 0.02 || meter.hold[1] > 0.02)) requestAnimationFrame(drawMeters); // let them fall
 }
 
 function tick() { drawWave(); if (!audio.paused) requestAnimationFrame(tick); }
@@ -786,7 +852,10 @@ function scheduleRowRender() { if (!rowRenderQueued) { rowRenderQueued = true; r
 
 function thumbPath(id) {
   let d = thumbPaths.get(id); if (d) return d;
-  const t = thumbs.get(id), y = (v, sign) => (20 + sign * Math.max(0.5, Math.abs(v) / 127 * 19)).toFixed(1);
+  // Scaled to full height (up to 24x) so quiet sounds stay readable, as in pro librarians.
+  const t = thumbs.get(id); let peak = 0; for (let k = 0; k < t.length; k++) peak = Math.max(peak, Math.abs(t[k]));
+  const gain = peak ? Math.min(24, 127 / peak) : 1;
+  const y = (v, sign) => (20 + sign * Math.max(0.5, Math.min(1, Math.abs(v) * gain / 127) * 19)).toFixed(1);
   d = `M0 ${y(t[1], -1)}`;
   for (let i = 1; i < TH_N; i++) d += `L${i} ${y(t[i * 2 + 1], -1)}`;
   for (let i = TH_N - 1; i >= 0; i--) d += `L${i} ${y(t[i * 2], 1)}`;
@@ -1319,6 +1388,9 @@ $('#empty').addEventListener('click', (e) => {
 
 // Player
 $('#playBtn').addEventListener('click', togglePlay);
+const toggleKeys = (show) => { const p = $('#keysPop'); p.hidden = show === undefined ? !p.hidden : !show; };
+$('#keysBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleKeys(); });
+document.addEventListener('click', (e) => { if (!e.target.closest('#keysPop')) toggleKeys(false); });
 function restart() { if (!S.current) return; seekTo(0); audio.play().catch(() => {}); drawWave(); }
 $('#restartBtn').addEventListener('click', restart);
 $('#loopBtn').addEventListener('click', (e) => { const on = e.currentTarget.classList.toggle('on'); audio.loop = on; });
@@ -1482,7 +1554,8 @@ document.addEventListener('keydown', (e) => {
     case 'i': case 'I': sendToResolve('import'); break;
     case 'p': case 'P': sendToResolve('playhead'); break;
     case 'd': case 'D': if (S.current && S.current.kind === 'online') downloadItem(S.current); break;
-    case 'Escape': audio.pause(); break;
+    case 'Escape': if (!$('#keysPop').hidden) toggleKeys(false); else audio.pause(); break;
+    case '?': toggleKeys(); break;
   }
 });
 
