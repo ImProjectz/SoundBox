@@ -531,8 +531,8 @@ dialog form { max-height: calc(100vh - 60px); overflow-y: auto; }
 .row.cur .row-play { color: var(--accent); }
 .row-play:hover { color: var(--accent) !important; background: var(--panel-2); }
 .row-play .i-rback { display: none; }
-body.is-playing .row.cur .row-play .i-rplay { display: none; }
-body.is-playing .row.cur .row-play .i-rback { display: block; }
+body.is-along .row.cur .row-play .i-rplay { display: none; }
+body.is-along .row.cur .row-play .i-rback { display: block; }
 
 /* =====================================================================
    Design refresh: "edit bay"

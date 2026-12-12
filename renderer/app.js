@@ -872,6 +872,9 @@ audio.addEventListener('play', () => { setPlayIcon(true); requestAnimationFrame(
 audio.addEventListener('pause', () => { setPlayIcon(false); drawWave(); });
 audio.addEventListener('ended', () => { setPlayIcon(false); drawWave(); });
 audio.addEventListener('loadedmetadata', drawWave);
+// Part-way through the current sound (not at the start, not finished): the row button shows ⏮.
+const updateAlong = () => document.body.classList.toggle('is-along', !!S.current && !audio.ended && audio.currentTime > 0.05);
+['timeupdate', 'seeked', 'pause', 'play', 'ended', 'emptied', 'loadstart'].forEach((ev) => audio.addEventListener(ev, updateAlong));
 audio.addEventListener('error', () => { if (S.current) $('#nowMeta').textContent = 'Preview unavailable for this file'; });
 
 function togglePlay() {
@@ -974,20 +977,20 @@ function thumbHtml(it, isCur) {
       (isCur ? `<clipPath id="tw-clip"><rect class="tw-prog" x="0" y="0" width="0" height="40"/></clipPath><path class="tw-played" d="${d}" clip-path="url(#tw-clip)"/>` : '') +
       `</svg>`;
   }
-  return `<div class="wave-cell"><button class="row-play" data-act="rowplay" title="Play · while it's playing: back to the start">${ROW_PLAY_ICONS}</button>` +
+  return `<div class="wave-cell"><button class="row-play" data-act="rowplay" title="Play from the start">${ROW_PLAY_ICONS}</button>` +
     `<div class="thumb${has ? '' : ' no-wave'}" title="${tip}">${svg}${isCur ? '<i class="tw-head"></i>' : ''}</div></div>`;
 }
-// ▶ normally; ⏮ on the row that's playing (switched by CSS from the body's is-playing class).
+// ▶ at the start; ⏮ once the sound is part-way through, playing or paused (CSS, from the body's is-along class).
 const ROW_PLAY_ICONS =
   '<svg class="i-rplay" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M7 4.6v14.8a.6.6 0 0 0 .92.5l11.3-7.4a.6.6 0 0 0 0-1L7.92 4.1a.6.6 0 0 0-.92.5z"/></svg>' +
   '<svg class="i-rback" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M6 5h2.4v14H6z"/><path d="M19 5.6v12.8a.6.6 0 0 1-.92.5L9.5 12.5a.6.6 0 0 1 0-1L18.08 5.1a.6.6 0 0 1 .92.5z"/></svg>';
 
-// Row button: plays that sound; on the sound that's playing it goes back to the start.
+// Row button: plays that sound from the start (on the current sound too, wherever it is).
 function rowPlay(i) {
   const it = S.list[i]; if (!it) return;
   if (!S.sel.has(i) || S.sel.size > 1) { S.sel.clear(); S.sel.add(i); S.anchor = i; }
   S.cursor = i;
-  if (S.current && S.current.id === it.id) { if (audio.paused) togglePlay(); else restart(); } // paused: resume (or replay if it ended)
+  if (S.current && S.current.id === it.id) restart(); // ▶ or ⏮, it always plays from the start
   else load(it, true).then(renderRows);
   renderRows(); renderStatus();
 }
