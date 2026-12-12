@@ -1114,8 +1114,7 @@ function applyHost() {
   const h = curHost();
   $('#hostIc').innerHTML = hostIcon(h, 22);
   $('#hostBtn').title = `Sending to ${h.name}. Click to choose your editor.`;
-  $('#dragText').textContent = `Drag to ${h.short}`;
-  $('#dragChip').title = `Drag this into ${h.name}`;
+  $('#dragChip').title = 'Drag this into any editor, onto its timeline or media panel';
   $('#poolBtn').hidden = !h.import; $('#poolBtn').textContent = h.import || '';
   $('#poolBtn').title = `${h.import === 'Media Pool' ? 'Import into the Media Pool' : 'Import into ' + h.short} (I)`;
   $('#headBtn').hidden = !h.playhead;
