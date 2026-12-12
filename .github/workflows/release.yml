@@ -18,9 +18,7 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            target: --mac
           - os: windows-latest
-            target: --win
     runs-on: ${{ matrix.os }}
     env:
       VERSION: ${{ inputs.version }}
@@ -38,12 +36,35 @@ jobs:
       - name: Set the version
         shell: bash
         run: npm version "$VERSION" --no-git-tag-version --allow-same-version
-      - name: Build the installer
+      # No paid certificates yet. Windows: unsigned. Mac: "ad-hoc" signed with codesign,
+      # which Apple Silicon needs before it will open a downloaded app at all.
+      - name: Build the installer (Windows)
+        if: runner.os == 'Windows'
         shell: bash
-        run: npx electron-builder ${{ matrix.target }} --publish never
+        run: npx electron-builder --win --publish never
+      - name: Build the app (Mac)
+        if: runner.os == 'macOS'
+        run: npx electron-builder --mac dir --universal --publish never
         env:
-          # No paid certificate yet: the Mac app is ad-hoc signed, Windows unsigned.
           CSC_IDENTITY_AUTO_DISCOVERY: false
+      - name: Sign the app ad-hoc (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          codesign --force --deep --sign - dist/mac-universal/Soundbox.app
+          codesign --verify --deep --strict --verbose=2 dist/mac-universal/Soundbox.app
+          lipo -archs dist/mac-universal/Soundbox.app/Contents/MacOS/Soundbox
+      - name: Build the disk image (Mac)
+        if: runner.os == 'macOS'
+        run: npx electron-builder --mac dmg --universal --prepackaged dist/mac-universal/Soundbox.app --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - name: Check the app inside the disk image (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach dist/Soundbox-mac.dmg -mountpoint /tmp/sb -nobrowse -quiet
+          codesign --verify --deep --strict --verbose=2 /tmp/sb/Soundbox.app
+          ls /tmp/sb
+          hdiutil detach /tmp/sb -quiet
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.os }}
