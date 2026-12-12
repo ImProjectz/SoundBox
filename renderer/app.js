@@ -423,7 +423,7 @@ function renderTree() {
     const active = v.type === 'folder' && v.root === n.root && v.rel === n.rel;
     html += `<div class="tnode${depth === 0 ? ' root' : ''}${active ? ' active' : ''}${open && hasKids ? ' open' : ''}" style="padding-left:${4 + depth * 16}px" data-root="${esc(n.root)}" data-rel="${esc(n.rel)}" title="${esc(depth === 0 ? n.root : n.rel)}">
       <span class="tw" data-tw="1">${hasKids ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>' : ''}</span>${depth === 0 ? '<svg class="fi" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 14h18M7 16.5h.01"/></svg>' : '<svg class="fi" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'}
-      <span class="tn">${esc(n.name)}</span><span class="tc">${n.count}</span>
+      <span class="tn"><span class="tnt">${esc(n.name)}</span></span><span class="tc">${n.count}</span>
       ${depth === 0 ? `<button class="rm" data-rm="${esc(n.root)}" title="Remove from library">✕</button>` : ''}
     </div>`;
     if (hasKids && open) [...n.kids.values()].sort((a, b) => coll.compare(a.name, b.name)).forEach((k) => walk(k, depth + 1));
@@ -1486,8 +1486,9 @@ $('#tree').addEventListener('click', async (e) => {
   }
   const n = e.target.closest('.tnode'); if (!n) return;
   const key = n.dataset.root + '|' + n.dataset.rel;
-  // Anywhere on the row folds it open or closed; the arrow only folds, the rest also opens the folder.
-  S.expanded.has(key) ? S.expanded.delete(key) : S.expanded.add(key);
+  // The arrow and the folder's name fold it open or closed; anywhere else on the row just opens the folder.
+  const onName = !!e.target.closest('.tnt'); // the text itself, not the space after it
+  if (onName || e.target.closest('[data-tw]')) S.expanded.has(key) ? S.expanded.delete(key) : S.expanded.add(key);
   if (e.target.closest('[data-tw]')) { renderTree(); return; }
   S.view = { type: 'folder', root: n.dataset.root, rel: n.dataset.rel };
   renderTree(); $('#list').scrollTop = 0; refresh();
