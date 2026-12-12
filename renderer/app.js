@@ -592,6 +592,13 @@ let curBuffer = null;            // decoded audio of the current sound, used for
 const peakCache = new Map();
 const bufCache = new Map();      // a few recent decoded sounds, so re-selecting is instant
 const remember = (map, k, v, max) => { map.delete(k); map.set(k, v); if (map.size > max) map.delete(map.keys().next().value); };
+// Decoded sounds take a lot of memory (10 minutes of stereo ≈ 200 MB): keep up to 6, within ~400 MB.
+const abBytes = (ab) => ab.length * ab.numberOfChannels * 4;
+function rememberBuffer(k, ab) {
+  remember(bufCache, k, ab, 6);
+  let total = 0; for (const b of bufCache.values()) total += abBytes(b);
+  for (const [key, b] of bufCache) { if (total <= 400e6 || bufCache.size <= 1) break; bufCache.delete(key); total -= abBytes(b); }
+}
 
 function srcFor(it) {
   if (it.kind === 'local') return { url: it.url, bytes: { path: it.path } };
@@ -612,17 +619,29 @@ async function load(it, autoplay) {
   updatePlayerButtons();
   peaks = peakCache.get(it.id) || null;
   curBuffer = bufCache.get(it.id) || null;
+  api.cancelAudio(); // stop fetching the previous sound
+  const streamed = !!src.bytes.url;
+  // Long online sounds aren't downloaded a second time: tens of MB for the waveform alone.
+  // The row's waveform stands in for the big one, and the meters rest.
+  const whole = !streamed || it.duration == null || it.duration <= ONLINE_FULL_MAX_S;
+  if (!peaks && !whole && thumbs.has(it.id)) peaks = peaksFromThumb(thumbs.get(it.id));
+  setMetersAvailable(whole || !!curBuffer);
   drawWave();
-  if (!curBuffer) {
+  if (!curBuffer && whole) {
     try {
-      const buf = await api.audioBytes(src.bytes);
-      if (tok !== loadToken || !buf) return;
+      if (streamed) { // let the stream start first: it shouldn't share the connection with this copy
+        await firstEvent(audio, ['playing', 'canplay', 'error'], 2500);
+        if (tok !== loadToken) return;
+      }
+      const buf = await api.audioBytes(streamed ? { ...src.bytes, slot: 'player', max: ONLINE_FULL_MAX_BYTES } : src.bytes);
+      if (tok !== loadToken) return;
+      if (!buf) { if (streamed) { setMetersAvailable(false); if (!peaks && thumbs.has(it.id)) { peaks = peaksFromThumb(thumbs.get(it.id)); drawWave(); } } return; }
       actx = actx || new AudioContext();
       const ab = await actx.decodeAudioData(buf);
       if (tok !== loadToken) return;
       curBuffer = ab;
-      remember(bufCache, it.id, ab, 6);
-      if (!peaks) { peaks = computePeaks(ab, 2048); remember(peakCache, it.id, peaks, 300); }
+      rememberBuffer(it.id, ab);
+      if (!peaks || peaks.fromRow) { peaks = computePeaks(ab, 2048); remember(peakCache, it.id, peaks, 300); }
       if (!thumbs.has(it.id)) {
         const t = thumbFromPeaks(peaks); setThumb(it.id, t);
         if (it.kind === 'local') api.putThumb(it.path, thumbToB64(t)); else api.putOnlineThumb(it.id, thumbToB64(t));
@@ -631,6 +650,23 @@ async function load(it, autoplay) {
       drawWave();
     } catch { /* undecodable: the clip is drawn without a waveform */ }
   }
+}
+
+const ONLINE_FULL_MAX_S = 600;           // online sounds up to 10 minutes get a full waveform, meters and scrub audio
+const ONLINE_FULL_MAX_BYTES = 20e6;
+const firstEvent = (el, names, ms) => new Promise((resolve) => {
+  const done = () => { clearTimeout(t); names.forEach((n) => el.removeEventListener(n, done)); resolve(); };
+  const t = setTimeout(done, ms); names.forEach((n) => el.addEventListener(n, done));
+});
+// The 200-point row waveform as player peaks (one merged channel).
+function peaksFromThumb(t) {
+  const n = t.length / 2, min = new Float32Array(n), max = new Float32Array(n);
+  for (let i = 0; i < n; i++) { min[i] = t[i * 2] / 127; max[i] = t[i * 2 + 1] / 127; }
+  return { n, chans: [{ min, max }], fromRow: true };
+}
+function setMetersAvailable(ok) {
+  const m = $('#meters'); m.classList.toggle('na', !ok);
+  m.title = ok ? 'Level (left / right)' : 'Levels show for online sounds up to 10 minutes long, and for anything you\'ve downloaded';
 }
 
 function metaLine(it) {
@@ -859,7 +895,10 @@ function thumbFromHeights(hts) {
   return t;
 }
 
-function setThumb(id, t) { thumbs.set(id, t); thumbPaths.delete(id); scheduleRowRender(); }
+function setThumb(id, t) {
+  thumbs.set(id, t); thumbPaths.delete(id); scheduleRowRender();
+  if (S.current && S.current.id === id && !peaks && !curBuffer) { peaks = peaksFromThumb(t); drawWave(); } // long sound playing: its waveform just arrived
+}
 let rowRenderQueued = false;
 function scheduleRowRender() { if (!rowRenderQueued) { rowRenderQueued = true; requestAnimationFrame(() => { rowRenderQueued = false; renderRows(); }); } }
 
@@ -953,6 +992,8 @@ function pumpOnline() {
     onlineThumb(it).finally(() => { onlineQ.running--; pumpOnline(); });
   }
 }
+const previewSlots = (() => { let n = 0; const q = []; const next = () => { if (n < 2 && q.length) { n++; const [fn, res] = q.shift(); fn().then(res, () => res(null)).finally(() => { n--; next(); }); } };
+  return (fn) => new Promise((res) => { q.push([fn, res]); next(); }); })();
 async function onlineThumb(it) {
   let t = null;
   if (it.waveformPeaks) t = thumbFromHeights(it.waveformPeaks);
@@ -964,7 +1005,8 @@ async function onlineThumb(it) {
   }
   if (!t && it.previewUrl && (it.duration == null || it.duration <= 120)) {
     try {
-      const buf = await api.audioBytes({ url: it.previewUrl, max: 4e6 }); // ≤ 4 MB, just for the shape
+      // ≤ 4 MB, just for the shape; two at a time, so they never crowd out the player
+      const buf = await previewSlots(() => api.audioBytes({ url: it.previewUrl, max: 4e6 }));
       if (buf) { actx = actx || new AudioContext(); t = thumbFromBuffer(await actx.decodeAudioData(buf)); }
     } catch {}
   }

@@ -679,3 +679,6 @@ dialog select:focus { border-color: var(--accent); }
 .update-btn { height: 28px; padding: 0 12px; margin-right: 4px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .update-btn:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 .update-btn[hidden] { display: none; }
+
+/* meters resting: long online sound that isn't downloaded */
+#meters.na { opacity: .35; }

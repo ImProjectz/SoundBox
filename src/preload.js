@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('api', {
   scan: () => ipcRenderer.invoke('library:scan'),
   toggleFav: (id) => ipcRenderer.invoke('fav:toggle', id),
   audioBytes: (src) => ipcRenderer.invoke('audio:bytes', src),
+  cancelAudio: () => ipcRenderer.invoke('audio:cancel'),
   getThumbs: (paths) => ipcRenderer.invoke('thumbs:get', paths),
   putThumb: (path, data) => ipcRenderer.invoke('thumbs:put', { path, data }),
   imageBytes: (url) => ipcRenderer.invoke('image:bytes', url),

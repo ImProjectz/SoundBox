@@ -427,15 +427,39 @@ ipcMain.handle('audio:bytes', async (_e, src) => {
     return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   }
   if (src.url && /^https?:/.test(src.url)) {
-    const r = await online.fetch(src.url);
-    if (!r.ok) return null;
-    const max = src.max || MAX_DECODE, len = +(r.headers.get('content-length') || 0);
-    if (len > max) return null; // e.g. a long recording, only wanted for its waveform
-    const buf = await r.arrayBuffer();
-    return buf.byteLength > max ? null : buf;
+    // The player's copy (for its waveform, meters and scrubbing) is cancelled as soon as you
+    // move on: abandoned downloads used to pile up and hold every connection to the server,
+    // so the next sound couldn't even start playing.
+    const ctrl = new AbortController();
+    if (src.slot === 'player') { if (playerDownload) playerDownload.abort(); playerDownload = ctrl; }
+    const max = src.max || MAX_DECODE;
+    try {
+      const r = await online.fetch(src.url, { signal: ctrl.signal });
+      if (!r.ok) return null;
+      const len = +(r.headers.get('content-length') || 0);
+      if (len > max) { ctrl.abort(); return null; } // e.g. a long recording, only wanted for its waveform
+      if (!r.body || !r.body.getReader) { const buf = await r.arrayBuffer(); return buf.byteLength > max ? null : buf; }
+      const reader = r.body.getReader(), parts = []; let got = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        got += value.byteLength;
+        if (got > max) { ctrl.abort(); return null; } // no length given: stop once it's too big
+        parts.push(value);
+      }
+      const b = Buffer.concat(parts.map((u) => Buffer.from(u.buffer, u.byteOffset, u.byteLength)), got);
+      return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+    } catch (e) {
+      if (ctrl.signal.aborted) return null;
+      throw e;
+    } finally {
+      if (playerDownload === ctrl) playerDownload = null;
+    }
   }
   return null;
 });
+let playerDownload = null;
+ipcMain.handle('audio:cancel', () => { if (playerDownload) playerDownload.abort(); playerDownload = null; });
 
 ipcMain.on('drag:start', (e, files) => {
   const valid = (files || []).filter((f) => typeof f === 'string' && fs.existsSync(f));
