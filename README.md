@@ -40,6 +40,27 @@ cd SoundBox
 npm start
 ```
 
+## If it doesn't open
+
+`npm start` says what went wrong in the Terminal: an update that couldn't download (and why), or Soundbox closing right after it starts. In that last case it tries once more with graphics acceleration off. The app also keeps a log of startup problems and errors:
+
+- macOS: `~/Library/Application Support/Soundbox/soundbox.log`
+- Windows: `%APPDATA%\Soundbox\soundbox.log`
+
+If updates are stuck, this gets the latest version without touching your folders, favorites or keys (run it in the Soundbox folder):
+
+```bash
+git stash
+```
+
+```bash
+git pull --ff-only
+```
+
+```bash
+npm start
+```
+
 ## What it does
 
 **Library tab: your folders**

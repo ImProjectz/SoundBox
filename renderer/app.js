@@ -1644,6 +1644,12 @@ api.on('library:meta', (batch) => {
 
 // ---------- boot ----------
 (async function boot() {
+  try { await startApp(); } catch (e) {
+    console.error('Startup failed:', (e && e.stack) || e); // also written to soundbox.log
+    toast(`Soundbox hit a problem while starting: ${e.message}`, 'err');
+  }
+})();
+async function startApp() {
   const cfg = await api.getConfig();
   S.settings = cfg.settings;
   S.folders = cfg.folders;
@@ -1665,4 +1671,4 @@ api.on('library:meta', (batch) => {
   setTab('library');
   updatePlayerButtons();
   rescan(); // pick up changes since last launch
-})();
+}

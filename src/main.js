@@ -9,6 +9,21 @@ const store = require('./store');
 const online = require('./online');
 const { CATEGORIES } = require('./categories');
 const hosts = require('./hosts');
+const os = require('os');
+
+// ---------- log: userData/soundbox.log, so a problem on someone's machine can be diagnosed ----------
+let logFile = null;
+function log(...parts) {
+  const text = parts.map((p) => (p instanceof Error ? p.stack || p.message : typeof p === 'string' ? p : JSON.stringify(p))).join(' ');
+  const line = `[${new Date().toISOString()}] ${text}\n`;
+  try { process.stderr.write(line); } catch {}
+  if (logFile) try { fs.appendFileSync(logFile, line); } catch {}
+}
+process.on('uncaughtException', (e) => {
+  log('Uncaught error:', e);
+  if (!win) try { dialog.showErrorBox('Soundbox ran into a problem', `${e.message}\n\nDetails: ${logFile || 'see the Terminal window'}`); } catch {}
+});
+process.on('unhandledRejection', (e) => log('Unhandled error:', e));
 
 const AUDIO_EXT = new Set(['.wav', '.bwf', '.mp3', '.aif', '.aiff', '.flac', '.ogg', '.oga', '.m4a', '.aac', '.opus', '.caf', '.wma']);
 
@@ -272,6 +287,19 @@ function createWindow() {
     },
   });
   win.setMenuBarVisibility(false);
+  const wc = win.webContents;
+  let reloaded = false;
+  wc.on('render-process-gone', (_e, d) => {
+    log('Window contents stopped:', d.reason, `exit code ${d.exitCode}`);
+    if (d.reason !== 'clean-exit' && !reloaded && win && !win.isDestroyed()) { reloaded = true; setTimeout(() => win && !win.isDestroyed() && win.reload(), 500); }
+  });
+  wc.on('did-fail-load', (_e, code, desc, url) => log('Window failed to load:', code, desc, url));
+  wc.on('console-message', (e, lvl, msg, line, src) => { // renderer errors end up in the log too
+    const level = e.level ?? lvl;
+    if (level === 'error' || level === 3) log('Window error:', String(e.message ?? msg), `(${path.basename(String(e.sourceId ?? src ?? ''))}:${e.lineNumber ?? line})`);
+  });
+  // Launched from Terminal, macOS can leave the new window behind it: bring it forward.
+  win.once('ready-to-show', () => { if (process.platform === 'darwin') app.focus({ steal: true }); });
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.on('close', () => { const [width, height] = win.getSize(); store.update({ window: { width, height } }); });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
@@ -280,6 +308,15 @@ function createWindow() {
 // Test hooks: isolated profile + stubbed network (used by the automated UI tests only).
 if (process.env.SB_USER_DATA) app.setPath('userData', process.env.SB_USER_DATA);
 else migrateOldSettings();
+
+try { // after the settings-folder migration, which may replace the folder
+  const ud = app.getPath('userData');
+  fs.mkdirSync(ud, { recursive: true });
+  logFile = path.join(ud, 'soundbox.log');
+  try { if (fs.statSync(logFile).size > 512 * 1024) fs.renameSync(logFile, path.join(ud, 'soundbox.old.log')); } catch {}
+  log(`Starting Soundbox (Electron ${process.versions.electron}, ${process.platform} ${os.release()} ${process.arch})`);
+} catch {}
+if (process.env.SB_SAFE_MODE) { app.disableHardwareAcceleration(); log('Graphics acceleration is off (safe mode).'); }
 
 // The app used to be called "Sound Browser for Resolve", and Electron names the settings
 // folder after the app. Move the old folder over once so folders, favorites and keys carry on.
@@ -301,16 +338,29 @@ function migrateOldSettings() {
   } catch { /* never block startup over this */ }
 }
 
-app.whenReady().then(async () => {
-  store.init(app.getPath('userData'), process.env.SB_DOCUMENTS || app.getPath('documents'));
-  index = store.loadIndex();
-  loadThumbs();
-  hosts.startPremiereBridge(path.join(app.getPath('userData'), 'premiere-token'));
-  online.setFetch(process.env.SB_TEST_FETCH ? require(process.env.SB_TEST_FETCH) : (url, opts) => net.fetch(url, opts));
-  const dl = store.get().settings.downloadDir;
-  try { await fsp.mkdir(dl, { recursive: true }); } catch {}
+// The local connection the Premiere panel talks to: only opened once Premiere is the chosen editor.
+const startPremiereBridge = () => hosts.startPremiereBridge(path.join(app.getPath('userData'), 'premiere-token'));
+
+app.whenReady().then(() => {
+  try {
+    store.init(app.getPath('userData'), process.env.SB_DOCUMENTS || app.getPath('documents'));
+  } catch (e) {
+    log('Could not read or create the settings folder:', e);
+    dialog.showErrorBox('Soundbox could not start', `It couldn't read or create its settings folder:\n${app.getPath('userData')}\n\n${e.message}`);
+    return app.quit();
+  }
+  // Nothing optional may keep the window from opening: a failed step is logged and skipped.
+  const step = (name, fn) => { try { fn(); } catch (e) { log(`Startup step "${name}" failed:`, e); } };
+  step('library index', () => { index = store.loadIndex(); });
+  step('waveform cache', loadThumbs);
+  step('online sources', () => online.setFetch(process.env.SB_TEST_FETCH ? require(process.env.SB_TEST_FETCH) : (url, opts) => net.fetch(url, opts)));
+  if (store.get().settings.host === 'premiere') step('Premiere connection', startPremiereBridge);
   createWindow();
-});
+  log('Window opened.');
+  // In the background: a downloads folder on a disconnected drive mustn't hold up the window.
+  fsp.mkdir(store.get().settings.downloadDir, { recursive: true }).catch((e) => log('Could not create the downloads folder:', e.message));
+}).catch((e) => log('Startup failed:', e));
+app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') log('Helper process stopped:', d.type, d.reason, `exit code ${d.exitCode}`); });
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => { if (thumbs.dirty && thumbs.file) writeThumbs(); });
 
@@ -325,6 +375,7 @@ ipcMain.handle('settings:set', async (_e, patch) => {
   const settings = { ...s.settings, ...patch };
   store.update({ settings });
   if ('alwaysOnTop' in patch && win) win.setAlwaysOnTop(!!patch.alwaysOnTop);
+  if (patch.host === 'premiere') { try { startPremiereBridge(); } catch (e) { log('Premiere connection failed:', e); } }
   if (patch.downloadDir && patch.downloadDir !== s.settings.downloadDir) {
     try { await fsp.mkdir(patch.downloadDir, { recursive: true }); } catch {}
   }
@@ -546,12 +597,12 @@ ipcMain.handle('host:send', async (_e, { host, action, files }) => {
   const valid = (files || []).filter((f) => f && typeof f.path === 'string' && fs.existsSync(f.path));
   if (!valid.length) return { ok: false, error: 'No files to send (are they downloaded?).' };
   if (host === 'resolve') return runBridge({ action, files: valid, bin });
-  if (host === 'premiere') return hosts.sendToPremiere({ action, files: valid, bin });
+  if (host === 'premiere') { startPremiereBridge(); return hosts.sendToPremiere({ action, files: valid, bin }); }
   if (host === 'fcp' && action === 'import') return hosts.sendToFinalCut(valid, bin, path.join(app.getPath('temp'), 'soundbox'));
   return { ok: false, error: 'This editor only accepts sounds by drag and drop.' };
 });
 ipcMain.handle('premiere:install', async () => {
-  try { return await hosts.installPremierePanel(path.join(resourceDir('hosts'), 'premiere-panel')); }
+  try { startPremiereBridge(); return await hosts.installPremierePanel(path.join(resourceDir('hosts'), 'premiere-panel')); }
   catch (e) { return { ok: false, error: `Couldn't install the panel: ${e.message}` }; }
 });
 ipcMain.handle('premiere:status', () => hosts.premiereConnected());
