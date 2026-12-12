@@ -34,7 +34,9 @@ const S = {
   expanded: new Set(),
   scanning: null,
   categories: [],
-  catRx: [],
+  classify: null,
+  libKind: 'all',            // Library: 'all', 'sound_effect' or 'music'
+  downloadInfo: {},
   online: { sources: 'all', category: 'sound_effect', commercial: false, cat: null, query: '', items: [], page: 1, hasMore: false, loading: false, error: null, total: 0, seq: 0 },
   current: null,
   downloading: new Set(),
@@ -78,17 +80,17 @@ function licClass(it) {
 // ---------- categories ----------
 const catById = (id) => S.categories.find((c) => c.id === id);
 
-function buildCatRx() {
-  const escRx = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s*');
-  S.catRx = S.categories.map((c) => ({ id: c.id, rx: new RegExp('\\b(?:' + c.terms.map(escRx).join('|') + ')(?:s|es)?\\b') }));
-}
+function buildCatRx() { S.classify = SBClassify.make(S.categories); }
+const isMusicCat = (id) => { const c = catById(id); return !!c && c.kind === 'music'; };
 
 // Each category gets one of Resolve's clip colours, the way editors colour-code a timeline.
 const CAT_COLORS = {
   whoosh: '#1fa5a0', impact: '#e8731a', riser: '#d9ab1c', drop: '#3f74c9', transition: '#9a63c9', braam: '#a8673d',
   pad: '#c4609f', ambience: '#7d9a2f', glitch: '#e27fbd', ui: '#4e9ee2', sting: '#efa547', foley: '#b8a07c',
   nature: '#4fa26b', crowd: '#c99a6a', cartoon: '#98c23a', tech: '#8e6c4c',
-  'm-cinematic': '#3a5fae', 'm-upbeat': '#efa547', 'm-chill': '#7a8fd6', 'm-ambient': '#5c9ea8', 'm-electronic': '#b45ad1', 'm-acoustic': '#b8834f',
+  animals: '#2f8f6f', human: '#d4826b', vehicles: '#6b7f99', weapons: '#b5473a', explosion: '#e0533f', scifi: '#33b5c9',
+  'm-cinematic': '#3a5fae', 'm-dark': '#6a58a8', 'm-emotional': '#c9708a', 'm-upbeat': '#efa547', 'm-chill': '#7a8fd6',
+  'm-ambient': '#5c9ea8', 'm-electronic': '#b45ad1', 'm-acoustic': '#b8834f', 'm-rock': '#e06d4a',
 };
 const catOf = (it) => (it.kind === 'online' && S.online.cat) || (it.cats && it.cats[0]) || null;
 const clipColor = (it) => CAT_COLORS[catOf(it)] || 'transparent';
@@ -111,6 +113,17 @@ const CAT_ICONS = {
   "crowd": "<circle cx=\"9\" cy=\"8\" r=\"3.2\"/><path d=\"M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6\"/><circle cx=\"17\" cy=\"9\" r=\"2.6\"/><path d=\"M16.5 14.2c2.6.3 4.5 2.4 4.5 5.8\"/>",
   "cartoon": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 14.5c1 1.4 2.4 2 4 2s3-.6 4-2\"/><path d=\"M9 9.5h.01M15 9.5h.01\" stroke-width=\"2.6\"/>",
   "tech": "<path d=\"M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z\"/><circle cx=\"12\" cy=\"13\" r=\"3.5\"/>",
+  "animals": "<circle cx=\"6.5\" cy=\"10\" r=\"1.8\"/><circle cx=\"10\" cy=\"6.2\" r=\"1.8\"/><circle cx=\"14.5\" cy=\"6.2\" r=\"1.8\"/><circle cx=\"18\" cy=\"10\" r=\"1.8\"/><path d=\"M8 17.6c0-2.9 2-5.6 4.2-5.6s4.2 2.7 4.2 5.6c0 1.7-1.3 2.6-2.6 2.1a4.3 4.3 0 0 0-3.2 0c-1.3.5-2.6-.4-2.6-2.1z\"/>",
+  "human": "<path d=\"M8 21v-3.2H6.2A1.7 1.7 0 0 1 4.5 16v-2.3L3 13l1.5-3V9a6.5 6.5 0 0 1 13 0c0 2.4-1 4-2.2 5.1V21\"/><path d=\"M19.5 8.5a5 5 0 0 1 0 6\"/>",
+  "vehicles": "<path d=\"M5 17H3.5v-4.5L6 7h11l3.5 5.5V17H19\"/><path d=\"M3.5 12.5h17\"/><circle cx=\"7.5\" cy=\"17\" r=\"2\"/><circle cx=\"16.5\" cy=\"17\" r=\"2\"/><path d=\"M9.5 17h5\"/>",
+  "weapons": "<path d=\"M14.5 17.5L3 6V3h3l11.5 11.5\"/><path d=\"M13 19l6-6M16 16l4 4M19 21l2-2\"/><path d=\"M9.5 6.5L13 3h3v3l-3.5 3.5\"/><path d=\"M5 14l4 4M7 17l-3 3M3 19l2 2\"/>",
+  "explosion": "<path d=\"M12 21.5c3.9 0 6.8-2.6 6.8-6.6 0-3.4-2.1-5.6-3.5-7 .1 1.8-.7 3.3-1.9 4.1.3-3.7-1.5-6.8-4.3-8.8.4 3.3-1.3 5.4-2.8 7.4-1.1 1.4-2.1 2.8-2.1 4.3 0 4 2.9 6.6 6.8 6.6z\"/><path d=\"M12 21.5c-1.7 0-3-1.2-3-3 0-1.6 1.4-2.6 2-4 .9 1 3.9 2.3 3.9 4 0 1.8-1.2 3-2.9 3z\"/>",
+  "scifi": "<circle cx=\"12\" cy=\"12\" r=\"5\"/><path d=\"M6.2 15.3C3.7 17.2 2.6 19 3.3 19.8c1.3 1.3 6.6-1.6 11.4-6.4s7.7-10.1 6.4-11.4c-.8-.8-2.6.3-4.5 2.8\"/>",
+  "m-dark": "<path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.8\"/>",
+  "m-emotional": "<path d=\"M12 20l-1.2-1.1C6.1 14.8 3.2 12.2 3.2 8.9 3.2 6.3 5.3 4.3 7.9 4.3c1.5 0 2.9.7 4.1 1.8 1.2-1.1 2.6-1.8 4.1-1.8 2.6 0 4.7 2 4.7 4.6 0 3.3-2.9 5.9-7.6 10z\"/>",
+  "m-rock": "<rect x=\"9\" y=\"3\" width=\"6\" height=\"11\" rx=\"3\"/><path d=\"M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7\"/>",
+  "all-sfx": "<path d=\"M3 12h2M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0\"/>",
+  "all-music": "<path d=\"M9 18V5l11-2v13\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><circle cx=\"17\" cy=\"16\" r=\"3\"/>",
   "m-cinematic": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7.5 4v16M16.5 4v16M3 9h4.5M3 15h4.5M16.5 9H21M16.5 15H21\"/>",
   "m-upbeat": "<path d=\"M5 15c-1.5 1.5-2 5-2 5s3.5-.5 5-2\"/><path d=\"M9 15l-3-3c1.5-5 6-9 13-9 0 7-4 11.5-9 13z\"/><circle cx=\"14.5\" cy=\"9.5\" r=\"1.8\"/>",
   "m-chill": "<path d=\"M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z\"/><path d=\"M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16\"/><path d=\"M8 3.5v2.5M12 3.5v2.5\"/>",
@@ -127,7 +140,13 @@ function prepFile(f) {
   f.kind = 'local';
   f.id = f.path;
   f._hay = (f.name + ' ' + f.rel + ' ' + f.ext).toLowerCase().replace(/[_\-./\\]+/g, ' ');
-  f.cats = S.catRx.filter((c) => c.rx.test(f._hay)).map((c) => c.id);
+  // Music or sound effect, and its categories: from the name, the folders (nearest first) and the genre tag.
+  const folders = f.rel ? f.rel.split(/[\\/]/).reverse() : [];
+  folders.push(String(f.root).split(/[\\/]/).filter(Boolean).pop() || '');
+  const info = S.downloadInfo[f.path];
+  const r = S.classify({ name: f.name, folders, genre: f.genre, kind: info && info.kind, cat: info && info.cat });
+  f.isMusic = r.kind === 'music';
+  f.cats = r.cats;
   return f;
 }
 
@@ -149,6 +168,7 @@ function parseQuery(q) {
 
 function inView(f) {
   const v = S.view;
+  if (v.type !== 'cat' && S.libKind !== 'all' && (S.libKind === 'music') !== f.isMusic) return false;
   if (v.type === 'fav') return S.favorites.has(f.path);
   if (v.type === 'downloads') return f.root === S.settings.downloadDir;
   if (v.type === 'cat') return f.cats.includes(v.id);
@@ -318,9 +338,12 @@ function renderEmpty() {
   el.hidden = !html;
 }
 
+// A few readable example words for a category tile (not the short codes that are also matched).
+const CODES = new Set(['impt', 'risr', 'stng', 'crwd', 'toon', 'expl', 'whsh', 'swsh', 'brahm', 'bram', 'atmo', 'atmos', 'drn', 'fol', 'amb', 'ui', '808', 'tech', 'human', 'nature', 'animal']);
+const tileHint = (c) => c.terms.filter((t) => !CODES.has(t) && t.length > 2).slice(0, 3).join(', ');
 function tilesHtml() {
   const group = (kind, title) => `<div class="tile-group"><h4>${title}</h4><div class="tile-grid">${
-    S.categories.filter((c) => c.kind === kind).map((c) => `<button class="tile ${kind}" data-cat="${c.id}" style="--clip:${CAT_COLORS[c.id]}"><span class="tile-ic">${catIcon(c.id, 20, 'ic')}</span><b>${esc(c.name)}</b><small>${esc(c.terms.slice(0, 3).join(', '))}…</small></button>`).join('')
+    S.categories.filter((c) => c.kind === kind).map((c) => `<button class="tile ${kind}" data-cat="${c.id}" style="--clip:${CAT_COLORS[c.id]}"><span class="tile-ic">${catIcon(c.id, 20, 'ic')}</span><b>${esc(c.name)}</b><small>${esc(tileHint(c))}…</small></button>`).join('')
   }</div></div>`;
   return `<h3>Browse free sounds by category</h3><p>Click a category to hear what's there, or type above to search everything. Every result shows its license.</p>
     ${group('sfx', 'Sound effects')}${group('music', 'Music')}`;
@@ -405,19 +428,37 @@ function renderTree() {
   tree.forEach((n) => walk(n, 0));
   $('#tree').innerHTML = html || `<div class="tree-empty">No folders yet. Click ＋ to add one.</div>`;
   $$('.nav-item[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v.type));
-  // Categories found in your own files
-  const counts = {};
-  for (const f of S.files) for (const c of f.cats) counts[c] = (counts[c] || 0) + 1;
-  const present = S.categories.filter((c) => counts[c.id]);
-  $('#libCatsSec').hidden = !present.length;
-  $('#libCats').innerHTML = present.map((c) => `<button class="nav-item cat-item${v.type === 'cat' && v.id === c.id ? ' active' : ''}" data-cat="${c.id}" title="${esc(c.name)}">
-    <span class="cat-ic" style="--clip:${CAT_COLORS[c.id]}">${catIcon(c.id)}</span><span class="label">${esc(c.name)}</span><em>${counts[c.id]}</em></button>`).join('');
+  // Sound effects and music in your own files, by category: the same lists as the Online tab.
+  const counts = {}, kinds = { sfx: 0, music: 0 };
+  for (const f of S.files) { kinds[f.isMusic ? 'music' : 'sfx']++; for (const c of f.cats) counts[c] = (counts[c] || 0) + 1; }
+  const on = (kind) => v.type === 'all' && S.libKind === (kind === 'music' ? 'music' : 'sound_effect');
+  for (const kind of ['sfx', 'music']) {
+    $(kind === 'music' ? '#libCatsMusic' : '#libCatsSfx').innerHTML =
+      kindItem(kind, on(kind), kinds[kind]) +
+      S.categories.filter((c) => c.kind === kind).map((c) => catItem(c, v.type === 'cat' && v.id === c.id, counts[c.id] || 0)).join('');
+  }
+}
+const renderTreeSoon = debounce(() => renderTree(), 300);
+
+// One sidebar entry: "All sound effects" / "All music", or a category (count: Library only).
+function kindItem(kind, active, count) {
+  const label = kind === 'music' ? 'All music' : 'All sound effects';
+  return `<button class="nav-item kind-item${active ? ' active' : ''}" data-kind="${kind}" title="${label}"><span class="cat-ic">${catIcon('all-' + kind)}</span><span class="label">${label}</span>${count == null ? '' : `<em>${count.toLocaleString()}</em>`}</button>`;
+}
+function catItem(c, active, count) {
+  const zero = count === 0 ? ' zero' : '';
+  const title = count === 0 ? `${c.name}: none in your folders yet` : c.name;
+  return `<button class="nav-item cat-item${active ? ' active' : ''}${zero}" data-cat="${c.id}" title="${esc(title)}"><span class="cat-ic" style="--clip:${CAT_COLORS[c.id]}">${catIcon(c.id)}</span><span class="label">${esc(c.name)}</span>${count == null ? '' : `<em>${count.toLocaleString()}</em>`}</button>`;
 }
 
 function renderOnlineCats() {
-  const item = (c) => `<button class="nav-item cat-item${S.online.cat === c.id ? ' active' : ''}" data-cat="${c.id}" title="${esc(c.name)}"><span class="cat-ic" style="--clip:${CAT_COLORS[c.id]}">${catIcon(c.id)}</span><span class="label">${esc(c.name)}</span></button>`;
-  $('#onCatsSfx').innerHTML = S.categories.filter((c) => c.kind === 'sfx').map(item).join('');
-  $('#onCatsMusic').innerHTML = S.categories.filter((c) => c.kind === 'music').map(item).join('');
+  const o = S.online;
+  for (const kind of ['sfx', 'music']) {
+    $(kind === 'music' ? '#onCatsMusic' : '#onCatsSfx').innerHTML =
+      kindItem(kind, !o.cat && o.category === (kind === 'music' ? 'music' : 'sound_effect')) +
+      S.categories.filter((c) => c.kind === kind).map((c) => catItem(c, o.cat === c.id)).join('');
+  }
+  syncSeg();
   const c = S.online.cat ? catById(S.online.cat) : null;
   $('#catChip').hidden = !c || S.tab !== 'online';
   $('#catChip').textContent = c ? c.name : '';
@@ -429,6 +470,7 @@ function renderOnlineCats() {
 function setOnlineCat(id) {
   const o = S.online;
   o.cat = id && o.cat !== id ? id : null;
+  if (o.cat) o.category = isMusicCat(o.cat) ? 'music' : 'sound_effect';
   renderSources();
   searchOnline();
 }
@@ -507,8 +549,8 @@ async function searchOnline(reset = true) {
     else {
       const seen = new Set(o.items.map((i) => i.dup || i.id));
       o.items.push(...res.items.filter((i) => !seen.has(i.dup || i.id)).map((i) => {
-        const hay = (i.title + ' ' + (i.tags || []).join(' ')).toLowerCase().replace(/[_\-./\\]+/g, ' ');
-        return { ...i, kind: 'online', cats: S.catRx.filter((c) => c.rx.test(hay)).map((c) => c.id) };
+        const r = S.classify({ name: i.title, text: (i.tags || []).join(' '), kind: i.category === 'music' ? 'music' : 'sfx' });
+        return { ...i, kind: 'online', isMusic: r.kind === 'music', cats: r.cats };
       }));
       st.more = res.hasMore; st.total = res.total || res.items.length;
       if (!o.usedSources.includes(srcName(id))) o.usedSources.push(srcName(id));
@@ -533,7 +575,8 @@ async function downloadItem(it, { quiet = false } = {}) {
   S.downloading.add(it.id);
   renderRows();
   try {
-    const entry = await api.download(it);
+    const entry = await api.download({ ...it, sbCat: catOf(it) });
+    S.downloadInfo[entry.path] = { kind: it.isMusic ? 'music' : 'sfx', cat: catOf(it) };
     it.localPath = entry.path;
     it.localUrl = entry.url;
     const f = prepFile(entry);
@@ -1229,6 +1272,7 @@ function setTab(tab) {
   q.placeholder = tab === 'library' ? 'Search your sounds…   e.g.  whoosh -reverse <3s' : searchPlaceholder();
   $('#list').scrollTop = 0;
   if (tab === 'online') renderSources(); else { $('#catChip').hidden = true; }
+  syncSeg();
   refresh();
 }
 
@@ -1344,11 +1388,27 @@ $('#q').addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown') { e.preventDefault(); e.target.blur(); $('#list').focus(); setCursor(Math.max(0, S.cursor + (S.cursor < 0 ? 1 : 0))); }
 });
 
+// SFX / Music / All: one switch, remembered separately for the Library and the Online tab.
+function syncSeg() {
+  const cur = S.tab === 'library' ? S.libKind : S.online.category;
+  $$('#catSeg button').forEach((x) => x.classList.toggle('on', x.dataset.cat === cur));
+}
+function setLibKind(kind) {
+  S.libKind = kind;
+  // A category of the other kind can't stay selected.
+  if (S.view.type === 'cat' && kind !== 'all' && isMusicCat(S.view.id) !== (kind === 'music')) S.view = { type: 'all' };
+  syncSeg(); renderTree(); $('#list').scrollTop = 0; refresh();
+}
+function setOnlineKind(kind) {
+  const o = S.online;
+  o.category = kind;
+  if (o.cat && kind !== 'all' && isMusicCat(o.cat) !== (kind === 'music')) o.cat = null;
+  renderSources();
+  if (o.query || o.cat) searchOnline(); else refresh();
+}
 $('#catSeg').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  S.online.category = b.dataset.cat;
-  $$('#catSeg button').forEach((x) => x.classList.toggle('on', x === b));
-  if (S.online.query) searchOnline(); else refresh();
+  if (S.tab === 'library') setLibKind(b.dataset.cat); else setOnlineKind(b.dataset.cat);
 });
 $('#commercial').addEventListener('change', (e) => {
   S.online.commercial = e.target.checked;
@@ -1371,6 +1431,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#src
 
 $$('.nav-item[data-view]').forEach((b) => b.addEventListener('click', () => {
   S.view = { type: b.dataset.view };
+  if (b.dataset.view === 'all') { S.libKind = 'all'; syncSeg(); } // "All sounds" means everything
   renderTree(); $('#list').scrollTop = 0; refresh();
 }));
 
@@ -1394,12 +1455,19 @@ $('#tree').addEventListener('click', async (e) => {
   renderTree(); $('#list').scrollTop = 0; refresh();
 });
 
-$('#libCats').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-cat]'); if (!b) return;
+$('#libSide').addEventListener('click', (e) => {
+  const k = e.target.closest('.nav-item[data-kind]');
+  if (k) { S.view = { type: 'all' }; setLibKind(k.dataset.kind === 'music' ? 'music' : 'sound_effect'); return; }
+  const b = e.target.closest('.nav-item[data-cat]'); if (!b) return;
   S.view = { type: 'cat', id: b.dataset.cat };
+  S.libKind = isMusicCat(b.dataset.cat) ? 'music' : 'sound_effect'; syncSeg();
   renderTree(); $('#list').scrollTop = 0; refresh();
 });
-$('#onSide').addEventListener('click', (e) => { const b = e.target.closest('.nav-item[data-cat]'); if (b) setOnlineCat(b.dataset.cat); });
+$('#onSide').addEventListener('click', (e) => {
+  const k = e.target.closest('.nav-item[data-kind]');
+  if (k) { S.online.cat = null; setOnlineKind(k.dataset.kind === 'music' ? 'music' : 'sound_effect'); return; }
+  const b = e.target.closest('.nav-item[data-cat]'); if (b) setOnlineCat(b.dataset.cat);
+});
 
 // Collapsible sidebar sections; which ones are closed is remembered on this computer.
 const COLLAPSE_KEY = 'soundbox.collapsed';
@@ -1678,7 +1746,13 @@ document.addEventListener('keydown', (e) => {
 // Background updates from main
 api.on('library:progress', (p) => { S.scanning = p; renderStatus(); if (!S.list.length) renderEmpty(); });
 api.on('library:meta', (batch) => {
-  for (const m of batch) { const f = S.byPath.get(m.path); if (f) Object.assign(f, m); }
+  let regroup = false;
+  for (const m of batch) {
+    const f = S.byPath.get(m.path); if (!f) continue;
+    const g = f.genre; Object.assign(f, m);
+    if (m.genre !== g) { prepFile(f); regroup = true; } // its genre tag can make it music
+  }
+  if (regroup) renderTreeSoon();
   if (S.tab === 'library') { if (S.sort.key === 'duration' || /[<>]\d/.test(S.query)) refresh({ keepSel: true }); else renderRows(); }
   if (S.current && S.current.kind === 'local') $('#nowMeta').textContent = metaLine(S.current);
 });
@@ -1698,6 +1772,7 @@ async function startApp() {
   S.favorites = new Set(cfg.favorites);
   S.platform = cfg.platform;
   S.categories = cfg.categories || [];
+  S.downloadInfo = cfg.downloadInfo || {};
   S.online.sources = Array.isArray(cfg.settings.sources) && cfg.settings.sources.length ? cfg.settings.sources : 'all';
   buildCatRx();
   S.sep = cfg.platform === 'win32' ? '\\' : '/';

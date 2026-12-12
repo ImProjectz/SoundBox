@@ -91,11 +91,11 @@ npm start
 - Each row shows sample rate, bit depth and channels. Files that aren't 48 kHz (the usual video timeline rate) are shown in amber, since your editor will resample them.
 - Categories are colour-coded with Resolve's clip colours (teal whooshes, orange impacts, yellow risers…), shown as a coloured edge on each row.
 - ★ favorites, sort by name, length or date. The index refreshes on every launch, or with **↻**.
-- **Categories** (Whooshes, Impacts, Risers, Pads & Drones, UI, Foley…) group your sounds automatically by file and folder name. Click *Find more … online* in the status bar to jump to the same category online.
+- **Sound effects and music** are told apart automatically, and sorted into the same categories as the Online tab (22 for sound effects, 9 for music). Soundbox looks at the folder a file is in (a folder called *Music*, *Songs* or *Tracks* means music; *SFX*, *Foley* or *Ambience* means sound effects), the file name (*120bpm*, *Full Mix*, *Instrumental* mean music) and the genre tag inside the file. Files from pro libraries named with **UCS** codes (*DSGNBram_…*, *AMBUrbn_…*, the Universal Category System) are filed exactly. Use **SFX / Music / All** at the top to filter, or pick a category in the sidebar. Click *Find more … online* in the status bar to jump to the same category online.
 
 **Online tab: free sounds & music**
 
-Open the Online tab and click a **category** (whooshes, impacts, risers, drops, transitions, braams, pads & drones, ambience, glitch, UI, stingers, foley, nature, crowd, cartoon, camera & tech, plus six music moods). You can preview every result straight away and save it with one click. Type in the search box to narrow a category down (e.g. *metal* inside Impacts).
+Open the Online tab and click a **category** (whooshes, impacts, risers, drops, transitions, braams, pads & drones, stingers, glitch, UI, ambience, nature, animals, foley, human & voices, crowd, vehicles, weapons, explosions, sci-fi & magic, tech, cartoon, plus nine music moods from cinematic and dark to lo-fi and rock). You can preview every result straight away and save it with one click. Type in the search box to narrow a category down (e.g. *metal* inside Impacts).
 
 With a free Freesound key, categories search Freesound's tags and show the most-downloaded sounds first. Without one, they use Openverse.
 
@@ -155,6 +155,7 @@ Tip: turn on **Keep window on top** in Settings to float the browser over your e
 - `src/main.js`: window, folder indexing, downloads, drag-out, Resolve bridge launcher
 - `src/online.js`: Openverse / Freesound / Jamendo search, license parsing
 - `src/categories.js`: the category list (edit it to add your own)
+- `renderer/classify.js`: decides music vs sound effect and the categories of each file (includes the UCS code table)
 - `renderer/`: the UI
 - `resolve/resolve_bridge.py`: talks to Resolve's scripting API
 - `src/hosts.js`: the supported editors, detection, Final Cut Pro import (FCPXML) and the Premiere Pro connection

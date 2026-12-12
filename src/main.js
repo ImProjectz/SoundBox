@@ -146,6 +146,7 @@ function toEntry(p, st, root, prev) {
     channels: same ? prev.channels : null,
     sampleRate: same ? prev.sampleRate : null,
     bits: same ? prev.bits : undefined,
+    genre: same ? prev.genre : undefined, // from the file's tags: tells music from sound effects
   };
 }
 
@@ -187,7 +188,7 @@ async function scanLibrary() {
     store.saveIndex(index);
     for (const k of thumbs.map.keys()) if (!k.startsWith('online:') && !index.has(k)) thumbs.map.delete(k);
     saveThumbs();
-    queueMeta(out.filter((e) => e.duration == null || e.bits === undefined)); // bits: added later, fill in once
+    queueMeta(out.filter((e) => e.duration == null || e.bits === undefined || e.genre === undefined)); // bits, genre: added later, filled in once
   } finally {
     scanning = false;
     send('library:progress', null);
@@ -215,10 +216,12 @@ async function runMeta() {
       e.channels = meta.format.numberOfChannels || null;
       e.bits = meta.format.bitsPerSample || null; // null for MP3 & co. (no fixed bit depth)
       e.sampleRate = meta.format.sampleRate || null;
+      e.genre = (meta.common.genre && meta.common.genre.filter(Boolean).join(', ').slice(0, 80)) || null;
     } catch {
       e.duration = 0;
+      e.genre = null;
     }
-    batch.push({ path: e.path, duration: e.duration, channels: e.channels, sampleRate: e.sampleRate, bits: e.bits });
+    batch.push({ path: e.path, duration: e.duration, channels: e.channels, sampleRate: e.sampleRate, bits: e.bits, genre: e.genre });
     if (batch.length >= 150) { send('library:meta', batch); batch = []; await new Promise((r) => setImmediate(r)); }
   }
   if (batch.length) send('library:meta', batch);
@@ -369,7 +372,7 @@ app.on('will-quit', () => { if (thumbs.dirty && thumbs.file) writeThumbs(); });
 // ---------- IPC ----------
 ipcMain.handle('config:get', () => {
   const s = store.get();
-  return { settings: s.settings, folders: s.folders, favorites: s.favorites, downloads: s.downloads, platform: process.platform, categories: CATEGORIES, donateUrl: DONATE_URL };
+  return { settings: s.settings, folders: s.folders, favorites: s.favorites, downloads: s.downloads, downloadInfo: s.downloadInfo || {}, platform: process.platform, categories: CATEGORIES, donateUrl: DONATE_URL };
 });
 
 ipcMain.handle('settings:set', async (_e, patch) => {
@@ -609,7 +612,9 @@ ipcMain.handle('online:download', async (_e, item) => {
   await appendCredits(s.settings.downloadDir, item);
 
   const downloads = { ...(s.downloads || {}), [item.id]: file };
-  store.update({ downloads });
+  // Remember what it was online (music or sound effect, and its category) for the Library.
+  const info = { kind: item.category === 'music' ? 'music' : 'sfx', cat: typeof item.sbCat === 'string' ? item.sbCat.slice(0, 40) : null };
+  store.update({ downloads, downloadInfo: { ...(s.downloadInfo || {}), [file]: info } });
   const st = await fsp.stat(file);
   const entry = toEntry(file, st, s.settings.downloadDir, null);
   entry.duration = item.duration || null;

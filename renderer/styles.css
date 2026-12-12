@@ -682,3 +682,9 @@ dialog select:focus { border-color: var(--accent); }
 
 /* meters resting: long online sound that isn't downloaded */
 #meters.na { opacity: .35; }
+
+/* library & online sidebars: "All sound effects" / "All music", and categories with nothing in them yet */
+.kind-item .cat-ic { color: var(--muted); }
+.kind-item.active .cat-ic { color: var(--accent); }
+.nav-item.zero:not(.active) { opacity: .5; }
+.nav-item.zero:not(.active):hover { opacity: .85; }

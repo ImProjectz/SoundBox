@@ -419,7 +419,7 @@ function fits(src, q) {
   const kind = kindOf(q), cat = q.cat;
   if (src === 'freesound' || src === 'nasa') return kind !== 'music';
   if (src === 'jamendo') return kind !== 'sfx';
-  if (src === 'xenocanto') return kind !== 'music' && (!cat || cat.id === 'nature');
+  if (src === 'xenocanto') return kind !== 'music' && (!cat || cat.id === 'nature' || cat.id === 'animals'); // birds & wildlife
   return true;
 }
 

@@ -32,7 +32,7 @@
       </button>
       <div class="src-menu" id="srcMenu" role="menu" hidden></div>
     </div>
-    <div class="online-only seg" id="catSeg">
+    <div class="seg" id="catSeg" title="Show sound effects, music, or both">
       <button data-cat="sound_effect" class="on">SFX</button>
       <button data-cat="music">Music</button>
       <button data-cat="all">All</button>
@@ -79,11 +79,13 @@
         <div class="sec-body"><div id="tree" class="tree"></div></div>
       </div>
 
-      <div class="side-sec" data-sec="libcats" id="libCatsSec" hidden>
-        <div class="side-head">
-          <button class="sec-toggle" data-sec="libcats" title="Grouped automatically from file and folder names"><svg class="chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg><span>Categories</span></button>
-        </div>
-        <div class="sec-body"><div id="libCats" class="nav"></div></div>
+      <div class="side-sec" data-sec="libsfx">
+        <div class="side-head"><button class="sec-toggle" data-sec="libsfx" title="Sorted automatically from file and folder names"><svg class="chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg><span>Sound effects</span></button></div>
+        <div class="sec-body"><div id="libCatsSfx" class="nav"></div></div>
+      </div>
+      <div class="side-sec" data-sec="libmusic">
+        <div class="side-head"><button class="sec-toggle" data-sec="libmusic" title="Sorted automatically from folder names, file names and genre tags"><svg class="chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg><span>Music</span></button></div>
+        <div class="sec-body"><div id="libCatsMusic" class="nav"></div></div>
       </div>
     </section>
 
@@ -254,6 +256,7 @@
 </dialog>
 
 <div id="toast" class="toast" hidden></div>
+<script src="classify.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
