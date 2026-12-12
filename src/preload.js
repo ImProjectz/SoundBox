@@ -26,6 +26,10 @@ contextBridge.exposeInMainWorld('api', {
   checkSource: (id, key) => ipcRenderer.invoke('sources:check', { id, key }),
   download: (item) => ipcRenderer.invoke('online:download', item),
   sendToResolve: (payload) => ipcRenderer.invoke('resolve:send', payload),
+  listHosts: () => ipcRenderer.invoke('hosts:list'),
+  sendToHost: (payload) => ipcRenderer.invoke('host:send', payload),
+  installPremierePanel: () => ipcRenderer.invoke('premiere:install'),
+  premiereStatus: () => ipcRenderer.invoke('premiere:status'),
   on: (channel, fn) => {
     const allowed = ['library:progress', 'library:meta', 'thumbs:ready'];
     if (!allowed.includes(channel)) return;

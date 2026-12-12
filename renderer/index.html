@@ -10,7 +10,7 @@
 <body>
 <div id="app">
   <header class="topbar">
-    <div class="brand" title="Soundbox · sound browser for DaVinci Resolve">
+    <div class="brand" title="Soundbox · sound browser for video editors">
       <svg viewBox="0 0 24 24" width="18" height="18"><path d="M3 12h2M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
       <span class="wordmark">Soundbox</span>
     </div>
@@ -124,6 +124,13 @@
   </main>
 
   <footer class="player">
+    <div class="host-dd">
+      <button type="button" class="host-btn" id="hostBtn" aria-haspopup="true" aria-expanded="false" title="Editing software Soundbox sends sounds to">
+        <span class="host-ic" id="hostIc"></span>
+        <svg class="caret" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
+      </button>
+      <div class="host-menu" id="hostMenu" role="menu" hidden></div>
+    </div>
     <div class="now">
       <div class="now-title"><i class="now-chip" id="nowChip"></i><span id="nowTitle">Nothing selected</span></div>
       <div class="now-meta" id="nowMeta">Pick a sound to preview it</div>
@@ -153,12 +160,12 @@
       <input type="range" id="vol" min="0" max="1" step="0.01" title="Volume" />
     </div>
     <div class="actions send-group">
-      <div class="drag-chip" id="dragChip" draggable="true" title="Drag this onto Resolve's timeline or media pool">
+      <div class="drag-chip" id="dragChip" draggable="true" title="Drag this into your editor">
         <svg viewBox="0 0 24 24" width="14" height="14"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
-        <span class="chip-text">Drag to Resolve</span>
+        <span class="chip-text" id="dragText">Drag to Resolve</span>
       </div>
-      <button class="btn" id="poolBtn" title="Import into the Resolve media pool (I) — Resolve Studio">Media Pool</button>
-      <button class="btn primary" id="headBtn" title="Place at the playhead on a free audio track (P) — Resolve Studio">At Playhead</button>
+      <button class="btn" id="poolBtn" title="Import (I)">Media Pool</button>
+      <button class="btn primary" id="headBtn" title="Place at the playhead on a free audio track (P)">At Playhead</button>
       <button class="icon-btn" id="moreBtn" title="More">⋯</button>
       <div class="menu" id="moreMenu" hidden>
         <button data-act="download">Download</button>
@@ -203,7 +210,8 @@
       </label>
     </fieldset>
     <fieldset>
-      <legend>DaVinci Resolve</legend>
+      <legend>Editing software</legend>
+      <small class="muted">Choose your editor with the button at the bottom left. Drag and drop works with every editor.</small>
       <label>Timecode frame rate
         <select name="fps">
           <option value="23.976">23.976 fps</option>
@@ -217,15 +225,21 @@
           <option value="59.94">59.94 fps non-drop</option>
           <option value="60">60 fps</option>
         </select>
-        <small>Match your Resolve timeline, so the timecode in the player reads the same as in Resolve.</small>
+        <small>Match your timeline, so the timecode in the player reads the same as in your editor.</small>
       </label>
-      <label>Media pool bin name <input name="resolveBin" /></label>
-      <label>Python executable
+      <label>Bin / event name for imports <input name="resolveBin" />
+        <small>Where imported sounds go: a bin in Resolve and Premiere, an event in Final Cut Pro.</small></label>
+      <div class="host-setting">
+        <div><b>Premiere Pro panel</b> <span class="src-status" id="premiereStatus"></span>
+          <small>Lets Soundbox import into Premiere and place sounds at the playhead. Installs a small panel; then restart Premiere and open Window → Extensions → Soundbox.</small></div>
+        <button type="button" class="btn" id="installPremiere">Install Premiere panel</button>
+      </div>
+      <label>Python executable (DaVinci Resolve)
         <input name="pythonPath" placeholder="python3 (macOS/Linux) or python (Windows)" />
         <small>Only for the Media Pool / At Playhead buttons, which need Resolve <b>Studio</b> with
           Preferences → System → General → External scripting = <b>Local</b>. Drag &amp; drop works in every version.</small>
       </label>
-      <label class="check"><input type="checkbox" name="alwaysOnTop" /> Keep window on top of Resolve</label>
+      <label class="check"><input type="checkbox" name="alwaysOnTop" /> Keep window on top of your editor</label>
     </fieldset>
     <menu>
       <button value="cancel" class="btn">Cancel</button>

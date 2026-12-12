@@ -8,6 +8,7 @@ const { spawn } = require('child_process');
 const store = require('./store');
 const online = require('./online');
 const { CATEGORIES } = require('./categories');
+const hosts = require('./hosts');
 
 const AUDIO_EXT = new Set(['.wav', '.bwf', '.mp3', '.aif', '.aiff', '.flac', '.ogg', '.oga', '.m4a', '.aac', '.opus', '.caf', '.wma']);
 
@@ -304,6 +305,7 @@ app.whenReady().then(async () => {
   store.init(app.getPath('userData'), process.env.SB_DOCUMENTS || app.getPath('documents'));
   index = store.loadIndex();
   loadThumbs();
+  hosts.startPremiereBridge(path.join(app.getPath('userData'), 'premiere-token'));
   online.setFetch(process.env.SB_TEST_FETCH ? require(process.env.SB_TEST_FETCH) : (url, opts) => net.fetch(url, opts));
   const dl = store.get().settings.downloadDir;
   try { await fsp.mkdir(dl, { recursive: true }); } catch {}
@@ -532,3 +534,24 @@ ipcMain.handle('resolve:send', (_e, payload) => {
   const s = store.get().settings;
   return runBridge({ ...payload, bin: s.resolveBin || 'Soundbox' });
 });
+
+// ---------- editing software (see src/hosts.js) ----------
+const resourceDir = (name) => {
+  const packaged = path.join(process.resourcesPath || '', name);
+  return app.isPackaged && fs.existsSync(packaged) ? packaged : path.join(__dirname, '..', name);
+};
+ipcMain.handle('hosts:list', async () => ({ hosts: await hosts.detect((p, o) => app.getFileIcon(p, o)), premiereConnected: hosts.premiereConnected() }));
+ipcMain.handle('host:send', async (_e, { host, action, files }) => {
+  const bin = store.get().settings.resolveBin || 'Soundbox';
+  const valid = (files || []).filter((f) => f && typeof f.path === 'string' && fs.existsSync(f.path));
+  if (!valid.length) return { ok: false, error: 'No files to send (are they downloaded?).' };
+  if (host === 'resolve') return runBridge({ action, files: valid, bin });
+  if (host === 'premiere') return hosts.sendToPremiere({ action, files: valid, bin });
+  if (host === 'fcp' && action === 'import') return hosts.sendToFinalCut(valid, bin, path.join(app.getPath('temp'), 'soundbox'));
+  return { ok: false, error: 'This editor only accepts sounds by drag and drop.' };
+});
+ipcMain.handle('premiere:install', async () => {
+  try { return await hosts.installPremierePanel(path.join(resourceDir('hosts'), 'premiere-panel')); }
+  catch (e) { return { ok: false, error: `Couldn't install the panel: ${e.message}` }; }
+});
+ipcMain.handle('premiere:status', () => hosts.premiereConnected());

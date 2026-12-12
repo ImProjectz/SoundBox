@@ -1,0 +1,174 @@
+// Editing software Soundbox can send sounds to.
+//
+// Drag & drop works with every editor. Beyond that:
+//   DaVinci Resolve  Media Pool + At Playhead, via Resolve's scripting API (Studio) — see resolve/
+//   Premiere Pro     Import + At Playhead, via a small Soundbox panel inside Premiere — see hosts/premiere-panel/
+//   Final Cut Pro    Import into an event, by opening a generated FCPXML file (macOS)
+//   The others       drag & drop only: they offer no way for other apps to import.
+const fs = require('fs');
+const fsp = fs.promises;
+const path = require('path');
+const os = require('os');
+const http = require('http');
+const crypto = require('crypto');
+const { spawn, execFile } = require('child_process');
+const { pathToFileURL } = require('url');
+
+const MAC = process.platform === 'darwin', WIN = process.platform === 'win32';
+const PF = process.env.ProgramFiles || 'C:\\Program Files';
+const LOCAL = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+
+const HOSTS = [
+  { id: 'resolve', name: 'DaVinci Resolve', short: 'Resolve', initials: 'DR', import: 'Media Pool', playhead: true,
+    note: 'Media Pool and At Playhead need Resolve Studio with external scripting set to Local.',
+    mac: ['/Applications/DaVinci Resolve/DaVinci Resolve.app'], win: [path.join(PF, 'Blackmagic Design', 'DaVinci Resolve', 'Resolve.exe')] },
+  { id: 'premiere', name: 'Adobe Premiere Pro', short: 'Premiere', initials: 'Pr', import: 'Import', playhead: true,
+    note: 'Import and At Playhead use the Soundbox panel inside Premiere (Settings → Install Premiere panel).',
+    mac: ['/Applications/Adobe Premiere Pro */Adobe Premiere Pro *.app'], win: [path.join(PF, 'Adobe', 'Adobe Premiere Pro *', 'Adobe Premiere Pro.exe')] },
+  { id: 'fcp', name: 'Final Cut Pro', short: 'Final Cut', initials: 'FC', import: 'Import', playhead: false, macOnly: true,
+    note: 'Import adds the sounds to an event in Final Cut. To place one at the playhead, drag it onto the timeline.',
+    mac: ['/Applications/Final Cut Pro.app'], win: [] },
+  { id: 'avid', name: 'Avid Media Composer', short: 'Media Composer', initials: 'MC', import: null, playhead: false,
+    note: 'Drag sounds into a bin (they are linked, not copied) or onto the timeline.',
+    mac: ['/Applications/Avid Media Composer/AvidMediaComposer.app'], win: [path.join(PF, 'Avid', 'Avid Media Composer', 'AvidMediaComposer.exe')] },
+  { id: 'capcut', name: 'CapCut', short: 'CapCut', initials: 'CC', import: null, playhead: false,
+    note: 'Drag sounds onto CapCut\'s timeline or media panel.',
+    mac: ['/Applications/CapCut.app'], win: [path.join(LOCAL, 'CapCut', 'Apps', 'CapCut.exe')] },
+  { id: 'vegas', name: 'VEGAS Pro', short: 'VEGAS', initials: 'VP', import: null, playhead: false, winOnly: true,
+    note: 'Drag sounds onto VEGAS\'s timeline or Project Media.',
+    mac: [], win: [path.join(PF, 'VEGAS', 'VEGAS Pro *', 'vegas*.exe')] },
+  { id: 'lightworks', name: 'Lightworks', short: 'Lightworks', initials: 'LW', import: null, playhead: false,
+    note: 'Drag sounds into a Lightworks bin or onto the timeline.',
+    mac: ['/Applications/Lightworks.app', '/Applications/Lightworks/Lightworks.app'], win: [path.join(PF, 'Lightworks', 'lightworks.exe')] },
+];
+
+// Tiny glob: '*' within a single path segment.
+function expand(pattern) {
+  const parts = pattern.split(/[\\/]/);
+  let found = [parts[0] === '' ? path.sep : parts[0] + path.sep];
+  for (const seg of parts.slice(1)) {
+    const next = [];
+    for (const dir of found) {
+      if (!seg.includes('*')) { next.push(path.join(dir, seg)); continue; }
+      const rx = new RegExp('^' + seg.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i');
+      let names = []; try { names = fs.readdirSync(dir); } catch {}
+      for (const n of names.sort().reverse()) if (rx.test(n)) next.push(path.join(dir, n)); // newest version first
+    }
+    found = next;
+  }
+  return found.filter((p) => fs.existsSync(p));
+}
+
+// Which editors are installed here, with their real icons (from the apps themselves).
+async function detect(getFileIcon) {
+  const override = process.env.SB_HOST_PATHS ? JSON.parse(process.env.SB_HOST_PATHS) : {}; // tests
+  const out = [];
+  for (const h of HOSTS) {
+    const patterns = override[h.id] ? [override[h.id]] : MAC ? h.mac : WIN ? h.win : [];
+    const appPath = patterns.flatMap(expand)[0] || null;
+    let icon = null;
+    if (appPath) { try { icon = (await getFileIcon(appPath, { size: 'large' })).toDataURL(); } catch {} }
+    const unavailable = (h.macOnly && !MAC && !override[h.id]) ? 'macOS only' : (h.winOnly && !WIN && !override[h.id]) ? 'Windows only' : null;
+    const { mac, win, ...pub } = h;
+    out.push({ ...pub, installed: !!appPath, appPath, icon, unavailable });
+  }
+  return out;
+}
+
+// ---------- Final Cut Pro: import via FCPXML ----------
+const RATES = { 32000: '32k', 44100: '44.1k', 48000: '48k', 88200: '88.2k', 96000: '96k', 176400: '176.4k', 192000: '192k' };
+const xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function fcpxml(files, eventName) {
+  const t = (sec) => `${Math.max(1, Math.round((sec || 1) * 48000))}/48000s`;
+  const name = (f) => xmlEsc(path.basename(f.path, path.extname(f.path)));
+  const assets = files.map((f, i) => {
+    const rate = RATES[f.sampleRate] ? ` audioRate="${RATES[f.sampleRate]}"` : '';
+    return `    <asset id="a${i + 1}" name="${name(f)}" start="0s" duration="${t(f.duration)}" hasAudio="1" audioSources="1" audioChannels="${f.channels || 2}"${rate}>\n` +
+      `      <media-rep kind="original-media" src="${xmlEsc(pathToFileURL(f.path).href)}"/>\n    </asset>`;
+  }).join('\n');
+  const clips = files.map((f, i) => `    <asset-clip ref="a${i + 1}" name="${name(f)}" duration="${t(f.duration)}" audioRole="${f.music ? 'music' : 'effects'}"/>`).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n<fcpxml version="1.9">\n  <resources>\n${assets}\n  </resources>\n` +
+    `  <event name="${xmlEsc(eventName)}">\n${clips}\n  </event>\n</fcpxml>\n`;
+}
+async function sendToFinalCut(files, eventName, tmpDir) {
+  if (!MAC) return { ok: false, error: 'Final Cut Pro is only available on macOS.' };
+  const file = path.join(tmpDir, `soundbox-${Date.now()}.fcpxml`);
+  await fsp.mkdir(tmpDir, { recursive: true });
+  await fsp.writeFile(file, fcpxml(files, eventName), 'utf8');
+  return new Promise((resolve) => {
+    const p = spawn('open', ['-a', 'Final Cut Pro', file]);
+    p.on('error', (e) => resolve({ ok: false, error: `Could not open Final Cut Pro: ${e.message}` }));
+    p.on('close', (code) => resolve(code === 0
+      ? { ok: true, message: `Sent ${files.length} sound${files.length > 1 ? 's' : ''} to Final Cut Pro. Pick a library if it asks; they go into the event "${eventName}".` }
+      : { ok: false, error: 'Final Cut Pro did not open. Is it installed in Applications?' }));
+  });
+}
+
+// ---------- Premiere Pro: talk to the Soundbox panel over localhost ----------
+// The panel (hosts/premiere-panel) polls /next for commands and posts back to /result.
+const premiere = { server: null, port: 47821, token: null, queue: [], waiting: new Map(), lastSeen: 0 };
+function startPremiereBridge(tokenFile) {
+  if (premiere.server) return;
+  try { premiere.token = fs.readFileSync(tokenFile, 'utf8').trim(); } catch {}
+  if (!premiere.token) { premiere.token = crypto.randomBytes(16).toString('hex'); try { fs.writeFileSync(tokenFile, premiere.token); } catch {} }
+  premiere.server = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'content-type');
+    if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+    if (u.searchParams.get('token') !== premiere.token) { res.writeHead(403); return res.end(); }
+    premiere.lastSeen = Date.now();
+    if (u.pathname === '/premiere/next') {
+      const cmd = premiere.queue.shift();
+      if (!cmd) { res.writeHead(204); return res.end(); }
+      res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify(cmd));
+    }
+    if (u.pathname === '/premiere/result' && req.method === 'POST') {
+      let body = ''; req.on('data', (d) => { body += d; if (body.length > 1e5) req.destroy(); });
+      req.on('end', () => {
+        try { const { id, result } = JSON.parse(body); const w = premiere.waiting.get(id); if (w) { premiere.waiting.delete(id); w(result); } } catch {}
+        res.writeHead(204); res.end();
+      });
+      return;
+    }
+    res.writeHead(404); res.end();
+  });
+  premiere.server.on('error', () => { premiere.server = null; }); // port taken: Premiere actions will report it
+  premiere.server.listen(premiere.port, '127.0.0.1');
+}
+const premiereConnected = () => Date.now() - premiere.lastSeen < 3000;
+function sendToPremiere(payload) {
+  if (!premiere.server) return Promise.resolve({ ok: false, error: `Soundbox couldn't open its connection for Premiere (port ${premiere.port} is in use).` });
+  if (!premiereConnected()) return Promise.resolve({ ok: false, error: 'Open the Soundbox panel in Premiere Pro (Window → Extensions → Soundbox). Install it from Settings first if you haven\'t.' });
+  const id = crypto.randomBytes(6).toString('hex');
+  premiere.queue.push({ id, ...payload });
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { premiere.waiting.delete(id); premiere.queue = premiere.queue.filter((c) => c.id !== id); resolve({ ok: false, error: 'Premiere Pro didn\'t answer. Is a project open?' }); }, 20000);
+    premiere.waiting.set(id, (result) => {
+      clearTimeout(timer);
+      const s = String(result || '');
+      resolve(s.startsWith('ok:') ? { ok: true, message: s.slice(3) } : { ok: false, error: s.replace(/^error:/, '') || 'Premiere Pro reported an error.' });
+    });
+  });
+}
+
+// Install the panel into Premiere's extensions folder and allow unsigned panels.
+async function installPremierePanel(srcDir) {
+  const base = MAC ? path.join(os.homedir(), 'Library', 'Application Support', 'Adobe', 'CEP', 'extensions')
+    : WIN ? path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Adobe', 'CEP', 'extensions') : null;
+  if (!base) return { ok: false, error: 'Premiere Pro runs on macOS and Windows only.' };
+  const dest = path.join(base, 'com.soundbox.premiere');
+  await fsp.rm(dest, { recursive: true, force: true });
+  await fsp.mkdir(dest, { recursive: true });
+  await fsp.cp(srcDir, dest, { recursive: true });
+  await fsp.writeFile(path.join(dest, 'config.js'), `window.SOUNDBOX = ${JSON.stringify({ port: premiere.port, token: premiere.token })};\n`);
+  // Unsigned panels need PlayerDebugMode for each CEP version Premiere may use.
+  const versions = [9, 10, 11, 12, 13];
+  await Promise.all(versions.map((v) => new Promise((r) => {
+    if (MAC) execFile('defaults', ['write', `com.adobe.CSXS.${v}`, 'PlayerDebugMode', '1'], () => r());
+    else execFile('reg', ['add', `HKCU\\Software\\Adobe\\CSXS.${v}`, '/v', 'PlayerDebugMode', '/t', 'REG_SZ', '/d', '1', '/f'], () => r());
+  })));
+  return { ok: true, message: 'Installed. Restart Premiere Pro, then open Window → Extensions → Soundbox (keep it open, it can be tucked away).' };
+}
+
+module.exports = { HOSTS, detect, fcpxml, sendToFinalCut, startPremiereBridge, sendToPremiere, premiereConnected, installPremierePanel, premiere };

@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Soundbox</title>
+<style>
+  body { margin: 0; padding: 14px; background: #232323; color: #d6d6d6; font: 12px -apple-system, "Segoe UI", sans-serif; }
+  b { color: #fff; }
+  #state { margin-top: 6px; color: #9a9a9a; }
+  #state.on { color: #6fc28a; }
+</style>
+<script src="config.js"></script>
+</head>
+<body>
+  <b>Soundbox</b>
+  <div id="state">Waiting for Soundbox…</div>
+<script>
+// Asks Soundbox (on this computer only) for work, runs it in Premiere, and reports back.
+(function () {
+  var cfg = window.SOUNDBOX || {};
+  var base = 'http://127.0.0.1:' + cfg.port + '/premiere/';
+  var q = '?token=' + encodeURIComponent(cfg.token || '');
+  var state = document.getElementById('state');
+  function show(ok) { state.textContent = ok ? 'Connected to Soundbox' : 'Waiting for Soundbox… (is it running?)'; state.className = ok ? 'on' : ''; }
+  function poll() {
+    fetch(base + 'next' + q).then(function (r) {
+      show(true);
+      if (r.status !== 200) return;
+      return r.json().then(function (cmd) {
+        window.__adobe_cep__.evalScript('soundboxRun(' + JSON.stringify(cmd) + ')', function (result) {
+          fetch(base + 'result' + q, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: cmd.id, result: result }) });
+        });
+      });
+    }).catch(function () { show(false); }).then(function () { setTimeout(poll, 400); });
+  }
+  poll();
+})();
+</script>
+</body>
+</html>

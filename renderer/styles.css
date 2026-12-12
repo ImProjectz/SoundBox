@@ -643,3 +643,28 @@ legend { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight
 dialog h2 { font-stretch: var(--w-wide); font-weight: 650; }
 dialog select { background: var(--bg); border: 1px solid var(--line-2); border-radius: 6px; padding: 7px 9px; color: var(--text); outline: 0; width: 100%; font: inherit; }
 dialog select:focus { border-color: var(--accent); }
+
+/* editing-software picker, bottom left */
+.host-dd { position: relative; flex: none; }
+.host-btn { display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 6px 0 7px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); cursor: pointer; }
+.host-btn:hover, .host-btn[aria-expanded="true"] { border-color: var(--line-2); color: var(--text); }
+.host-ic { display: grid; place-items: center; width: 26px; height: 26px; }
+.host-ic img, .host-opt img { display: block; border-radius: 6px; }
+.mono { display: grid; place-items: center; border-radius: 6px; background: var(--line-2); color: var(--text); font-weight: 700; font-stretch: var(--w-wide); font-size: 10.5px; letter-spacing: .02em; }
+.host-opt .mono { font-size: 12px; }
+.host-menu { position: absolute; left: 0; bottom: 50px; z-index: 30; width: 360px; padding: 5px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 14px 40px var(--shadow); }
+.host-opt { display: flex; align-items: center; gap: 11px; width: 100%; padding: 7px 8px; border: 0; border-radius: 7px; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.host-opt:hover { background: var(--sel); }
+.host-opt.on { background: var(--sel); box-shadow: inset 2px 0 0 var(--accent); }
+.host-opt .grow { flex: 1; min-width: 0; }
+.host-opt b { display: block; font-weight: 600; font-size: 13px; }
+.host-opt small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 1px; }
+.host-opt em { font-style: normal; font-size: 11px; color: var(--dim); white-space: nowrap; }
+.host-opt em.yes { color: var(--green); }
+.host-opt.unavailable { opacity: .45; cursor: default; }
+.host-foot { margin: 6px 8px 4px; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.host-foot:empty { display: none; }
+.host-setting { display: flex; align-items: center; gap: 14px; justify-content: space-between; }
+.host-setting > div { display: flex; flex-direction: column; gap: 4px; color: var(--text); font-size: 12.5px; }
+.host-setting .src-status { position: static; display: inline-flex; }
+.host-setting .btn { flex: none; }

@@ -1,8 +1,8 @@
 # Soundbox
 
-*A sound browser for DaVinci Resolve.*
+*A sound browser for video editors.*
 
-A fast desktop sound browser that sits next to Resolve. It searches your own sound folders and free online libraries in one place, and you drag results straight onto Resolve's timeline or media pool.
+A fast desktop sound browser that sits next to your editing software: DaVinci Resolve, Premiere Pro, Final Cut Pro, Media Composer, CapCut, VEGAS Pro or Lightworks. It searches your own sound folders and free online libraries in one place, and you drag results straight into your editor.
 
 ## Install & run
 
@@ -49,7 +49,7 @@ npm start
   - `whoosh -reverse`: exclude a word
   - `<3s` / `>10` / `<1m`: filter by length
 - Every sound shows its waveform in the list. Click it to play from that point, or drag to scrub. Waveforms are made once in the background and cached (WAVs are read directly; other formats are decoded one at a time).
-- Each row shows sample rate, bit depth and channels. Files that aren't 48 kHz (Resolve's timeline rate) are shown in amber, since Resolve will resample them.
+- Each row shows sample rate, bit depth and channels. Files that aren't 48 kHz (the usual video timeline rate) are shown in amber, since your editor will resample them.
 - Categories are colour-coded with Resolve's clip colours (teal whooshes, orange impacts, yellow risers…), shown as a coloured edge on each row.
 - ★ favorites, sort by name, length or date. The index refreshes on every launch, or with **↻**.
 - **Categories** (Whooshes, Impacts, Risers, Pads & Drones, UI, Foley…) group your sounds automatically by file and folder name. Click *Find more … online* in the status bar to jump to the same category online.
@@ -76,18 +76,22 @@ Tick **Commercial-safe** to hide NC results.
 
 **Save** downloads into your *Soundbox Downloads* folder (click **✓ Saved** to show the file in Finder, or the folder icon next to *Downloaded* to open the folder), sorted by source. Each file gets a `.license.txt` with the attribution, and a running `CREDITS.txt` collects everything you used, ready to paste into a video description.
 
-## Getting sounds into Resolve
+## Getting sounds into your editor
 
-1. **Drag & drop** (works in free Resolve and Studio): drag any row, several selected rows, or the **Drag to Resolve** chip onto the timeline or the media pool. Online results download first: drag, wait for "Saved", drag again.
-2. **Media Pool** / **At Playhead** buttons (**Resolve Studio only**): import into a *Soundbox* bin, or drop the sound at the playhead on the first free audio track. A new track is added if all are busy. One-time setup:
-   - Resolve → Preferences → System → General → **External scripting using: Local**
-   - Python 3 installed (`python3` on macOS, `python` on Windows; set another path in Settings if needed)
+Pick your editor with the button at the bottom left. Editors installed on your computer show their own icon. **Drag & drop works with every editor**: drag any row, several selected rows, or the **Drag to …** chip onto the timeline or into a bin. Online results download first: drag, wait for "Saved", drag again.
 
-   Resolve's free version doesn't allow external scripts. That's Blackmagic's restriction, so use drag & drop there.
+| Editor | Import button | At Playhead | One-time setup |
+|---|---|---|---|
+| **DaVinci Resolve** | Media Pool (bin *Soundbox*) | ✓ first free audio track; adds one if all are busy | **Studio only**: Preferences → System → General → External scripting using: **Local**, and Python 3 (`python3` on macOS, `python` on Windows) |
+| **Premiere Pro** | Import (bin *Soundbox*) | ✓ first free audio track | Settings → **Install Premiere panel**, restart Premiere, open **Window → Extensions → Soundbox** and keep it open (it can be tucked away) |
+| **Final Cut Pro** (macOS) | Import (event *Soundbox*, with the Effects or Music role) | ✗ drag onto the timeline instead | none: Final Cut asks which library to use |
+| **Media Composer, CapCut, VEGAS Pro, Lightworks** | ✗ | ✗ | none: drag into a bin or onto the timeline |
 
-The player shows timecode inside its waveform, plus left/right level meters. Set **Timecode frame rate** in Settings (23.976 to 60 fps, including 29.97 and 59.94 drop-frame) to match your Resolve timeline.
+The bin / event name can be changed in Settings. Resolve's free version doesn't allow external scripts (Blackmagic's restriction), so use drag & drop there.
 
-Tip: turn on **Keep window on top** in Settings to float the browser over Resolve.
+The player shows timecode inside its waveform, plus left/right level meters. Set **Timecode frame rate** in Settings (23.976 to 60 fps, including 29.97 and 59.94 drop-frame) to match your timeline.
+
+Tip: turn on **Keep window on top** in Settings to float the browser over your editor.
 
 ## Keyboard
 
@@ -101,7 +105,7 @@ Tip: turn on **Keep window on top** in Settings to float the browser over Resolv
 | Drag in a waveform (in a row or at the bottom) | Scrub (you hear the sound under the cursor) |
 | Click in a waveform (in a row or at the bottom) | Play from that point |
 | ▶ next to a row's waveform | Play that sound (on the sound that's playing it shows ⏮: back to the start) |
-| Right-click a sound | Show in Finder, play, favorite, save, copy attribution, send to Resolve |
+| Right-click a sound | Show in Finder, play, favorite, save, copy attribution, send to your editor |
 | `← →` (Shift = 5 s) | Scrub 1 s |
 | `F` · `L` · `D` | Favorite · Loop · Download |
 | `I` · `P` | Import to media pool · Place at playhead |
@@ -115,5 +119,7 @@ Tip: turn on **Keep window on top** in Settings to float the browser over Resolv
 - `src/categories.js`: the category list (edit it to add your own)
 - `renderer/`: the UI
 - `resolve/resolve_bridge.py`: talks to Resolve's scripting API
+- `src/hosts.js`: the supported editors, detection, Final Cut Pro import (FCPXML) and the Premiere Pro connection
+- `hosts/premiere-panel/`: the Soundbox panel that runs inside Premiere Pro
 
 Settings and the index live in the app's user-data folder (`~/Library/Application Support/Soundbox` on macOS, `%APPDATA%\Soundbox` on Windows).

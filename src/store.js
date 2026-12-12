@@ -23,6 +23,7 @@ const defaults = (docs) => ({
     alwaysOnTop: false,
     theme: 'dark',
     fps: '24',
+    host: 'resolve',
     sources: 'all',
   },
 });

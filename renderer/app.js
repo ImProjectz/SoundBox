@@ -242,7 +242,7 @@ const DL_BUSY = '<svg class="spin" viewBox="0 0 24 24" width="16" height="16" fi
 function specHtml(it) {
   const parts = [];
   const off = it.sampleRate && it.sampleRate !== 48000;
-  if (it.sampleRate) parts.push(`<span class="${off ? 'sr-off' : ''}" title="${off ? 'Resolve timelines run at 48 kHz; this file will be resampled' : ''}">${(it.sampleRate / 1000).toFixed(1).replace(/\.0$/, '')} kHz</span>`);
+  if (it.sampleRate) parts.push(`<span class="${off ? 'sr-off' : ''}" title="${off ? 'Video timelines usually run at 48 kHz; this file will be resampled' : ''}">${(it.sampleRate / 1000).toFixed(1).replace(/\.0$/, '')} kHz</span>`);
   if (it.bits) parts.push(`${it.bits}-bit`);
   else if (it.ext) parts.push(esc(it.ext.toUpperCase()));
   if (it.channels) parts.push(it.channels === 1 ? 'mono' : it.channels === 2 ? 'stereo' : it.channels + ' ch');
@@ -1081,9 +1081,10 @@ function thumbDown(e, th) {
 async function pathsFor(items, { download = false } = {}) {
   const out = [];
   for (const it of items) {
-    if (it.kind === 'local') out.push({ path: it.path, duration: it.duration });
-    else if (it.localPath) out.push({ path: it.localPath, duration: it.duration });
-    else if (download) { const p = await downloadItem(it, { quiet: true }); if (p) out.push({ path: p, duration: it.duration }); }
+    const info = { duration: it.duration, sampleRate: it.sampleRate, channels: it.channels, music: (catOf(it) || '').startsWith('m-') || it.category === 'music' };
+    if (it.kind === 'local') out.push({ path: it.path, ...info });
+    else if (it.localPath) out.push({ path: it.localPath, ...info });
+    else if (download) { const p = await downloadItem(it, { quiet: true }); if (p) out.push({ path: p, ...info }); }
   }
   return out;
 }
@@ -1099,13 +1100,64 @@ function startDragFor(items, e) {
   }
 }
 
-async function sendToResolve(action) {
+// ---------- editing software: which editor the deck sends to ----------
+const HOST_FALLBACK = { id: 'resolve', name: 'DaVinci Resolve', short: 'Resolve', initials: 'DR', import: 'Media Pool', playhead: true, note: '' };
+let HOSTS = [HOST_FALLBACK];
+const curHost = () => HOSTS.find((h) => h.id === S.settings.host) || HOSTS[0];
+const hostIcon = (h, size) => h.icon ? `<img src="${h.icon}" width="${size}" height="${size}" alt="">` : `<span class="mono" style="width:${size}px;height:${size}px">${esc(h.initials)}</span>`;
+
+async function loadHosts() {
+  try { const r = await api.listHosts(); HOSTS = r.hosts; } catch {}
+  applyHost();
+}
+function applyHost() {
+  const h = curHost();
+  $('#hostIc').innerHTML = hostIcon(h, 22);
+  $('#hostBtn').title = `Sending to ${h.name}. Click to choose your editor.`;
+  $('#dragText').textContent = `Drag to ${h.short}`;
+  $('#dragChip').title = `Drag this into ${h.name}`;
+  $('#poolBtn').hidden = !h.import; $('#poolBtn').textContent = h.import || '';
+  $('#poolBtn').title = `${h.import === 'Media Pool' ? 'Import into the Media Pool' : 'Import into ' + h.short} (I)`;
+  $('#headBtn').hidden = !h.playhead;
+  $('#headBtn').title = `Place at ${h.short}'s playhead on a free audio track (P)`;
+  document.body.dataset.host = h.id;
+  renderHostMenu();
+}
+function renderHostMenu() {
+  const sel = curHost().id;
+  const caps = (h) => ['Drag and drop', h.import && (h.import === 'Media Pool' ? 'Media Pool' : 'Import'), h.playhead && 'At Playhead'].filter(Boolean).join(', ');
+  const state = (h) => h.unavailable || (h.installed ? 'Installed' : 'Not found on this computer');
+  $('#hostMenu').innerHTML = HOSTS.map((h) => `<button class="host-opt${h.id === sel ? ' on' : ''}${h.unavailable ? ' unavailable' : ''}" data-host="${h.id}" role="menuitemradio" aria-checked="${h.id === sel}">
+      ${hostIcon(h, 28)}<span class="grow"><b>${esc(h.name)}</b><small>${esc(caps(h))}</small></span><em class="${h.installed ? 'yes' : ''}">${esc(state(h))}</em></button>`).join('') +
+    `<p class="host-foot">${esc(curHost().note || '')}</p>`;
+}
+async function pickHost(id) {
+  S.settings = await api.setSettings({ host: id });
+  applyHost();
+  closeHostMenu();
+  const h = curHost();
+  toast(`Sending to ${h.name}. ${h.note}`, 'ok');
+}
+function closeHostMenu() { $('#hostMenu').hidden = true; $('#hostBtn').setAttribute('aria-expanded', 'false'); }
+$('#hostBtn').addEventListener('click', async (e) => {
+  e.stopPropagation();
+  const open = $('#hostMenu').hidden;
+  if (open) await loadHosts(); // re-detect: you may have installed an editor since
+  $('#hostMenu').hidden = !open; $('#hostBtn').setAttribute('aria-expanded', String(open));
+});
+$('#hostMenu').addEventListener('click', (e) => { e.stopPropagation(); const b = e.target.closest('[data-host]'); if (b && !b.classList.contains('unavailable')) pickHost(b.dataset.host); });
+document.addEventListener('click', closeHostMenu);
+
+// Send the selected sounds to the chosen editor: 'import' or 'playhead'.
+async function sendToHost(action) {
+  const h = curHost();
+  if ((action === 'import' && !h.import) || (action === 'playhead' && !h.playhead)) { toast(`${h.name}: ${h.note}`); return; }
   const items = selectedItems();
   if (!items.length) return;
   const files = await pathsFor(items, { download: true });
   if (!files.length) return;
-  toast(action === 'playhead' ? 'Placing at playhead…' : 'Importing to media pool…');
-  const r = await api.sendToResolve({ action, files });
+  toast(action === 'playhead' ? `Placing at ${h.short}'s playhead…` : `Sending to ${h.short}…`);
+  const r = await api.sendToHost({ host: h.id, action, files });
   toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
 }
 
@@ -1163,12 +1215,21 @@ async function addFolder() {
 }
 
 // ---------- settings ----------
+async function refreshPremiereStatus() {
+  const on = await api.premiereStatus();
+  const el = $('#premiereStatus'); el.className = 'src-status ' + (on ? 'ok' : 'none'); el.textContent = on ? 'Panel connected' : 'Panel not open';
+}
+$('#installPremiere').addEventListener('click', async () => {
+  const r = await api.installPremierePanel();
+  toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
+});
 const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin', 'fps'];
 function openSettings() {
   const f = $('#settingsForm');
   for (const k of SETTING_FIELDS) f.elements[k].value = S.settings[k] || (k === 'fps' ? '24' : '');
   f.elements.alwaysOnTop.checked = !!S.settings.alwaysOnTop;
   $('#settings').showModal();
+  refreshPremiereStatus();
   checkSourceStatus('openverse');
   checkSourceStatus('internetarchive');
   checkSourceStatus('nasa');
@@ -1463,8 +1524,8 @@ wave.addEventListener('mousedown', (e) => {
 });
 wave.addEventListener('mousemove', (e) => { if (document.body.classList.contains('scrubbing')) return; hoverX = e.offsetX; if (audio.paused) drawWave(); });
 wave.addEventListener('mouseleave', () => { hoverX = null; if (audio.paused) drawWave(); });
-$('#poolBtn').addEventListener('click', () => sendToResolve('import'));
-$('#headBtn').addEventListener('click', () => sendToResolve('playhead'));
+$('#poolBtn').addEventListener('click', () => sendToHost('import'));
+$('#headBtn').addEventListener('click', () => sendToHost('playhead'));
 $('#moreBtn').addEventListener('click', (e) => { e.stopPropagation(); $('#moreMenu').hidden = !$('#moreMenu').hidden; });
 document.addEventListener('click', () => ($('#moreMenu').hidden = true));
 $('#moreMenu').addEventListener('click', (e) => {
@@ -1518,8 +1579,8 @@ $('#rows').addEventListener('contextmenu', async (e) => {
       { id: 'page', label: 'Open source page', enabled: !!it.pageUrl },
     ]),
     { type: 'separator' },
-    { id: 'pool', label: `Import to Media Pool${multi}` },
-    { id: 'head', label: `Place at Playhead${multi}` },
+    ...(curHost().import ? [{ id: 'pool', label: `${curHost().import === 'Media Pool' ? 'Import to Media Pool' : 'Import to ' + curHost().short}${multi}` }] : []),
+    ...(curHost().playhead ? [{ id: 'head', label: `Place at ${curHost().short} playhead${multi}` }] : []),
   ];
   const act = await api.popupMenu(items);
   ({
@@ -1529,8 +1590,8 @@ $('#rows').addEventListener('contextmenu', async (e) => {
     download: () => downloadItem(it),
     credit: () => copyCredit(it),
     page: () => api.openUrl(it.pageUrl),
-    pool: () => sendToResolve('import'),
-    head: () => sendToResolve('playhead'),
+    pool: () => sendToHost('import'),
+    head: () => sendToHost('playhead'),
   })[act]?.();
 });
 
@@ -1565,8 +1626,8 @@ document.addEventListener('keydown', (e) => {
     case 'ArrowLeft': if (audio.duration) audio.currentTime = Math.max(0, audio.currentTime - (e.shiftKey ? 5 : 1)); drawWave(); break;
     case 'f': case 'F': toggleFav(S.current); break;
     case 'l': case 'L': $('#loopBtn').click(); break;
-    case 'i': case 'I': sendToResolve('import'); break;
-    case 'p': case 'P': sendToResolve('playhead'); break;
+    case 'i': case 'I': sendToHost('import'); break;
+    case 'p': case 'P': sendToHost('playhead'); break;
     case 'd': case 'D': if (S.current && S.current.kind === 'online') downloadItem(S.current); break;
     case 'Escape': if (!$('#keysPop').hidden) toggleKeys(false); else audio.pause(); break;
     case '?': toggleKeys(); break;
@@ -1594,6 +1655,7 @@ api.on('library:meta', (batch) => {
   S.sep = cfg.platform === 'win32' ? '\\' : '/';
   document.body.classList.add('os-' + cfg.platform);
   applyTheme(S.settings.theme);
+  loadHosts();
   audio.volume = S.settings.volume ?? 0.8;
   $('#vol').value = audio.volume;
   $('#autoBtn').classList.toggle('on', S.settings.autoplay !== false);

@@ -19,8 +19,8 @@
   "build": {
     "appId": "be.funkit.soundbox",
     "productName": "Soundbox",
-    "files": ["src/**", "scripts/**", "renderer/**", "resolve/**", "package.json"],
-    "extraResources": [{ "from": "resolve", "to": "resolve" }],
+    "files": ["src/**", "scripts/**", "renderer/**", "resolve/**", "hosts/**", "package.json"],
+    "extraResources": [{ "from": "resolve", "to": "resolve" }, { "from": "hosts", "to": "hosts" }],
     "mac": { "target": "dmg", "category": "public.app-category.video" },
     "win": { "target": "nsis" },
     "linux": { "target": "AppImage" }
