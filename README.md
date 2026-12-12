@@ -29,7 +29,7 @@ You need **Node.js 18+** ([nodejs.org](https://nodejs.org), the LTS version).
 **macOS / Linux:**
 
 ```bash
-cd ~/Documents/resolve-sound-browser
+cd ~/Documents/SoundBox
 npm start
 ```
 
