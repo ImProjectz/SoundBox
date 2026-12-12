@@ -1124,7 +1124,7 @@ function applyHost() {
 }
 function renderHostMenu() {
   const sel = curHost().id;
-  const caps = (h) => ['Drag and drop', h.import && 'Import', h.playhead && 'At Playhead'].filter(Boolean).join(', ');
+  const caps = (h) => ['Drag and drop', h.import && 'Import', h.playhead && 'Playhead'].filter(Boolean).join(', ');
   const state = (h) => h.unavailable || (h.installed ? 'Installed' : 'Not found on this computer');
   $('#hostMenu').innerHTML = HOSTS.map((h) => `<button class="host-opt${h.id === sel ? ' on' : ''}${h.unavailable ? ' unavailable' : ''}" data-host="${h.id}" role="menuitemradio" aria-checked="${h.id === sel}">
       ${hostIcon(h, 28)}<span class="grow"><b>${esc(h.name)}</b><small>${esc(caps(h))}</small></span><em class="${h.installed ? 'yes' : ''}">${esc(state(h))}</em></button>`).join('') +
