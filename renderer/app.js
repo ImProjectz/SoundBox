@@ -1486,11 +1486,9 @@ $('#tree').addEventListener('click', async (e) => {
   }
   const n = e.target.closest('.tnode'); if (!n) return;
   const key = n.dataset.root + '|' + n.dataset.rel;
-  // The arrow only expands/collapses; clicking the name opens the folder.
-  if (e.target.closest('[data-tw]')) { S.expanded.has(key) ? S.expanded.delete(key) : S.expanded.add(key); renderTree(); return; }
-  const isActive = S.view.type === 'folder' && S.view.root === n.dataset.root && S.view.rel === n.dataset.rel;
-  if (e.target.closest('[data-tw]') || isActive) { S.expanded.has(key) ? S.expanded.delete(key) : S.expanded.add(key); }
-  else S.expanded.add(key);
+  // Anywhere on the row folds it open or closed; the arrow only folds, the rest also opens the folder.
+  S.expanded.has(key) ? S.expanded.delete(key) : S.expanded.add(key);
+  if (e.target.closest('[data-tw]')) { renderTree(); return; }
   S.view = { type: 'folder', root: n.dataset.root, rel: n.dataset.rel };
   renderTree(); $('#list').scrollTop = 0; refresh();
 });
@@ -1521,6 +1519,10 @@ const COLLAPSE_KEY = 'soundbox.collapsed';
 let collapsed = new Set();
 try { collapsed = new Set(JSON.parse(localStorage.getItem(COLLAPSE_KEY) || '[]')); } catch {}
 function applyCollapsed() { $$('.side-sec').forEach((sec) => sec.classList.toggle('collapsed', collapsed.has(sec.dataset.sec))); }
+$$('.side-head').forEach((h) => h.addEventListener('click', (e) => {
+  if (e.target.closest('button, label, input, .side-actions')) return; // its own controls
+  h.querySelector('.sec-toggle').click();
+}));
 $$('.sec-toggle').forEach((b) => b.addEventListener('click', () => {
   const id = b.dataset.sec;
   collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id);
