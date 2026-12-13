@@ -121,7 +121,7 @@ Tick **Commercial-safe** to hide NC results.
 
 ## Getting sounds into your editor
 
-Pick your editor with the button next to **Drag Sound** at the bottom right. Editors installed on your computer show their own icon. **Drag & drop works with every editor** (also ones not in the list, like Media Composer or CapCut): drag any row, several selected rows, or the **Drag Sound** chip onto the timeline or into a bin. Online results download first: drag, wait for "Saved", drag again.
+Pick your editor with the button next to **Drag** at the bottom right. Editors installed on your computer show their own icon. **Drag & drop works with every editor** (also ones not in the list, like Media Composer or CapCut): drag any row, several selected rows, or the **Drag** chip onto the timeline or into a bin. Online results download first: drag, wait for "Saved", drag again.
 
 | Editor | Import button | At Playhead | One-time setup |
 |---|---|---|---|

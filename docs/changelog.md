@@ -22,6 +22,7 @@
 - **Dragging on a waveform plays** from where you let go.
 - The Online tab's licence column is narrower: licence and source are stacked.
 - A normal pointer over waveforms, instead of the crosshair.
+- Every button at the bottom right explains on hover what it does for your editor (where Import puts sounds, which track Playhead uses). The drag button now just says **Drag**.
 - **A tidier player in narrow windows:** the sound's name sits above a wider, shorter waveform, and autoplay and loop stack. Both buttons now say on hover what they do and whether they're on.
 - Everything fits in small windows: the bottom and top bars and the list tighten up instead of running off the edge, and the player's timecodes no longer overlap.
 

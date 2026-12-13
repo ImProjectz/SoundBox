@@ -1263,12 +1263,16 @@ async function loadHosts() {
 function applyHost() {
   const h = curHost();
   $('#hostIc').innerHTML = hostIcon(h, 22);
-  $('#hostBtn').title = `Sending to ${h.name}. Click to choose your editor.`;
-  $('#dragChip').title = 'Drag this into any editor, onto its timeline or media panel';
+  // Hover text: what each button does, for the editor you picked.
+  const bin = S.settings.resolveBin || 'Soundbox';
+  const where = h.id === 'resolve' ? `Resolve's Media Pool, in a bin called "${bin}"` : h.id === 'fcp' ? `Final Cut, in an event called "${bin}"` : `${h.short}, in a bin called "${bin}"`;
+  $('#hostBtn').title = `Editor: ${h.name}. Click to choose which editing program Soundbox sends sounds to.`;
+  $('#dragChip').title = `Drag: drag the selected sound onto ${h.short}'s timeline or into a bin (works with any editor). Online sounds are saved first.`;
   $('#poolBtn').hidden = !h.import; $('#poolBtn').textContent = h.import || '';
-  $('#poolBtn').title = `${h.id === 'resolve' ? 'Import into the Media Pool' : 'Import into ' + h.short} (I)`;
+  $('#poolBtn').title = `Import (I): adds the selected sounds to ${where}.`;
   $('#headBtn').hidden = !h.playhead;
-  $('#headBtn').title = `Place at ${h.short}'s playhead on a free audio track (P)`;
+  $('#headBtn').title = `Playhead (P): places the selected sound at ${h.short}'s playhead, on the first free audio track.`;
+  for (const id of ['hostBtn', 'dragChip', 'poolBtn', 'headBtn']) $('#' + id).setAttribute('aria-label', $('#' + id).title.split(':')[0]);
   document.body.dataset.host = h.id;
   renderHostMenu();
 }
@@ -1439,6 +1443,7 @@ $('#settings').addEventListener('close', async () => {
   const dlChanged = patch.downloadDir !== S.settings.downloadDir;
   S.settings = await api.setSettings(patch);
   applyTimecode();
+  applyHost(); // the bin name is in the buttons' hover text
   drawWave(); // timecode in the new frame rate
   renderSources();
   toast('Settings saved', 'ok');
