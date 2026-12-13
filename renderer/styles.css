@@ -767,3 +767,24 @@ body.side-hidden .side-head > * { display: none; }
 }
 /* small player waveform: keep the position timecode; the length is still at the top right */
 .wave-col.tight #tcDur { display: none !important; }
+
+/* very narrow windows: the sound's name above a shorter waveform; autoplay and loop stacked */
+@media (max-width: 900px) {
+  .player {
+    display: grid; align-content: center; column-gap: 10px; row-gap: 5px;
+    grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+    grid-template-areas: "now play meters pc act" "wave play meters pc act";
+  }
+  .now { grid-area: now; width: auto; display: flex; align-items: baseline; gap: 8px; min-width: 0; padding-left: 42px; }
+  .now-title { flex: 0 1 auto; min-width: 0; font-size: 13px; }
+  .now-meta { flex: 1 1 0; min-width: 0; margin-top: 0; font-size: 11px; }
+  .p-wave { grid-area: wave; min-width: 0; }
+  #wave { height: 44px; }
+  #restartBtn { width: 30px; height: 30px; }
+  #playBtn { grid-area: play; width: 46px; height: 46px; }
+  #meters { grid-area: meters; height: 50px; }
+  .pcontrols { grid-area: pc; display: grid; grid-template-columns: auto auto auto; grid-template-areas: "auto vi vol" "loop vi vol"; column-gap: 4px; row-gap: 2px; align-items: center; }
+  .pcontrols .icon-btn { width: 28px; height: 26px; }
+  #autoBtn { grid-area: auto; } #loopBtn { grid-area: loop; } .vol-ic { grid-area: vi; margin-left: 2px; } #vol { grid-area: vol; }
+  .player .actions { grid-area: act; }
+}

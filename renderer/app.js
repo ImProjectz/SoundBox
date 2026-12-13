@@ -1668,8 +1668,15 @@ $('#keysBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleKeys
 document.addEventListener('click', (e) => { if (!e.target.closest('#keysPop')) toggleKeys(false); });
 function restart() { if (!S.current) return; seekTo(0); audio.play().catch(() => {}); drawWave(); }
 $('#restartBtn').addEventListener('click', restart);
-$('#loopBtn').addEventListener('click', (e) => { const on = e.currentTarget.classList.toggle('on'); audio.loop = on; });
-$('#autoBtn').addEventListener('click', async (e) => { const on = e.currentTarget.classList.toggle('on'); S.settings = await api.setSettings({ autoplay: on }); });
+// Hover text that says what each toggle does and whether it's on.
+function toggleTitles() {
+  const auto = $('#autoBtn').classList.contains('on'), loop = $('#loopBtn').classList.contains('on');
+  $('#autoBtn').title = `Autoplay: ${auto ? 'on' : 'off'}. Plays a sound as soon as you select it. Click to turn it ${auto ? 'off' : 'on'}.`;
+  $('#loopBtn').title = `Loop: ${loop ? 'on' : 'off'}. Repeats the sound until you stop it. Click or press L to turn it ${loop ? 'off' : 'on'}.`;
+  $('#autoBtn').setAttribute('aria-pressed', String(auto)); $('#loopBtn').setAttribute('aria-pressed', String(loop));
+}
+$('#loopBtn').addEventListener('click', (e) => { const on = e.currentTarget.classList.toggle('on'); audio.loop = on; toggleTitles(); });
+$('#autoBtn').addEventListener('click', async (e) => { const on = e.currentTarget.classList.toggle('on'); toggleTitles(); S.settings = await api.setSettings({ autoplay: on }); });
 $('#vol').addEventListener('input', (e) => { audio.volume = +e.target.value; });
 $('#vol').addEventListener('change', (e) => api.setSettings({ volume: +e.target.value }));
 const wave = $('#wave');
@@ -1988,6 +1995,7 @@ async function startApp() {
   audio.volume = S.settings.volume ?? 0.8;
   $('#vol').value = audio.volume;
   $('#autoBtn').classList.toggle('on', S.settings.autoplay !== false);
+  toggleTitles();
   S.folders.forEach((f) => S.expanded.add(f + '|'));
   setFiles(await api.getLibrary());
   renderTree();
