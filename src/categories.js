@@ -77,13 +77,11 @@ const CATEGORIES = [
   { id: 'tech', ovq: 'camera shutter', name: 'Tech & Devices', kind: 'sfx', short: true, maxDur: 8,
     terms: ['tech', 'camera', 'shutter', 'typing', 'keyboard', 'mouse click', 'phone', 'vibration', 'printer', 'computer', 'hard drive', 'alarm', 'siren', 'clock', 'radio', 'tv', 'television', 'microphone', 'electric', 'electricity', 'buzz', 'hum'],
     tags: ['camera', 'shutter', 'typing', 'keyboard', 'phone'] },
-  { id: 'cartoon', ovq: 'cartoon', name: 'Comedy & Cartoon', kind: 'sfx', short: true, maxDur: 8,
-    terms: ['cartoon', 'toon', 'boing', 'slide whistle', 'comedy', 'funny', 'squeak', 'honk', 'record scratch', 'fart', 'toy'],
-    tags: ['cartoon', 'comedy', 'boing', 'funny', 'squeak'] },
-  { id: 'meme', ovq: 'meme', name: 'Memes & Reactions', kind: 'sfx', short: true, maxDur: 10,
+  { id: 'meme', ovq: 'funny', name: 'Comedy & Memes', kind: 'sfx', short: true, maxDur: 10, // cartoon sounds and meme sounds, one category
     terms: ['meme', 'bruh', 'oof', 'airhorn', 'air horn', 'mlg', 'vine boom', 'vine', 'sad trombone', 'trombone', 'wah wah', 'record scratch', 'scratch',
-      'fail', 'ding ding', 'reaction', 'troll', 'bonk', 'yeet', 'dun dun', 'dramatic', 'awkward', 'cricket chirp', 'emotional damage', 'sus'],
-    tags: ['meme', 'airhorn', 'fail', 'sad-trombone', 'record-scratch', 'reaction'] },
+      'fail', 'ding ding', 'reaction', 'troll', 'bonk', 'yeet', 'dun dun', 'dramatic', 'awkward', 'cricket chirp', 'emotional damage', 'sus',
+      'cartoon', 'toon', 'boing', 'slide whistle', 'comedy', 'funny', 'squeak', 'honk', 'fart', 'toy', 'rimshot', 'rim shot', 'laugh track'],
+    tags: ['meme', 'funny', 'cartoon', 'comedy', 'boing', 'airhorn', 'fail', 'sad-trombone', 'record-scratch'] },
 
   // ---------- music ----------
   { id: 'm-cinematic', ovq: 'cinematic', name: 'Cinematic & Epic', kind: 'music',

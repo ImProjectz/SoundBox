@@ -109,6 +109,7 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; }
   -webkit-app-region: drag;
 }
 .topbar > * { -webkit-app-region: no-drag; }
+.topbar .brand, .topbar .spacer { -webkit-app-region: drag; } /* not controls: the window moves when you drag them */
 .topbar .spacer { flex: 1; -webkit-app-region: drag; }
 .brand { color: var(--accent); display: grid; place-items: center; width: 24px; }
 .tabs { display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 2px; }

@@ -89,7 +89,7 @@ const isMusicCat = (id) => { const c = catById(id); return !!c && c.kind === 'mu
 const CAT_COLORS = {
   whoosh: '#1fa5a0', impact: '#e8731a', riser: '#d9ab1c', drop: '#3f74c9', transition: '#9a63c9', braam: '#a8673d',
   pad: '#c4609f', ambience: '#7d9a2f', glitch: '#e27fbd', ui: '#4e9ee2', sting: '#efa547', foley: '#b8a07c',
-  nature: '#4fa26b', crowd: '#c99a6a', cartoon: '#98c23a', tech: '#8e6c4c',
+  nature: '#4fa26b', crowd: '#c99a6a', tech: '#8e6c4c',
   meme: '#e9c21b', animals: '#2f8f6f', human: '#d4826b', vehicles: '#6b7f99', weapons: '#b5473a', explosion: '#e0533f', scifi: '#33b5c9',
   'm-cinematic': '#3a5fae', 'm-dark': '#6a58a8', 'm-emotional': '#c9708a', 'm-upbeat': '#efa547', 'm-chill': '#7a8fd6',
   'm-ambient': '#5c9ea8', 'm-electronic': '#b45ad1', 'm-acoustic': '#b8834f', 'm-rock': '#e06d4a',
@@ -113,7 +113,6 @@ const CAT_ICONS = {
   "foley": "<path d=\"M8 3C6.3 3 5 4.8 5 7.2c0 1.6.7 3 .9 4.8h4.2c.2-1.8.9-3.2.9-4.8C11 4.8 9.7 3 8 3z\"/><path d=\"M6.1 15h3.8v1.3a1.9 1.9 0 0 1-3.8 0z\"/><path d=\"M16 7c1.7 0 3 1.8 3 4.2 0 1.6-.7 3-.9 4.8h-4.2c-.2-1.8-.9-3.2-.9-4.8C13 8.8 14.3 7 16 7z\"/><path d=\"M14.1 19h3.8v.3a1.9 1.9 0 0 1-3.8 0z\"/>",
   "nature": "<path d=\"M20 4C11 4 5 8 5 15c0 2 .8 3.6 2 5 7 0 13-5 13-16z\"/><path d=\"M4 21c3-6 7-9 11-11\"/>",
   "crowd": "<circle cx=\"9\" cy=\"8\" r=\"3.2\"/><path d=\"M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6\"/><circle cx=\"17\" cy=\"9\" r=\"2.6\"/><path d=\"M16.5 14.2c2.6.3 4.5 2.4 4.5 5.8\"/>",
-  "cartoon": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 14.5c1 1.4 2.4 2 4 2s3-.6 4-2\"/><path d=\"M9 9.5h.01M15 9.5h.01\" stroke-width=\"2.6\"/>",
   "tech": "<path d=\"M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z\"/><circle cx=\"12\" cy=\"13\" r=\"3.5\"/>",
   "animals": "<circle cx=\"6.5\" cy=\"10\" r=\"1.8\"/><circle cx=\"10\" cy=\"6.2\" r=\"1.8\"/><circle cx=\"14.5\" cy=\"6.2\" r=\"1.8\"/><circle cx=\"18\" cy=\"10\" r=\"1.8\"/><path d=\"M8 17.6c0-2.9 2-5.6 4.2-5.6s4.2 2.7 4.2 5.6c0 1.7-1.3 2.6-2.6 2.1a4.3 4.3 0 0 0-3.2 0c-1.3.5-2.6-.4-2.6-2.1z\"/>",
   "human": "<path d=\"M8 21v-3.2H6.2A1.7 1.7 0 0 1 4.5 16v-2.3L3 13l1.5-3V9a6.5 6.5 0 0 1 13 0c0 2.4-1 4-2.2 5.1V21\"/><path d=\"M19.5 8.5a5 5 0 0 1 0 6\"/>",

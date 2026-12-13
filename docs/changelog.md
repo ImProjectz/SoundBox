@@ -11,6 +11,11 @@
     - One line per change, written for the people using Soundbox.
 -->
 
+## 1.2.1
+
+- **Comedy & Cartoon and Memes & Reactions are now one category: Comedy & Memes.** Boings, slide whistles and laugh tracks sit together with airhorns, sad trombones and "bruh".
+- On Mac, you can drag the window by the Soundbox logo and the empty middle of the top bar.
+
 ## 1.2.0
 
 ### New
