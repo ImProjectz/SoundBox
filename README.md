@@ -101,11 +101,11 @@ npm start
 
 Open the Online tab and click a **category** (whooshes, impacts, risers, drops, transitions, braams, pads & drones, stingers, glitch, UI, ambience, nature, animals, foley, human & voices, crowd, vehicles, weapons, explosions, sci-fi & magic, tech, comedy & memes, plus nine music moods from cinematic and dark to lo-fi and rock). You can preview every result straight away and save it with one click. Type in the search box to narrow a category down (e.g. *metal* inside Impacts).
 
-With a free Freesound key, categories search Freesound's tags and show the most-downloaded sounds first. Without one, they use Openverse.
+With a free Freesound key, categories search Freesound's tags and show the most-downloaded sounds first. Without one, Freesound's sounds come through Openverse.
 
 | Source | Key | What you get |
 |---|---|---|
-| **Openverse** | none | Searches Freesound, Jamendo, ccMixter and Wikimedia Commons in one go |
+| **Wikimedia Commons** | none | Recordings from Wikipedia's media library, reached through Openverse. Openverse also stands in for Freesound and Jamendo until you add their keys (the sources menu marks them *via Openverse*), so each library is searched once |
 | **Freesound** | free API key ([apply here](https://freesound.org/apiv2/apply)) | 600k+ sound effects (downloads are the HQ MP3 previews; originals need a Freesound login on the website) |
 | **Jamendo** | free client ID ([devportal.jamendo.com](https://devportal.jamendo.com)) | Creative-Commons music |
 | **Internet Archive** | none | Field recordings, sound effects and music (only items with a Creative Commons or public-domain licence) |

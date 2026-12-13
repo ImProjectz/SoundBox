@@ -87,22 +87,30 @@ function finish(it) {
 
 // ---------- Openverse ----------
 const OV_SOURCES = { freesound: 'Freesound', jamendo: 'Jamendo', wikimedia_audio: 'Wikimedia', ccmixter: 'ccMixter' };
+const OV_ID = { freesound: 'freesound', jamendo: 'jamendo', wikimedia: 'wikimedia_audio' };
 
-async function openverse({ query, page = 1, category, commercial, cat }) {
+async function openverse(args) {
+  const { query, page = 1, category, commercial, cat } = args;
+  // Openverse is how Soundbox reaches Wikimedia Commons, and Freesound / Jamendo when you have no key
+  // for them; it only searches the collections it stands in for here, so nothing comes back twice.
+  let via = routes(args).viaOpenverse;
+  if (!via.length) via = routes({ ...args, category: 'all', cat: null }).viaOpenverse; // only an unsuited library was picked: search it anyway
+  if (!via.length) return { items: [], hasMore: false, total: 0 };
   let q = query;
   // One strong phrase per category: Openverse's "a | b" operator proved unreliable in live tests.
   if (cat) q = query ? `${cat.ovq} ${query}` : cat.ovq;
   const p = new URLSearchParams({ q, page: String(page), page_size: '20' });
   const kind = cat ? cat.kind : category === 'music' ? 'music' : category === 'sound_effect' ? 'sfx' : null;
-  // Openverse leaves "category" empty on Freesound sounds, so sound effects filter by source;
-  // its music category does work (tested against the live API).
-  if (kind === 'sfx') p.set('source', 'freesound');
+  p.set('source', via.map((s) => OV_ID[s]).join(','));
+  // Its music category works (tested against the live API); Freesound sounds have no category, so
+  // sound effects are told apart by collection instead (see routes()).
   if (kind === 'music') p.set('category', 'music');
   if (commercial) p.set('license_type', 'commercial');
   let j = await getJSON(`https://api.openverse.org/v1/audio/?${p}`);
-  // Openverse's source/length filters are patchy: if they wipe out everything, ask again without them.
-  if (!j.result_count && (p.has('source') || p.has('length') || p.has('category'))) {
-    p.delete('source'); p.delete('length'); p.delete('category');
+  // Openverse's category/length filters are patchy: if they wipe out everything, ask again without
+  // them (but still only in the chosen collections).
+  if (!j.result_count && (p.has('length') || p.has('category'))) {
+    p.delete('length'); p.delete('category');
     j = await getJSON(`https://api.openverse.org/v1/audio/?${p}`);
   }
   const items = (j.results || []).map((r) => {
@@ -110,7 +118,7 @@ async function openverse({ query, page = 1, category, commercial, cat }) {
     return finish({
       id: `openverse:${r.id}`,
       source: 'openverse',
-      sourceLabel: `Openverse · ${OV_SOURCES[r.source] || r.source || ''}`.replace(/ · $/, ''),
+      sourceLabel: OV_SOURCES[r.source] || r.source || 'Openverse',
       title: r.title || 'Untitled',
       creator: r.creator || '',
       duration: r.duration ? r.duration / 1000 : null,
@@ -424,10 +432,26 @@ function fits(src, q) {
   return true;
 }
 
-// Which sources "All sources" asks, given the keys you have and what you're looking for.
+// The libraries you can pick, and how each is searched: Freesound and Jamendo directly with your key,
+// otherwise through Openverse; Wikimedia Commons always through Openverse.
+const LIBRARIES = ['freesound', 'jamendo', 'wikimedia', 'internetarchive', 'nasa', 'europeana', 'xenocanto'];
+function routes(q) {
+  const keys = q.keys || {};
+  let picked = q.sources && q.sources !== 'all' ? q.sources : q.source && q.source !== 'all' && LIBRARIES.includes(q.source) ? [q.source] : LIBRARIES;
+  picked = [...new Set(picked.flatMap((s) => (s === 'openverse' ? ['freesound', 'jamendo', 'wikimedia'] : [s])))]; // older saved choice
+  const direct = [], viaOpenverse = [];
+  for (const s of picked) {
+    if (s === 'freesound' || s === 'jamendo') (keys[s] ? direct : viaOpenverse).push(s);
+    else if (s === 'wikimedia') viaOpenverse.push(s);
+    else if ((s === 'europeana' || s === 'xenocanto') && !keys[s]) continue; // needs a key
+    else if (LIBRARIES.includes(s)) direct.push(s);
+  }
+  const kind = kindOf(q);
+  return { direct, viaOpenverse: viaOpenverse.filter((s) => !(kind === 'sfx' && s === 'jamendo') && !(kind === 'music' && s === 'freesound')) };
+}
 function sourcesFor(q) {
-  const needs = { freesound: 'freesound', jamendo: 'jamendo', europeana: 'europeana', xenocanto: 'xenocanto' };
-  return ORDER.filter((s) => (!needs[s] || q.keys[needs[s]]) && fits(s, q));
+  const r = routes(q);
+  return ORDER.filter((s) => (s === 'openverse' ? r.viaOpenverse.length > 0 : r.direct.includes(s)) && fits(s, q));
 }
 
 // The same Freesound sound can come back from Freesound and from Openverse.
@@ -445,11 +469,11 @@ function dupKey(it) {
 // The sources picked in the dropdown ('all', or a list), in a fixed order so the
 // original source's copy of a duplicate wins over Openverse's.
 function chosenSources(q) {
-  const picked = q.sources || (q.source && q.source !== 'all' ? [q.source] : 'all');
-  if (picked === 'all') return sourcesFor(q);
-  let list = ORDER.filter((s) => picked.includes(s));
-  if (list.length > 1) list = list.filter((s) => fits(s, q)) ; // e.g. no Jamendo for sound effects
-  return list.length ? list : ['openverse'];
+  const list = sourcesFor(q);
+  if (list.length) return list;
+  // Nothing in the chosen libraries fits (e.g. only Jamendo, while looking for sound effects): ask it anyway.
+  const r = routes({ ...q, category: 'all', cat: null });
+  return ORDER.filter((s) => (s === 'openverse' ? r.viaOpenverse.length > 0 : r.direct.includes(s))).slice(0, 1);
 }
 
 async function searchAll(q, list) {
@@ -559,4 +583,4 @@ function plan(q) {
   return chosenSources({ ...q, cat: q.cat ? CATS[q.cat] : null, keys: q.keys || {} });
 }
 
-module.exports = { search, plan, checkSource, openverseWaveform, setFetch, fetch: (...a) => doFetch(...a), labelFromUrl, labelFromCode, licenseFlags };
+module.exports = { search, plan, routes, LIBRARIES, checkSource, openverseWaveform, setFetch, fetch: (...a) => doFetch(...a), labelFromUrl, labelFromCode, licenseFlags };

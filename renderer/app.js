@@ -6,9 +6,11 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const ROW_H = 44;
 
 const SOURCES = [
-  { id: 'openverse', name: 'Openverse', desc: 'Freesound, Jamendo, ccMixter, Wikimedia — no key', key: null },
-  { id: 'freesound', name: 'Freesound', desc: '600k+ sound effects', key: 'freesoundKey' },
-  { id: 'jamendo', name: 'Jamendo', desc: 'Royalty-free CC music', key: 'jamendoClientId' },
+  // The libraries themselves. Freesound and Jamendo are searched directly with your key, and
+  // through Openverse without one; Wikimedia Commons always through Openverse.
+  { id: 'freesound', name: 'Freesound', desc: '600k+ sound effects', key: 'freesoundKey', viaOpenverse: true },
+  { id: 'jamendo', name: 'Jamendo', desc: 'Royalty-free CC music', key: 'jamendoClientId', viaOpenverse: true },
+  { id: 'wikimedia', name: 'Wikimedia Commons', desc: 'Recordings from Wikipedia’s media library — no key', key: null, viaOpenverse: true, always: true },
   { id: 'internetarchive', name: 'Internet Archive', desc: 'Field recordings, effects, music — no key', key: null },
   { id: 'nasa', name: 'NASA', desc: 'Public-domain mission audio — no key', key: null },
   { id: 'europeana', name: 'Europeana', desc: 'Cultural-heritage sound archives', key: 'europeanaKey' },
@@ -357,8 +359,19 @@ function tilesHtml() {
     ${group('sfx', 'Sound effects')}${group('music', 'Music')}`;
 }
 
-function srcName(id) { return (SOURCES.find((s) => s.id === id) || {}).name || id; }
-const hasKey = (id) => { const s = SOURCES.find((x) => x.id === id); return !!s && (!s.key || !!S.settings[s.key]); };
+function srcName(id) {
+  // The Openverse search stands in for the libraries it reaches: name those instead.
+  if (id === 'openverse') {
+    const kind = S.online.cat ? (isMusicCat(S.online.cat) ? 'music' : 'sound_effect') : S.online.category;
+    return activeSources().filter(throughOpenverse)
+      .filter((x) => !(kind === 'sound_effect' && x === 'jamendo') && !(kind === 'music' && x === 'freesound')) // as the search does
+      .map(srcName).join(' + ') || 'Openverse';
+  }
+  return (SOURCES.find((s) => s.id === id) || {}).name || id;
+}
+const hasKey = (id) => { const s = SOURCES.find((x) => x.id === id); return !!s && (!s.key || s.viaOpenverse || !!S.settings[s.key]); };
+// Libraries searched through Openverse right now (no key of their own, or Wikimedia).
+const throughOpenverse = (id) => { const s = SOURCES.find((x) => x.id === id); return !!s && !!s.viaOpenverse && (s.always || !S.settings[s.key]); };
 const availableSources = () => SOURCES.filter((s) => hasKey(s.id)).map((s) => s.id);
 // What's being searched right now: every available source when "All", else the ticked ones.
 const activeSources = () => (S.online.sources === 'all' ? availableSources() : S.online.sources);
@@ -536,8 +549,9 @@ function renderSources() {
     opt('all', 'All sources', availableSources().map(srcName).join(' + '), 'radio', all) +
     '<div class="src-sep"></div>' +
     SOURCES.map((s) => opt(s.id, s.name, s.desc, 'box', active.has(s.id) && hasKey(s.id),
-      hasKey(s.id) ? '' : '<span class="src-needs">needs key</span>')).join('') +
-    '<p class="src-foot">Tick several to search them together.</p>';
+      !hasKey(s.id) ? '<span class="src-needs">needs key</span>'
+        : throughOpenverse(s.id) && !s.always ? '<span class="src-via" title="Without a key, Soundbox reaches it through Openverse. Add a free key in Settings for more results.">via Openverse</span>' : '')).join('') +
+    '<p class="src-foot">Tick several to search them together. Libraries marked <i>via Openverse</i> get more results with their own free key (Settings).</p>';
 }
 
 const researchSources = debounce(() => { if (S.online.query || S.online.cat) searchOnline(); }, 450);
@@ -2102,6 +2116,8 @@ async function startApp() {
   S.downloadInfo = cfg.downloadInfo || {};
   S.tags = cfg.tags || {};
   S.online.sources = Array.isArray(cfg.settings.sources) && cfg.settings.sources.length ? cfg.settings.sources : 'all';
+  if (Array.isArray(S.online.sources) && S.online.sources.includes('openverse')) // saved before the dropdown listed libraries
+    S.online.sources = [...new Set(S.online.sources.flatMap((x) => (x === 'openverse' ? ['freesound', 'jamendo', 'wikimedia'] : [x])))];
   buildCatRx();
   setOnlineFavs(cfg.onlineFavorites);
   S.sep = cfg.platform === 'win32' ? '\\' : '/';
