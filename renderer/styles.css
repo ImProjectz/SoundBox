@@ -825,3 +825,12 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
   .player .drag-chip .chip-text { display: none; }
   .player .drag-chip { width: 38px; height: 34px; justify-content: center; padding: 0; }
 }
+
+/* Settings: "Close without saving?" over the dialog */
+dialog#settings { position: relative; }
+.unsaved { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 45%, transparent); backdrop-filter: blur(2px); } /* fixed: stays in view however far Settings is scrolled */
+.unsaved[hidden] { display: none; }
+.unsaved-box { width: min(380px, 86%); padding: 18px 20px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line-2); box-shadow: 0 16px 40px var(--shadow); }
+.unsaved-box h3 { margin: 0 0 6px; font-size: 15px; font-weight: 650; }
+.unsaved-box p { margin: 0 0 14px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.unsaved-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }

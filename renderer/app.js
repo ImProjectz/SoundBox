@@ -1392,6 +1392,8 @@ function openSettings() {
   for (const k of SETTING_FIELDS) f.elements[k].value = S.settings[k] || (k === 'fps' ? '24' : '');
   f.elements.alwaysOnTop.checked = !!S.settings.alwaysOnTop;
   f.elements.showTimecode.checked = S.settings.showTimecode !== false;
+  settingsAtOpen = settingsState();
+  $('#unsaved').hidden = true;
   $('#settings').showModal();
   refreshPremiereStatus();
   checkSourceStatus('openverse');
@@ -1450,6 +1452,48 @@ $('#settings').addEventListener('close', async () => {
   if (dlChanged) rescan();
   if (S.tab === 'online' && S.online.error && S.online.query) searchOnline();
 });
+// Closing Settings by clicking outside it or pressing Esc: straight away if nothing changed,
+// otherwise ask first (keep editing, discard, or save).
+let settingsAtOpen = {};
+const SETTING_LABELS = {
+  freesoundKey: 'Freesound key', jamendoClientId: 'Jamendo client ID', europeanaKey: 'Europeana key', xenocantoKey: 'xeno-canto key',
+  downloadDir: 'downloads folder', pythonPath: 'Python', resolveBin: 'bin / event name', fps: 'timecode frame rate',
+  alwaysOnTop: 'keep-on-top switch', showTimecode: 'timecode switch',
+};
+const KEY_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey'];
+function settingsState() {
+  const f = $('#settingsForm'), out = {};
+  for (const k of Object.keys(SETTING_LABELS)) { const el = f.elements[k]; out[k] = el.type === 'checkbox' ? el.checked : el.value.trim(); }
+  return out;
+}
+function changedSettings() { const now = settingsState(); return Object.keys(now).filter((k) => now[k] !== settingsAtOpen[k]); }
+function requestCloseSettings() {
+  const dlg = $('#settings');
+  if (!$('#unsaved').hidden) return; // already asking
+  const changed = changedSettings();
+  if (!changed.length) { dlg.close('cancel'); return; }
+  const keys = changed.filter((k) => KEY_FIELDS.includes(k) && settingsState()[k]);
+  const list = changed.map((k) => SETTING_LABELS[k]);
+  const listText = list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] : list[0];
+  $('#unsavedText').textContent = keys.length
+    ? `You entered ${keys.length > 1 ? 'API keys' : 'an API key'} that ${keys.length > 1 ? "aren't" : "isn't"} saved yet. Changed: ${listText}.`
+    : `You changed the ${listText}.`;
+  $('#unsaved').hidden = false;
+  $('#unsavedKeep').focus();
+}
+$('#settings').addEventListener('mousedown', (e) => { settingsDownOutside = e.target === e.currentTarget; });
+let settingsDownOutside = false;
+$('#settings').addEventListener('click', (e) => { // the dialog element itself is only hit outside its box (the backdrop)
+  if (e.target === e.currentTarget && settingsDownOutside) requestCloseSettings();
+});
+$('#settings').addEventListener('cancel', (e) => { // Esc
+  e.preventDefault();
+  if (!$('#unsaved').hidden) { $('#unsaved').hidden = true; return; } // Esc on the question: back to editing
+  requestCloseSettings();
+});
+$('#unsavedKeep').addEventListener('click', () => { $('#unsaved').hidden = true; });
+$('#unsavedDiscard').addEventListener('click', () => { $('#unsaved').hidden = true; $('#settings').close('cancel'); });
+$('#unsavedSave').addEventListener('click', () => { $('#unsaved').hidden = true; $('#settings').close('save'); });
 $('#pickDl').addEventListener('click', async () => { const p = await api.pickFolder(); if (p) $('#settingsForm').elements.downloadDir.value = p; });
 $('#settingsForm').addEventListener('click', (e) => { const a = e.target.closest('a[data-url]'); if (a) { e.preventDefault(); api.openUrl(a.dataset.url); } });
 

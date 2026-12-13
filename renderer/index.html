@@ -192,6 +192,17 @@
 </div>
 
 <dialog id="settings">
+  <div class="unsaved" id="unsaved" hidden role="alertdialog" aria-labelledby="unsavedTitle">
+    <div class="unsaved-box">
+      <h3 id="unsavedTitle">Close without saving?</h3>
+      <p id="unsavedText"></p>
+      <div class="unsaved-actions">
+        <button type="button" class="btn" id="unsavedKeep">Keep editing</button>
+        <button type="button" class="btn" id="unsavedDiscard">Discard changes</button>
+        <button type="button" class="btn primary" id="unsavedSave">Save</button>
+      </div>
+    </div>
+  </div>
   <form method="dialog" id="settingsForm">
     <h2>Settings</h2>
     <fieldset>
