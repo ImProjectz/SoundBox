@@ -13,6 +13,7 @@
 
 ## 1.2.1
 
+- **New category tiles on the Online tab.** Each one now shows its sound the way a spectrogram does: whooshes as a swelling arc, hits as a bright flash that rings out, voices as stacked overtones, piano as notes that fade. Time runs left to right, pitch goes up. They stay dark in light mode too, like a screen.
 - **Comedy & Cartoon and Memes & Reactions are now one category: Comedy & Memes.** Boings, slide whistles and laugh tracks sit together with airhorns, sad trombones and "bruh".
 - **The sources menu lists the libraries themselves:** Freesound, Jamendo, Wikimedia Commons, Internet Archive, NASA, Europeana and xeno-canto. Openverse now works behind the scenes: it brings Wikimedia Commons, and Freesound and Jamendo until you add their keys (marked *via Openverse*). Each library is searched once, so nothing shows up twice.
 - On Mac, you can drag the window by the Soundbox logo and the empty middle of the top bar.

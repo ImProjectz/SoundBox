@@ -85,17 +85,18 @@ h2 { margin: 0 0 10px; font-size: clamp(26px, 3.4vw, 36px); font-weight: 720; fo
 .steps b { color: var(--text); font-weight: 600; }
 code { font: 13.5px ui-monospace, 'SF Mono', Menlo, Consolas, monospace; background: var(--panel-2); padding: 2px 6px; border-radius: 5px; }
 
-/* categories: the same illustrated tiles as in the app */
+/* categories: the same spectrogram tiles as in the app */
 .cat-group { margin-top: 22px; }
 .cat-group h3 { margin: 0 0 10px; font-size: 15px; font-weight: 650; color: var(--muted); }
 .cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 10px; }
 .cat-tile {
-  position: relative; overflow: hidden; height: 104px; border-radius: 10px; border: 1px solid var(--line);
-  background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--clip) 26%, transparent), transparent 62%),
-              linear-gradient(160deg, color-mix(in srgb, var(--clip) 10%, var(--panel-2)), var(--panel-2));
+  position: relative; overflow: hidden; height: 104px; border-radius: 10px; color: #f1f1f3;
+  border: 1px solid color-mix(in srgb, var(--clip) 18%, #26272b);
+  background: radial-gradient(90% 120% at 85% 10%, color-mix(in srgb, var(--clip) 14%, transparent), transparent 70%), #111214;
 }
+@media (prefers-color-scheme: light) { .cat-tile { border-color: transparent; box-shadow: 0 1px 2px rgba(0, 0, 0, .14); } }
 .cat-tile .tile-art { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--clip); }
-.cat-tile::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--panel-2) 92%, transparent) 0%, color-mix(in srgb, var(--panel-2) 55%, transparent) 45%, transparent 75%); }
+.cat-tile::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(17, 18, 20, .9), rgba(17, 18, 20, .45) 42%, transparent 68%); }
 .cat-tile b { position: absolute; left: 12px; right: 40%; bottom: 11px; z-index: 1; font-size: 14px; font-weight: 650; line-height: 1.2; }
 
 /* what's new */
@@ -182,7 +183,7 @@ footer a { color: var(--muted); }
   <section id="categories">
     <div class="wrap">
       <h2>A category for every cut</h2>
-      <p class="sub">22 kinds of sound effects and 9 kinds of music, from whooshes and room tone to memes and lo-fi. Browse them online, or in your own folders: Soundbox sorts your files into the same categories.</p>
+      <p class="sub">22 kinds of sound effects and 9 kinds of music, from whooshes and room tone to memes and lo-fi. Browse them online, or in your own folders: Soundbox sorts your files into the same categories. Each tile shows what its sounds look like in a spectrogram: time runs left to right, pitch goes up.</p>
       <div class="cat-group"><h3>Sound effects</h3><div class="cat-grid" id="catsSfx"></div></div>
       <div class="cat-group"><h3>Music</h3><div class="cat-grid" id="catsMusic"></div></div>
     </div>
@@ -245,7 +246,7 @@ footer a { color: var(--muted); }
 
 <script src="tile-art.js"></script>
 <script>
-// Categories: the illustrated tiles from the app (tile-art.js is a copy of renderer/tile-art.js).
+// Categories: the spectrogram tiles from the app (tile-art.js is a copy of renderer/tile-art.js).
 (function () {
   const CATS = [["whoosh","Whooshes & Swishes","sfx","#1fa5a0"],["impact","Impacts & Hits","sfx","#e8731a"],["riser","Risers & Build-ups","sfx","#d9ab1c"],["drop","Drops & Downlifters","sfx","#3f74c9"],["transition","Transitions & Sweeps","sfx","#9a63c9"],["braam","Braams & Cinematic","sfx","#a8673d"],["pad","Pads & Drones","sfx","#c4609f"],["sting","Stingers & Logos","sfx","#efa547"],["glitch","Glitch & Digital","sfx","#e27fbd"],["ui","UI, Clicks & Pops","sfx","#4e9ee2"],["ambience","Ambience & Room Tone","sfx","#7d9a2f"],["nature","Nature & Weather","sfx","#4fa26b"],["animals","Animals & Birds","sfx","#2f8f6f"],["foley","Foley","sfx","#b8a07c"],["human","Human & Voices","sfx","#d4826b"],["crowd","Crowd & People","sfx","#c99a6a"],["vehicles","Vehicles & Machines","sfx","#6b7f99"],["weapons","Weapons & Fights","sfx","#b5473a"],["explosion","Explosions & Debris","sfx","#e0533f"],["scifi","Sci-fi & Magic","sfx","#33b5c9"],["tech","Tech & Devices","sfx","#8e6c4c"],["meme","Comedy & Memes","sfx","#e9c21b"],["m-cinematic","Cinematic & Epic","music","#3a5fae"],["m-dark","Dark & Suspense","music","#6a58a8"],["m-emotional","Emotional & Piano","music","#c9708a"],["m-upbeat","Upbeat & Corporate","music","#efa547"],["m-chill","Lo-fi & Chill","music","#7a8fd6"],["m-ambient","Ambient & Calm","music","#5c9ea8"],["m-electronic","Electronic & Beats","music","#b45ad1"],["m-acoustic","Acoustic & Folk","music","#b8834f"],["m-rock","Rock & Pop","music","#e06d4a"]];
   const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
