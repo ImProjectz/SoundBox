@@ -220,7 +220,7 @@ function computeLocal() {
 // ---------- list rendering ----------
 // Name | waveform (click to play from there, drag to scrub) | compact details on the right
 const COLS = {
-  library: { cols: '22px minmax(170px,1.05fr) 62px minmax(120px,1fr) 150px 34px' },
+  library: { cols: '22px minmax(150px,1.05fr) 62px minmax(100px,1fr) minmax(96px,150px) 34px' }, // format column shrinks (…) in narrow windows
   online: { cols: 'minmax(190px,1.05fr) 62px minmax(120px,1fr) 108px 70px' },
 };
 
@@ -850,6 +850,7 @@ function drawWave() {
   const dpr = window.devicePixelRatio || 1;
   const w = cv.clientWidth, h = cv.clientHeight;
   if (!w || !h) return;
+  cv.parentElement.classList.toggle('tight', w < 300); // too narrow for both timecodes
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   const g = cv.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);

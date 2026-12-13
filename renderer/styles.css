@@ -745,3 +745,17 @@ body.side-hidden .side-btn .side-fill { opacity: 0; }
 body.side-hidden #app { grid-template-columns: 0 1fr; }
 body.side-hidden .sidebar { display: none; }
 @media (max-width: 1000px) { .brand .wordmark { display: none; } } /* room for the sidebar button in narrow windows */
+
+/* narrow windows (down to the 820 px minimum): everything in both bars stays, just tighter */
+@media (max-width: 900px) {
+  .player { gap: 10px; padding: 0 12px; }
+  .now { width: 104px; }
+  #vol { width: 56px; }
+  .pcontrols { gap: 4px; }
+  .player .actions { gap: 6px; }
+  #headBtn { padding-left: 10px; padding-right: 10px; }
+  .topbar { gap: 8px; }
+  .src-dd-btn { width: 140px; }
+}
+/* small player waveform: keep the position timecode; the length is still at the top right */
+.wave-col.tight #tcDur { display: none !important; }

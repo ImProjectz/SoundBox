@@ -22,6 +22,7 @@
 - **Dragging on a waveform plays** from where you let go.
 - The Online tab's licence column is narrower: licence and source are stacked.
 - A normal pointer over waveforms, instead of the crosshair.
+- Everything fits in small windows: the bottom and top bars and the list tighten up instead of running off the edge, and the player's timecodes no longer overlap.
 
 ## 1.1.0
 
