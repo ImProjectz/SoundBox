@@ -17,6 +17,7 @@
 - **Memes & Reactions:** a new category for airhorns, sad trombones, record scratches, "bruh" and other meme sounds, from Freesound, Openverse and Internet Archive. Every result shows its licence, and **Commercial-safe** hides the ones you can't use in paid work. Your own files with meme names (like *Vine Boom.mp3*) are sorted into it too.
 
 ### Better
+- **Resize the sidebar** by dragging its right edge (double-click the edge to reset). Drag it almost shut to collapse it to icons.
 - **Collapse the sidebar** to a strip of icons with the button at the top left (or `⌘\` / `Ctrl+\`), to give the list more room. Hover an icon for its name. Soundbox remembers it.
 - **Timecode is back** in the player's bottom corners, at your timeline's frame rate. Turn it off or change the frame rate in Settings → Editing software. The length now also shows at the top right of the waveform.
 - **Dragging on a waveform plays** from where you let go.

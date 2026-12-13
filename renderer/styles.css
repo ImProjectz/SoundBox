@@ -93,7 +93,7 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; }
 
 #app {
   display: grid;
-  grid-template-columns: 256px 1fr;
+  grid-template-columns: clamp(180px, var(--side-w, 256px), calc(100vw - 566px)) 1fr; /* the list keeps the width it needs */
   grid-template-rows: 48px 1fr 104px;
   grid-template-areas: "top top" "side main" "player player";
   height: 100vh;
@@ -788,3 +788,9 @@ body.side-hidden .side-head > * { display: none; }
   #autoBtn { grid-area: auto; } #loopBtn { grid-area: loop; } .vol-ic { grid-area: vi; margin-left: 2px; } #vol { grid-area: vol; }
   .player .actions { grid-area: act; }
 }
+
+/* drag the sidebar's right edge to resize it */
+.side-resizer { grid-area: side; justify-self: end; width: 7px; margin-right: -4px; z-index: 6; cursor: col-resize; position: relative; }
+.side-resizer::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background .12s; }
+.side-resizer:hover::after, body.side-resizing .side-resizer::after { background: var(--accent); }
+body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-select: none; }

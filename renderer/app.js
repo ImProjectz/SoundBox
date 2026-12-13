@@ -1766,6 +1766,37 @@ $('#sideBtn').addEventListener('click', () => toggleSidebar());
 $$('.mod-key').forEach((k) => (k.textContent = MOD_KEY.replace('+', '')));
 { let hidden = false; try { hidden = localStorage.getItem(SIDE_KEY) === '1'; } catch {} toggleSidebar(hidden); }
 
+// Sidebar width: drag its right edge (180–420 px, remembered). Dragging it almost shut collapses it
+// to the icon strip; dragging the strip open expands it again. Double-click resets the width.
+const SIDE_W_KEY = 'soundbox.sidebarWidth', SIDE_MIN = 180, SIDE_MAX = 420, SIDE_DEFAULT = 256;
+function setSideWidth(px, save = true) {
+  const w = Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, px)));
+  document.documentElement.style.setProperty('--side-w', w + 'px');
+  if (save) try { localStorage.setItem(SIDE_W_KEY, String(w)); } catch {}
+  return w;
+}
+{ let w = SIDE_DEFAULT; try { w = +localStorage.getItem(SIDE_W_KEY) || SIDE_DEFAULT; } catch {} setSideWidth(w, false); }
+$('#sideResizer').addEventListener('mousedown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  document.body.classList.add('side-resizing');
+  let raf = 0;
+  const move = (ev) => {
+    const x = ev.clientX;
+    const collapsed = document.body.classList.contains('side-hidden');
+    if (x < 120) { if (!collapsed) toggleSidebar(true); }
+    else { if (collapsed) toggleSidebar(false); setSideWidth(x); }
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderRows(); drawWave(); });
+  };
+  const up = () => {
+    window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
+    document.body.classList.remove('side-resizing');
+    renderRows(); drawWave();
+  };
+  window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+});
+$('#sideResizer').addEventListener('dblclick', () => { if (document.body.classList.contains('side-hidden')) toggleSidebar(false); setSideWidth(SIDE_DEFAULT); renderRows(); drawWave(); });
+
 // ---------- rename & tags ----------
 // A small text box laid over the row; Enter saves, Escape cancels, clicking away saves.
 let inlineBox = null;
