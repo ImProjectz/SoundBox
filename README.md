@@ -131,7 +131,7 @@ Pick your editor with the button next to **Drag Sound** at the bottom right. Edi
 
 The bin / event name can be changed in Settings. Resolve's free version doesn't allow external scripts (Blackmagic's restriction), so use drag & drop there.
 
-The player shows the whole sound as one waveform (left and right merged), with the position and length in minutes, seconds and milliseconds in its top-left corner (*0:02.135 / 0:30.000*), plus left/right level meters.
+The player shows the whole sound as one waveform (left and right merged), with the position at the top left and the length at the top right, in minutes, seconds and milliseconds (*0:02.135*, *0:30.000*), plus left/right level meters. Underneath, in the bottom corners, the same as timecode at your timeline's frame rate (23.976 to 60 fps, including 29.97 and 59.94 drop-frame). Turn it off or pick the frame rate in Settings → Editing software.
 
 Tip: turn on **Keep window on top** in Settings to float the browser over your editor.
 
