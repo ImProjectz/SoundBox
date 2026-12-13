@@ -18,7 +18,7 @@
 
 ### Better
 - **Resize the sidebar** by dragging its right edge (double-click the edge to reset). Drag it almost shut to collapse it to icons.
-- **Collapse the sidebar** to a strip of icons with the button at the top left (or `⌘\` / `Ctrl+\`), to give the list more room. Hover an icon for its name. Soundbox remembers it.
+- **Collapse the sidebar** to a strip of icons with the button at the top left (or `⌘\` / `Ctrl+\`), to give the list more room. Hovering an icon shows its name, colour and count straight away, and the label follows along as you scroll the icons. Soundbox remembers it.
 - **Timecode is back** in the player's bottom corners, at your timeline's frame rate. Turn it off or change the frame rate in Settings → Editing software. The length now also shows at the top right of the waveform.
 - **Dragging on a waveform plays** from where you let go.
 - The Online tab's licence column is narrower: licence and source are stacked.

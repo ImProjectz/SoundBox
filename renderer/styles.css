@@ -794,3 +794,23 @@ body.side-hidden .side-head > * { display: none; }
 .side-resizer::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background .12s; }
 .side-resizer:hover::after, body.side-resizing .side-resizer::after { background: var(--accent); }
 body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-select: none; }
+
+/* label next to an icon in the collapsed sidebar */
+.side-tip-pop {
+  position: fixed; z-index: 60; pointer-events: none;
+  display: flex; align-items: center; gap: 8px; max-width: 320px;
+  padding: 6px 10px 6px 9px; border-radius: 7px;
+  background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2);
+  box-shadow: 0 8px 24px var(--shadow); font-size: 12.5px; white-space: nowrap;
+  animation: sideTipIn .09s ease-out;
+}
+.side-tip-pop::before { /* little pointer towards the icon */
+  content: ''; position: absolute; left: -5px; top: 50%; width: 8px; height: 8px; margin-top: -4px;
+  background: var(--panel-2); border-left: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); transform: rotate(45deg);
+}
+.side-tip-pop i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.side-tip-pop b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.side-tip-pop em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+.side-tip-pop small { color: var(--dim); font-size: 11px; }
+.side-tip-pop.on b { color: var(--accent-2); }
+@keyframes sideTipIn { from { opacity: 0; transform: translateX(-3px); } to { opacity: 1; transform: none; } }

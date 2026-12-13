@@ -1755,6 +1755,7 @@ $('#moreMenu').addEventListener('click', (e) => {
 const SIDE_KEY = 'soundbox.sidebarHidden';
 const MOD_KEY = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+';
 function toggleSidebar(hide = !document.body.classList.contains('side-hidden')) {
+  if (sideTip) hideSideTip();
   document.body.classList.toggle('side-hidden', hide);
   const b = $('#sideBtn');
   b.setAttribute('aria-expanded', String(!hide));
@@ -1768,6 +1769,42 @@ $$('.mod-key').forEach((k) => (k.textContent = MOD_KEY.replace('+', '')));
 
 // Sidebar width: drag its right edge (180–420 px, remembered). Dragging it almost shut collapses it
 // to the icon strip; dragging the strip open expands it again. Double-click resets the width.
+// Collapsed sidebar: a label appears straight away next to the icon under the mouse (name, colour,
+// count), and follows along while you scroll the strip. The slower system tooltip is held back meanwhile.
+var sideTip = document.createElement('div'); // var: toggleSidebar can run (at start-up) before this line
+sideTip.className = 'side-tip-pop'; sideTip.hidden = true; sideTip.setAttribute('role', 'tooltip');
+document.body.append(sideTip);
+var tipItem = null, tipMouse = null;
+function showSideTip(item) {
+  if (item === tipItem) return;
+  hideSideTip();
+  if (!item || !document.body.classList.contains('side-hidden')) return;
+  tipItem = item;
+  if (item.title) { item.dataset.tipTitle = item.title; item.removeAttribute('title'); }
+  const name = (item.querySelector('.label') || {}).textContent || item.dataset.tipTitle || '';
+  const count = item.querySelector('em') ? item.querySelector('em').textContent : '';
+  const clip = item.querySelector('.cat-ic') && item.querySelector('.cat-ic').style.getPropertyValue('--clip');
+  sideTip.innerHTML = `${clip ? `<i style="background:${clip}"></i>` : ''}<b>${esc(name)}</b>${count ? `<em>${esc(count)}</em>` : ''}` +
+    (item.classList.contains('zero') ? '<small>none in your folders yet</small>' : '');
+  sideTip.classList.toggle('on', item.classList.contains('active'));
+  sideTip.hidden = false;
+  const r = item.getBoundingClientRect(), side = $('#sidebar').getBoundingClientRect();
+  sideTip.style.left = `${side.right + 8}px`;
+  sideTip.style.top = `${r.top + r.height / 2 - sideTip.offsetHeight / 2}px`;
+}
+function hideSideTip() {
+  if (tipItem && tipItem.dataset.tipTitle) { tipItem.title = tipItem.dataset.tipTitle; delete tipItem.dataset.tipTitle; }
+  tipItem = null; sideTip.hidden = true;
+}
+$('#sidebar').addEventListener('mousemove', (e) => { tipMouse = { x: e.clientX, y: e.clientY }; showSideTip(e.target.closest('.nav-item')); });
+$('#sidebar').addEventListener('mouseleave', () => { tipMouse = null; hideSideTip(); });
+$('#sidebar').addEventListener('scroll', () => { // follow the icon under the mouse while scrolling
+  if (!tipMouse) return hideSideTip();
+  const el = document.elementFromPoint(tipMouse.x, tipMouse.y);
+  showSideTip(el && el.closest('#sidebar .nav-item'));
+}, { passive: true });
+$('#sidebar').addEventListener('mousedown', () => requestAnimationFrame(() => { const it = tipItem; hideSideTip(); showSideTip(it); })); // refresh after a click (active state)
+
 const SIDE_W_KEY = 'soundbox.sidebarWidth', SIDE_MIN = 180, SIDE_MAX = 420, SIDE_DEFAULT = 256;
 function setSideWidth(px, save = true) {
   const w = Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, px)));
