@@ -219,8 +219,8 @@ function computeLocal() {
 // ---------- list rendering ----------
 // Name | waveform (click to play from there, drag to scrub) | compact details on the right
 const COLS = {
-  library: { cols: '22px minmax(170px,1.05fr) minmax(120px,1fr) 150px 34px' },
-  online: { cols: 'minmax(190px,1.05fr) minmax(120px,1fr) 150px 70px' },
+  library: { cols: '22px minmax(170px,1.05fr) 62px minmax(120px,1fr) 150px 34px' },
+  online: { cols: 'minmax(190px,1.05fr) 62px minmax(120px,1fr) 150px 70px' },
 };
 
 function sortBtn(label, key) {
@@ -232,8 +232,8 @@ function renderHead() {
   $('#app').style.setProperty('--cols', c.cols);
   $('#listhead').style.setProperty('--cols', c.cols);
   $('#listhead').innerHTML = S.tab === 'library'
-    ? `<div></div>${sortBtn('Name', 'name')}<div class="h-wave"></div><div class="h-meta">${sortBtn('Length', 'duration')}${sortBtn('Date', 'recent')}</div><div></div>`
-    : `<div>Name</div><div class="h-wave"></div><div class="h-meta">Length and licence</div><div></div>`;
+    ? `<div></div>${sortBtn('Name', 'name')}<div class="h-dur">${sortBtn('Length', 'duration')}</div><div class="h-wave"></div><div class="h-meta">${sortBtn('Date', 'recent')}</div><div></div>`
+    : `<div>Name</div><div class="h-dur">Length</div><div class="h-wave"></div><div class="h-meta">Licence</div><div></div>`;
 }
 
 function rowHtml(it, i) {
@@ -245,8 +245,9 @@ function rowHtml(it, i) {
     return `<div class="row${sel}${cur}" data-i="${i}" draggable="true" style="--clip:${clipColor(it)}"><i class="edge"></i>
       <button class="star${fav ? ' on' : ''}" data-act="fav" title="Favorite (F)">${fav ? '★' : '☆'}</button>
       <div class="cell"><div class="nm">${esc(it.name)}</div><div class="sub">${it.utags.map((t) => `<span class="utag">${esc(t)}</span>`).join('')}${esc(it.rel || baseName(it.root))}</div></div>
+      <div class="dur">${fmtDur(it.duration)}</div>
       ${thumbHtml(it, !!cur)}
-      <div class="meta"><div class="num">${fmtDur(it.duration)}</div><div class="meta2">${spec}</div></div>
+      <div class="meta"><div class="meta2">${spec}</div></div>
       <div class="acts"><button class="reveal-btn" data-act="reveal" title="${esc(REVEAL_LABEL)}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button></div>
     </div>`;
   }
@@ -254,8 +255,9 @@ function rowHtml(it, i) {
   const busy = S.downloading.has(it.id);
   return `<div class="row${sel}${cur}" data-i="${i}" draggable="true" style="--clip:${clipColor(it)}"><i class="edge"></i>
     <div class="cell"><div class="nm">${esc(it.title)}</div><div class="sub">${esc(it.creator || 'Unknown')}${it.tags && it.tags.length ? '<span class="tags">' + esc(it.tags.slice(0, 4).join(', ')) + '</span>' : ''}</div></div>
+    <div class="dur">${fmtDur(it.duration)}</div>
     ${thumbHtml(it, !!cur)}
-    <div class="meta"><div class="num">${fmtDur(it.duration)}</div><div class="meta2"><span class="lic ${licClass(it)}" title="${esc(it.licenseUrl)}">${esc(it.license)}</span><span class="src" title="${esc(it.sourceLabel)}">${esc(it.sourceLabel.replace(/^Openverse · /, ''))}</span></div></div>
+    <div class="meta"><div class="meta2"><span class="lic ${licClass(it)}" title="${esc(it.licenseUrl)}">${esc(it.license)}</span><span class="src" title="${esc(it.sourceLabel)}">${esc(it.sourceLabel.replace(/^Openverse · /, ''))}</span></div></div>
     <div class="acts"><button class="dl${done ? ' done' : ''}" data-act="download" title="${done ? esc(REVEAL_LABEL) : busy ? 'Saving…' : 'Save to your downloads folder'}">${done ? DL_DONE : busy ? DL_BUSY : DL_ICON}</button><button class="star${S.onlineFavs.has(it.id) ? ' on' : ''}" data-act="fav" title="Favorite (F)">${S.onlineFavs.has(it.id) ? '★' : '☆'}</button></div>
   </div>`;
 }

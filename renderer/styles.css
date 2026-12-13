@@ -724,3 +724,8 @@ dialog select:focus { border-color: var(--accent); }
   background: var(--bg); color: var(--text); border: 1px solid var(--accent); outline: 0;
   box-shadow: 0 6px 20px var(--shadow); font: inherit; font-size: 13px;
 }
+
+/* length: its own column, left of the play button and waveform */
+.row .dur { text-align: right; padding-right: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; font-stretch: var(--w-wide); font-size: 13px; color: var(--text); }
+.h-dur { display: flex; justify-content: flex-end; padding-right: 10px; white-space: nowrap; }
+.row .meta .meta2 { margin-top: 0; }
