@@ -142,7 +142,7 @@ Tip: turn on **Keep window on top** in Settings to float the browser over your e
 | `/` or `Ctrl/⌘+F` | Search |
 | `↑ ↓` (Shift to extend) | Browse (auto-plays) |
 | `Space` / `Enter` (or ⏮ left of the waveform) | Play-pause / play from the start |
-| `⌘\` / `Ctrl+\` | Hide or show the sidebar |
+| `⌘\` / `Ctrl+\` | Collapse the sidebar to icons, or expand it |
 | `F2` | Rename the selected sound (Library: renames the file; favorites and tags follow) |
 | `T` | Edit its tags (Library; with several selected: add tags to all) |
 | `Backspace` in an empty search box | Remove the category you're browsing |

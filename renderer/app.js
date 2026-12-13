@@ -1746,7 +1746,7 @@ function toggleSidebar(hide = !document.body.classList.contains('side-hidden')) 
   document.body.classList.toggle('side-hidden', hide);
   const b = $('#sideBtn');
   b.setAttribute('aria-expanded', String(!hide));
-  b.title = `${hide ? 'Show' : 'Hide'} the sidebar (${MOD_KEY}\\)`;
+  b.title = `${hide ? 'Expand' : 'Collapse'} the sidebar (${MOD_KEY}\\)`;
   try { localStorage.setItem(SIDE_KEY, hide ? '1' : '0'); } catch {}
   requestAnimationFrame(() => { renderRows(); drawWave(); }); // the list just got wider or narrower
 }

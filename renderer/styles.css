@@ -742,8 +742,16 @@ dialog select:focus { border-color: var(--accent); }
 .side-btn { flex: none; color: var(--muted); }
 .side-btn .side-fill { fill: currentColor; opacity: .35; }
 body.side-hidden .side-btn .side-fill { opacity: 0; }
-body.side-hidden #app { grid-template-columns: 0 1fr; }
-body.side-hidden .sidebar { display: none; }
+/* collapsed: a narrow strip of icons (names show on hover) */
+body.side-hidden #app { grid-template-columns: 52px 1fr; }
+body.side-hidden .sidebar { padding: 8px 6px; overflow-x: hidden; scrollbar-width: none; }
+body.side-hidden .sidebar::-webkit-scrollbar { display: none; }
+body.side-hidden .sidebar .label, body.side-hidden .sidebar .nav-item em, body.side-hidden .sidebar .open-dl { display: none; }
+body.side-hidden .nav-item { justify-content: center; padding-left: 0; padding-right: 0; gap: 0; }
+body.side-hidden .side-sec[data-sec="folders"], body.side-hidden .side-sec[data-sec="libtags"], body.side-hidden .side-tip { display: none; }
+body.side-hidden .side-sec.collapsed .sec-body { display: block; } /* folded sections still show their icons */
+body.side-hidden .side-head { min-height: 0; height: 1px; margin: 8px 4px; padding: 0; background: var(--line); overflow: hidden; pointer-events: none; }
+body.side-hidden .side-head > * { display: none; }
 @media (max-width: 1000px) { .brand .wordmark { display: none; } } /* room for the sidebar button in narrow windows */
 
 /* narrow windows (down to the 820 px minimum): everything in both bars stays, just tighter */
