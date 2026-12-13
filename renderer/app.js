@@ -296,7 +296,7 @@ function renderRows() {
 
 function refresh({ keepSel = false } = {}) {
   if (S.tab === 'library') S.list = computeLocal();
-  else S.list = S.online.favs ? favItems() : S.online.items;
+  else S.list = S.online.favs ? favItems() : (S.online.query.trim() || S.online.cat) ? S.online.items : []; // no search: just the tiles
   if (!keepSel) { S.sel.clear(); S.cursor = -1; S.anchor = -1; }
   if (S.current && !keepSel) {
     const i = S.list.findIndex((x) => x.id === S.current.id);
@@ -567,7 +567,8 @@ async function searchOnline(reset = true) {
   const key = JSON.stringify([o.sources, o.query.trim(), o.category, o.commercial, o.cat]);
   if (reset && key === o.lastKey && !o.error && (o.loading || o.items.length)) return;
   if (reset) { o.items = []; o.page = 1; o.hasMore = false; o.error = null; o.needsKey = false; $('#list').scrollTop = 0; }
-  if (!o.query.trim() && !o.cat) { o.loading = false; o.lastKey = null; refresh(); return; }
+  // Nothing to search: stop any search still on its way (its late results would land under the tiles).
+  if (!o.query.trim() && !o.cat) { o.seq++; o.items = []; o.loading = false; o.lastKey = null; refresh(); return; }
   if (reset) o.lastKey = key;
   const seq = ++o.seq;
   o.loading = true;
