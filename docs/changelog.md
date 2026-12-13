@@ -1,0 +1,40 @@
+# What's new in Soundbox
+
+<!--
+  Add a section for each new version BEFORE publishing it (Actions → Release → Run workflow).
+  The release on GitHub and the "What's new" part of the website both use it.
+  The website only shows versions that have actually been released.
+
+  Format:
+    ## 1.2.0
+    ### New            (optional subheadings: New, Better, Fixed…)
+    - One line per change, written for the people using Soundbox.
+-->
+
+## 1.1.0
+
+### New
+- **Sound effects and music, sorted for you.** Your library now tells music from sound effects (by folder, file name and genre tag) and sorts both into the same categories as the Online tab.
+- **Pro library names understood.** Files named with UCS codes (`DSGNBram_…`, `AMBUrbn_…`), as used by most professional sound libraries, go straight into the right category.
+- **9 new categories:** Animals & Birds, Human & Voices, Vehicles & Machines, Weapons & Fights, Explosions & Debris, Sci-fi & Magic, and for music Dark & Suspense, Emotional & Piano and Rock & Pop. A **Hide empty** switch hides the ones you don't have sounds for.
+- **Rename and tag your sounds.** Press `F2` to rename a file (its favorite and tags come along) and `T` to add your own tags, which you can search and browse in the sidebar.
+- **Show in Finder / Explorer** with the folder button at the end of every library row.
+- **Favorites for online sounds**, with their own list in the Online sidebar.
+
+### Better
+- **Online sounds start right away**, even after clicking through long recordings (before, the sixth long sound in a row could take 30 seconds).
+- The player shows the time in minutes, seconds and milliseconds, and the waveform as one full-height shape.
+- The length of each sound now sits right before its waveform.
+- Each row's play button shows ⏮ once a sound is under way; both always play from the start.
+
+### Fixed
+- Results no longer show up underneath the categories after you clear the search box.
+
+## 1.0.1
+
+- The Mac download is now signed, so it opens on Apple Silicon Macs (after the one-time **Open Anyway** in System Settings → Privacy & Security).
+
+## 1.0.0
+
+- First release: browse your own sound folders and seven free online libraries in one place, preview every sound with a waveform, and drag it into your editor.
+- Works with DaVinci Resolve, Premiere Pro (through a small panel) and Final Cut Pro, and with any editor by drag & drop.

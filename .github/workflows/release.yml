@@ -1,5 +1,6 @@
 # Builds the Mac and Windows installers and publishes them as a GitHub release.
-# Run it from GitHub: Actions → Release → Run workflow, and type the new version number.
+# First add a "## <version>" section to docs/changelog.md (it becomes the release notes and
+# shows on the website), then: Actions → Release → Run workflow, and type the new version number.
 name: Release
 
 on:
@@ -13,7 +14,33 @@ permissions:
   contents: write
 
 jobs:
+  # Before the 10-minute builds: the version number and its notes must be in order.
+  notes:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the version number
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Use a version like 1.0.1, not '$VERSION'"; exit 1; }
+      - name: Take this version's notes from docs/changelog.md
+        run: |
+          awk -v v="$VERSION" '
+            /^## / { on = ($2 == v || $2 == "v" v); next }
+            on' docs/changelog.md | sed -e '/<!--/,/-->/d' | sed -e '/./,$!d' > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::No notes for $VERSION. Add a '## $VERSION' section to docs/changelog.md (what changed, one line each), commit it, then run this again."
+            exit 1
+          fi
+          cat notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: notes.md
+
   build:
+    needs: notes
     strategy:
       matrix:
         include:
@@ -28,10 +55,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Check the version number
-        shell: bash
-        run: |
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Use a version like 1.0.1, not '$VERSION'"; exit 1; }
       - run: npm ci
       - name: Set the version
         shell: bash
@@ -88,4 +111,4 @@ jobs:
         run: |
           gh release create "v$VERSION" out/Soundbox-mac.dmg out/Soundbox-Windows-Setup.exe \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Soundbox $VERSION" --generate-notes
+            --title "Soundbox $VERSION" --notes-file out/notes.md

@@ -102,6 +102,22 @@ code { font: 13.5px ui-monospace, 'SF Mono', Menlo, Consolas, monospace; backgro
 .copy:hover { color: var(--text); }
 .soon { color: var(--muted); }
 
+/* what's new */
+.news { display: grid; gap: 14px; }
+.release { padding: 24px 26px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+.release header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.release h3 { margin: 0; font-size: 20px; font-weight: 720; font-stretch: var(--w-cond); }
+.release .when { color: var(--dim); font-size: 13.5px; }
+.release .latest { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 650; color: var(--on-accent); background: var(--accent); }
+.release h4 { margin: 16px 0 4px; font-size: 13px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.release ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: 14.5px; }
+.release li { margin: 5px 0; }
+.release li b { color: var(--text); font-weight: 600; }
+.release p { margin: 6px 0 0; color: var(--muted); font-size: 14.5px; }
+.release.older { padding: 18px 26px; }
+.release.older h3 { font-size: 17px; }
+#moreNews { justify-self: start; }
+
 footer { padding: 36px 0 48px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13.5px; }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
 footer a { color: var(--muted); }
@@ -127,6 +143,7 @@ footer a { color: var(--muted); }
       <a href="#features">Features</a>
       <a href="#editors">Editors</a>
       <a href="#install">Install</a>
+      <a href="#news">What's new</a>
       <a href="#donate">Donate</a>
       <a class="gh" href="https://github.com/ImProjectz/SoundBox">GitHub</a>
     </nav>
@@ -204,6 +221,14 @@ footer a { color: var(--muted); }
     </div>
   </section>
 
+  <section id="news">
+    <div class="wrap">
+      <h2>What's new</h2>
+      <p class="sub">Every update, newest first. Installed copies show an <b>Update</b> button when a new version is out.</p>
+      <div id="newsList" class="news"><p class="soon">Loading the update notes…</p></div>
+    </div>
+  </section>
+
   <section id="donate">
     <div class="wrap">
       <h2>Keep Soundbox going</h2>
@@ -245,6 +270,52 @@ footer a { color: var(--muted); }
 </footer>
 
 <script src="donate.js"></script>
+<script>
+// What's new: the notes in changelog.md, for the versions that have actually been released
+// (and their dates), so the list grows with every update without editing this page.
+(function () {
+  const el = document.getElementById('newsList');
+  const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const inline = (t) => esc(t)
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>');
+  function parse(md) {
+    md = md.replace(/<!--[\s\S]*?-->/g, '');
+    const out = []; let cur = null, list = false;
+    const close = () => { if (list) { cur.html += '</ul>'; list = false; } };
+    for (const line of md.split('\n')) {
+      let m;
+      if ((m = /^##\s+v?(\d+\.\d+\.\d+)\s*$/.exec(line))) { if (cur) close(); cur = { v: m[1], html: '' }; out.push(cur); continue; }
+      if (!cur) continue;
+      if ((m = /^###\s+(.+)/.exec(line))) { close(); cur.html += `<h4>${inline(m[1])}</h4>`; continue; }
+      if ((m = /^\s*[-*]\s+(.+)/.exec(line))) { if (!list) { cur.html += '<ul>'; list = true; } cur.html += `<li>${inline(m[1])}</li>`; continue; }
+      if (line.trim()) { close(); cur.html += `<p>${inline(line.trim())}</p>`; }
+    }
+    if (cur) close();
+    return out;
+  }
+  const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  Promise.all([
+    fetch('changelog.md', { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : '')),
+    fetch('https://api.github.com/repos/ImProjectz/SoundBox/releases?per_page=100').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+  ]).then(([md, releases]) => {
+    let notes = parse(md || '');
+    const dates = {};
+    if (Array.isArray(releases)) {
+      for (const r of releases) if (!r.draft && !r.prerelease) dates[String(r.tag_name).replace(/^v/, '')] = r.published_at;
+      notes = notes.filter((n) => dates[n.v]); // not released yet: not shown
+    }
+    if (!notes.length) { el.innerHTML = '<p class="soon">See the <a href="https://github.com/ImProjectz/SoundBox/releases">releases page</a> for every version.</p>'; return; }
+    const card = (n, i) => `<article class="release${i > 0 ? ' older' : ''}"><header><h3>Soundbox ${esc(n.v)}</h3>${i === 0 ? '<span class="latest">Latest</span>' : ''}${dates[n.v] ? `<span class="when">${fmtDate(dates[n.v])}</span>` : ''}</header>${n.html}</article>`;
+    const SHOW = 3;
+    el.innerHTML = notes.slice(0, SHOW).map(card).join('') +
+      (notes.length > SHOW ? `<button class="btn" id="moreNews" type="button">Show ${notes.length - SHOW} older update${notes.length - SHOW > 1 ? 's' : ''}</button>` : '');
+    const more = document.getElementById('moreNews');
+    if (more) more.addEventListener('click', () => { more.insertAdjacentHTML('beforebegin', notes.slice(SHOW).map((n, i) => card(n, i + SHOW)).join('')); more.remove(); });
+  }).catch(() => { el.innerHTML = '<p class="soon">See the <a href="https://github.com/ImProjectz/SoundBox/releases">releases page</a> for every version.</p>'; });
+})();
+</script>
 <script src="vendor/qrcode.js"></script>
 <script>
 // Put the right download first.

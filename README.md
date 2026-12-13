@@ -37,7 +37,10 @@ The first run installs everything automatically (about a minute, needs internet)
 
 ## Publishing a new version
 
-On GitHub, open **Actions → Release → Run workflow**, type the new version number (like `1.0.1`) and click **Run workflow**. About 10 minutes later the Mac and Windows installers are on the [Releases page](https://github.com/ImProjectz/SoundBox/releases), the download links point to them, and installed copies offer the update.
+1. Add a section for the new version to [`docs/changelog.md`](docs/changelog.md): one line per change, written for the people using Soundbox. It becomes the release notes on GitHub and appears under **What's new** on the website once the version is out.
+2. On GitHub, open **Actions → Release → Run workflow**, type the new version number (like `1.1.1`) and click **Run workflow**. If the changelog has no section for that version, it stops straight away and says so.
+
+ About 10 minutes later the Mac and Windows installers are on the [Releases page](https://github.com/ImProjectz/SoundBox/releases), the download links point to them, and installed copies offer the update.
 
 To build an installer on your own computer instead: `npm run dist` (it lands in `dist/`).
 
