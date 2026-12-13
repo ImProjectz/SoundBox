@@ -785,23 +785,29 @@ function applyTheme(theme) {
 }
 function curDuration() { return audio.duration || (curBuffer && curBuffer.duration) || (S.current && S.current.duration) || 0; }
 
-// Filled waveform per channel (left above right for stereo); played part in orange.
-// Shared by the player at the bottom and the preview behind the playing row.
+// The whole sound as one filled waveform (left and right merged, so it reads at full height);
+// the played part in orange.
+function monoPeaks(pk) {
+  if (!pk || pk.chans.length === 1) return pk;
+  if (pk.mono) return pk.mono;
+  const min = new Float32Array(pk.n), max = new Float32Array(pk.n);
+  for (const ch of pk.chans) for (let k = 0; k < pk.n; k++) { if (ch.min[k] < min[k]) min[k] = ch.min[k]; if (ch.max[k] > max[k]) max[k] = ch.max[k]; }
+  return (pk.mono = { n: pk.n, chans: [{ min, max }] });
+}
 function paintWaveform(g, w, h, { pad = 3, playhead = true, bar = C.bar } = {}) {
   const dur = curDuration();
+  const mp = monoPeaks(peaks);
   let peak = 0;
-  if (peaks) for (const ch of peaks.chans) for (let k = 0; k < peaks.n; k++) peak = Math.max(peak, -ch.min[k], ch.max[k]);
+  if (mp) for (const ch of mp.chans) for (let k = 0; k < mp.n; k++) peak = Math.max(peak, -ch.min[k], ch.max[k]);
   const gain = peak ? Math.min(24, 1 / peak) : 1; // same full-height scaling as the list
   const progX = dur ? (audio.currentTime / dur) * w : 0;
-  const top = pad, lanesH = h - pad * 2;
-  const nch = peaks ? peaks.chans.length : 1;
-  const laneH = lanesH / nch;
-  for (let c = 0; c < nch; c++) {
-    const mid = top + laneH * c + laneH / 2;
+  const top = pad, laneH = h - pad * 2;
+  for (let c = 0; c < 1; c++) {
+    const mid = top + laneH / 2;
     const amp = laneH / 2 - 0.5;
-    if (!peaks) { g.fillStyle = C.empty; g.fillRect(0, Math.round(mid) - 0.5, w, 1); continue; }
-    const { min, max } = peaks.chans[c];
-    const n = peaks.n, cols = Math.max(1, Math.round(w));
+    if (!mp) { g.fillStyle = C.empty; g.fillRect(0, Math.round(mid) - 0.5, w, 1); continue; }
+    const { min, max } = mp.chans[c];
+    const n = mp.n, cols = Math.max(1, Math.round(w));
     const lo = new Float32Array(cols);
     const path = new Path2D();
     for (let px = 0; px < cols; px++) {
@@ -831,29 +837,18 @@ function drawWave() {
   g.clearRect(0, 0, w, h);
   paintWaveform(g, w, h);
   if (hoverX != null) { g.fillStyle = C.hover; g.fillRect(hoverX, 0, 1, h); }
-  $('#tCur').textContent = fmtTC(audio.currentTime || 0);
-  $('#tDur').textContent = fmtTC(curDuration());
+  $('#tCur').textContent = fmtMs(audio.currentTime || 0);
+  $('#tDur').textContent = fmtMs(curDuration());
   updateRowProgress();
   drawMeters();
 }
 
-// Timecode like Resolve's viewer, at the frame rate chosen in Settings: HH:MM:SS:FF,
-// or HH:MM:SS;FF for drop-frame (29.97 / 59.94 DF skip frame numbers, not frames).
-const FRAME_RATES = {
-  '23.976': { fps: 24000 / 1001, base: 24 }, '24': { fps: 24, base: 24 }, '25': { fps: 25, base: 25 },
-  '29.97df': { fps: 30000 / 1001, base: 30, df: 2 }, '29.97': { fps: 30000 / 1001, base: 30 }, '30': { fps: 30, base: 30 },
-  '50': { fps: 50, base: 50 }, '59.94df': { fps: 60000 / 1001, base: 60, df: 4 }, '59.94': { fps: 60000 / 1001, base: 60 }, '60': { fps: 60, base: 60 },
-};
-function fmtTC(t) {
-  const r = FRAME_RATES[S.settings.fps] || FRAME_RATES['24'], p = (n) => String(n).padStart(2, '0');
-  let f = Math.floor((t || 0) * r.fps + 1e-6);
-  if (r.df) { // standard drop-frame: skip df frame numbers each minute, except every 10th minute
-    const per10 = r.base * 600 - r.df * 9, perMin = r.base * 60 - r.df;
-    const tens = Math.floor(f / per10), rem = f % per10;
-    f += r.df * 9 * tens + (rem > r.df ? r.df * Math.floor((rem - r.df) / perMin) : 0);
-  }
-  const b = r.base;
-  return `${p(Math.floor(f / (b * 3600)))}:${p(Math.floor(f / (b * 60)) % 60)}:${p(Math.floor(f / b) % 60)}${r.df ? ';' : ':'}${p(f % b)}`;
+// Player time: minutes, seconds and milliseconds, like sound-library apps (0:02.135; 1:02:03.000 past an hour).
+function fmtMs(t) {
+  const ms = Math.max(0, Math.round((t || 0) * 1000));
+  const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, sec = Math.floor(ms / 1000) % 60, f = ms % 1000;
+  const p2 = (n) => String(n).padStart(2, '0');
+  return (h ? `${h}:${p2(m)}` : `${m}`) + `:${p2(sec)}.${String(f).padStart(3, '0')}`;
 }
 
 // L/R peak meters from the decoded audio at the playhead (-60..0 dBFS), with a slow fall.
@@ -1347,10 +1342,10 @@ $('#installPremiere').addEventListener('click', async () => {
   const r = await api.installPremierePanel();
   toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
 });
-const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin', 'fps'];
+const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin'];
 function openSettings() {
   const f = $('#settingsForm');
-  for (const k of SETTING_FIELDS) f.elements[k].value = S.settings[k] || (k === 'fps' ? '24' : '');
+  for (const k of SETTING_FIELDS) f.elements[k].value = S.settings[k] || '';
   f.elements.alwaysOnTop.checked = !!S.settings.alwaysOnTop;
   $('#settings').showModal();
   refreshPremiereStatus();

@@ -138,7 +138,7 @@
       </button>
       <div class="wave-col">
         <canvas id="wave"></canvas>
-        <span class="wave-time" id="tCur">0:00</span><span class="wave-time end" id="tDur">0:00</span>
+        <span class="wave-time" id="tTime"><b id="tCur">0:00.000</b><i>/</i><span id="tDur">0:00.000</span></span>
       </div>
     </div>
     <button class="play" id="playBtn" title="Play / pause (Space)">
@@ -216,21 +216,6 @@
     <fieldset>
       <legend>Editing software</legend>
       <small class="muted">Choose your editor with the button at the bottom left. Drag and drop works with every editor.</small>
-      <label>Timecode frame rate
-        <select name="fps">
-          <option value="23.976">23.976 fps</option>
-          <option value="24">24 fps</option>
-          <option value="25">25 fps</option>
-          <option value="29.97df">29.97 fps drop-frame</option>
-          <option value="29.97">29.97 fps non-drop</option>
-          <option value="30">30 fps</option>
-          <option value="50">50 fps</option>
-          <option value="59.94df">59.94 fps drop-frame</option>
-          <option value="59.94">59.94 fps non-drop</option>
-          <option value="60">60 fps</option>
-        </select>
-        <small>Match your timeline, so the timecode in the player reads the same as in your editor.</small>
-      </label>
       <label>Bin / event name for imports <input name="resolveBin" />
         <small>Where imported sounds go: a bin in Resolve and Premiere, an event in Final Cut Pro.</small></label>
       <div class="host-setting">
