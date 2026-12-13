@@ -1,0 +1,55 @@
+// Illustrations behind the category tiles on the Online tab. Drawn in code (no image files),
+// in the tile's category colour (currentColor), on a 200 × 110 canvas cropped to fit the tile.
+(function (root) {
+  // Small seeded random, so every tile always looks the same.
+  const rnd = (seed) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const op = (o) => `opacity="${o}"`;
+  const S = (d, w = 3, o = 0.8, extra = '') => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${op(o)} ${extra}/>`;
+  const F = (d, o = 0.5) => `<path d="${d}" fill="currentColor" ${op(o)}/>`;
+  const C = (x, y, r, o = 0.5, stroke) => stroke ? `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="currentColor" stroke-width="${stroke}" ${op(o)}/>` : `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor" ${op(o)}/>`;
+  const R = (x, y, w, h, rx = 2, o = 0.5) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="currentColor" ${op(o)}/>`;
+  const stars = (n, seed, x0 = 0, x1 = 200, y0 = 0, y1 = 110, rmax = 1.6) => { const r = rnd(seed); let s = ''; for (let i = 0; i < n; i++) s += C((x0 + r() * (x1 - x0)).toFixed(1), (y0 + r() * (y1 - y0)).toFixed(1), (0.5 + r() * rmax).toFixed(2), (0.25 + r() * 0.5).toFixed(2)); return s; };
+  const wave = (y, amp, len, phase = 0) => { let d = ''; for (let x = -10; x <= 210; x += 4) d += `${x === -10 ? 'M' : 'L'}${x} ${(y + Math.sin((x + phase) / len * Math.PI * 2) * amp).toFixed(1)}`; return d; };
+  const bars = (x, w, gap, hs, base, o = 0.6) => hs.map((h, i) => R(x + i * (w + gap), base - h, w, h, w / 2, o)).join('');
+  const spark = (x, y, r, o = 0.8) => F(`M${x} ${y - r}L${x + r * 0.25} ${y - r * 0.25}L${x + r} ${y}L${x + r * 0.25} ${y + r * 0.25}L${x} ${y + r}L${x - r * 0.25} ${y + r * 0.25}L${x - r} ${y}L${x - r * 0.25} ${y - r * 0.25}Z`, o);
+
+  const ART = {
+    whoosh: () => [S('M-10 70C40 70 70 30 130 34S205 60 215 52', 7, 0.55), S('M-10 84C50 84 90 52 150 54S205 72 215 68', 4, 0.4), S('M-10 58C30 58 60 18 110 18', 3, 0.3), S('M20 96C80 96 120 76 210 82', 2, 0.25)].join(''),
+    impact: () => { let s = ''; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r0 = 16, r1 = i % 2 ? 46 : 70; s += S(`M${150 + Math.cos(a) * r0} ${55 + Math.sin(a) * r0}L${150 + Math.cos(a) * r1} ${55 + Math.sin(a) * r1}`, i % 2 ? 2 : 3.5, i % 2 ? 0.35 : 0.6); } return s + C(150, 55, 12, 0.7) + C(150, 55, 26, 0.35, 2) + C(150, 55, 40, 0.18, 1.5); },
+    riser: () => bars(70, 7, 5, [8, 12, 17, 23, 30, 38, 47, 57, 68, 80, 93], 110, 0.45) + S('M60 92C110 88 150 50 196 6', 3, 0.7) + F('M188 4L200 2L197 14Z', 0.7),
+    drop: () => bars(70, 7, 5, [93, 80, 68, 57, 47, 38, 30, 23, 17, 12, 8], 110, 0.45) + S('M60 6C100 10 150 50 196 96', 3, 0.7) + C(196, 98, 4, 0.7),
+    transition: () => S(wave(40, 18, 120, 0), 4, 0.55) + S(wave(70, 18, 120, 60), 4, 0.35) + S('M150 20L195 55L150 90', 3, 0.6) + S('M130 30L165 55L130 80', 2, 0.3),
+    braam: () => F('M60 55L150 14L150 96Z', 0.35) + F('M150 10L205 -6L205 116L150 100Z', 0.5) + S('M20 55H60', 6, 0.5) + S('M8 40H48M8 70H48', 3, 0.25),
+    pad: () => `<defs><filter id="blurP" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter></defs><g filter="url(#blurP)">${C(140, 50, 34, 0.5)}${C(175, 75, 28, 0.4)}${C(105, 80, 24, 0.35)}${C(170, 28, 18, 0.3)}</g>` + S(wave(80, 6, 200, 0), 2, 0.4),
+    sting: () => spark(150, 50, 26, 0.75) + spark(185, 22, 10, 0.6) + spark(115, 86, 9, 0.5) + spark(190, 86, 6, 0.45) + stars(14, 7, 90, 200, 5, 105),
+    glitch: () => { const r = rnd(11); let s = ''; for (let i = 0; i < 12; i++) s += R((70 + r() * 110).toFixed(0), (6 + i * 8.5).toFixed(0), (12 + r() * 60).toFixed(0), 4, 0, (0.2 + r() * 0.5).toFixed(2)); return s + R(120, 30, 70, 6, 0, 0.75) + R(100, 64, 50, 6, 0, 0.6); },
+    ui: () => R(96, 16, 50, 22, 7, 0.35) + R(152, 16, 40, 22, 7, 0.55) + R(96, 46, 96, 22, 7, 0.25) + R(96, 76, 40, 22, 7, 0.45) + F('M150 74L150 104L158 96L164 108L169 106L163 94L174 94Z', 0.85) + C(176, 87, 9, 0.3, 2),
+    ambience: () => { const hs = [40, 62, 34, 78, 52, 88, 46, 66, 38, 58, 72]; let s = ''; hs.forEach((h, i) => { s += R(60 + i * 13, 110 - h, 12, h, 1, 0.22 + (i % 3) * 0.12); }); const r = rnd(3); for (let i = 0; i < 18; i++) s += R((64 + r() * 136).toFixed(0), (30 + r() * 70).toFixed(0), 2, 2, 0, 0.7); return s + C(176, 18, 8, 0.5); },
+    nature: () => F('M-10 110C40 70 80 84 120 74S180 58 210 70V110Z', 0.3) + F('M40 110C90 84 140 92 210 82V110Z', 0.45) + F('M150 30C170 10 196 12 200 6C202 30 186 52 160 52C152 52 148 44 150 30Z', 0.6) + S('M152 50C160 40 170 32 186 22', 1.5, 0.6) + (() => { let s = ''; for (let i = 0; i < 9; i++) s += S(`M${70 + i * 14} ${8 + (i % 3) * 6}l-5 12`, 1.5, 0.35); return s; })(),
+    animals: () => { const paw = (x, y, o) => C(x, y, 7, o) + C(x - 9, y - 9, 3, o) + C(x - 3, y - 13, 3, o) + C(x + 4, y - 13, 3, o) + C(x + 10, y - 9, 3, o); return paw(110, 88, 0.3) + paw(140, 64, 0.45) + paw(172, 42, 0.65) + S('M150 16q6-6 12 0q6-6 12 0', 2.5, 0.6) + S('M178 28q4-4 8 0q4-4 8 0', 2, 0.45); },
+    foley: () => { const step = (x, y, a, o) => `<g transform="translate(${x} ${y}) rotate(${a})">${F('M-6 -14C-6 -22 6 -22 6 -14C6 -6 4 0 0 0C-4 0 -6 -6 -6 -14Z', o)}${R(-5, 4, 10, 7, 4, o)}</g>`; return step(100, 92, 70, 0.25) + step(124, 72, 70, 0.35) + step(146, 88, 70, 0.45) + step(170, 66, 70, 0.6) + step(192, 82, 70, 0.75); },
+    human: () => F('M118 110V96C104 92 100 80 104 70L98 64L106 58C104 40 116 24 136 24C154 24 166 38 164 56C163 68 156 76 156 86V110Z', 0.45) + S('M172 46a14 14 0 0 1 0 22', 3, 0.6) + S('M180 38a24 24 0 0 1 0 38', 3, 0.45) + S('M188 30a34 34 0 0 1 0 54', 3, 0.3),
+    crowd: () => { let s = ''; const r = rnd(5); for (let row = 0; row < 3; row++) for (let i = 0; i < 9; i++) { const x = 66 + i * 17 + (row % 2) * 8, y = 60 + row * 22, o = (0.18 + row * 0.15).toFixed(2); s += C(x, y - 10 + r() * 3, 6, o) + F(`M${x - 10} ${y + 14}C${x - 10} ${y + 2} ${x + 10} ${y + 2} ${x + 10} ${y + 14}Z`, o); } return s; },
+    vehicles: () => F('M70 110L120 50H140L200 110Z', 0.2) + S('M130 56V64M130 76V88M130 98V110', 3, 0.6) + F('M140 62C142 52 150 48 164 48H184C192 48 198 54 200 62H206V76H134V68Z', 0.55) + C(150, 78, 8, 0.75) + C(186, 78, 8, 0.75) + C(150, 78, 3, 0.3) + C(186, 78, 3, 0.3),
+    weapons: () => C(150, 55, 38, 0.3, 2) + C(150, 55, 24, 0.45, 2) + C(150, 55, 9, 0.7) + S('M150 5V30M150 80V105M100 55H125M175 55H200', 2.5, 0.6),
+    explosion: () => { const r = rnd(9); let s = ''; for (let i = 0; i < 22; i++) { const a = r() * Math.PI * 2, d = 40 + r() * 30; s += R((150 + Math.cos(a) * d).toFixed(0), (60 + Math.sin(a) * d * 0.7).toFixed(0), 3 + r() * 4, 3 + r() * 4, 1, (0.3 + r() * 0.4).toFixed(2)); } return s + C(150, 64, 32, 0.25) + C(132, 58, 22, 0.4) + C(166, 52, 20, 0.45) + C(150, 70, 16, 0.65); },
+    scifi: () => stars(30, 13) + C(150, 56, 26, 0.5) + `<ellipse cx="150" cy="56" rx="52" ry="12" fill="none" stroke="currentColor" stroke-width="3" ${op(0.6)} transform="rotate(-18 150 56)"/>` + spark(92, 24, 6, 0.6),
+    tech: () => { let s = ''; const lines = ['M70 20H120V50H160', 'M70 50H100V80H140V96', 'M110 8V30H180', 'M150 80H200', 'M170 30V70H200', 'M86 96H120V66']; lines.forEach((d, i) => { s += S(d, 2, 0.35 + (i % 3) * 0.15); }); [[160, 50], [140, 96], [180, 30], [150, 80], [170, 70], [120, 66], [100, 80], [120, 20]].forEach(([x, y]) => { s += C(x, y, 4, 0.75); }); return s + R(126, 36, 28, 28, 4, 0.3); },
+    cartoon: () => S('M150 100C120 98 180 88 150 84S120 70 150 66S180 52 150 48S120 34 150 30', 4, 0.6) + C(150, 22, 10, 0.55) + spark(108, 30, 9, 0.6) + spark(188, 46, 8, 0.5) + S('M96 70l12 6M98 86l12-2', 3, 0.45),
+    meme: () => R(98, 12, 64, 40, 14, 0.4) + F('M112 50L106 64L126 50Z', 0.4) + R(130, 58, 66, 42, 14, 0.6) + F('M182 98L190 110L170 98Z', 0.6) + C(150, 76, 3, 0.95) + C(172, 76, 3, 0.95) + S('M148 86q12 9 26 0', 3, 0.95) + S('M118 30h28M118 38h18', 3, 0.7),
+    'm-cinematic': () => F('M200 0L120 110H200Z', 0.12) + F('M200 0L160 110H200Z', 0.18) + (() => { let s = R(70, 30, 140, 50, 3, 0.35); for (let i = 0; i < 9; i++) s += R(74 + i * 15, 34, 8, 6, 1, 0.7) + R(74 + i * 15, 70, 8, 6, 1, 0.7); return s + R(80, 44, 34, 22, 2, 0.45) + R(122, 44, 34, 22, 2, 0.6) + R(164, 44, 34, 22, 2, 0.45); })(),
+    'm-dark': () => F('M168 18A24 24 0 1 0 186 58A20 20 0 1 1 168 18Z', 0.6) + S(wave(80, 4, 70, 0), 6, 0.2) + S(wave(92, 4, 90, 40), 6, 0.3) + S(wave(104, 4, 80, 20), 6, 0.4) + stars(10, 17, 60, 200, 4, 60, 1),
+    'm-emotional': () => { let s = ''; for (let i = 0; i < 10; i++) s += R(60 + i * 14, 58, 12, 52, 2, 0.35); for (const i of [0, 1, 3, 4, 5, 7, 8]) s += R(69 + i * 14, 58, 8, 30, 1.5, 0.75); return s + F('M160 40l-2-2c-8-7-13-11-13-17 0-5 4-9 9-9 3 0 5 1 6 3 1-2 3-3 6-3 5 0 9 4 9 9 0 6-5 10-13 17z', 0.75); },
+    'm-upbeat': () => { let s = C(170, 30, 16, 0.65); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; s += S(`M${170 + Math.cos(a) * 22} ${30 + Math.sin(a) * 22}L${170 + Math.cos(a) * 32} ${30 + Math.sin(a) * 32}`, 2.5, 0.55); } const r = rnd(21); for (let i = 0; i < 20; i++) s += `<rect x="${(70 + r() * 120).toFixed(0)}" y="${(50 + r() * 55).toFixed(0)}" width="5" height="9" rx="1.5" fill="currentColor" ${op((0.3 + r() * 0.5).toFixed(2))} transform="rotate(${(r() * 180).toFixed(0)} ${(70 + r() * 120).toFixed(0)} ${(50 + r() * 55).toFixed(0)})"/>`; return s; },
+    'm-chill': () => C(150, 62, 42, 0.55) + C(150, 62, 34, 0.25, 1) + C(150, 62, 26, 0.25, 1) + C(150, 62, 18, 0.25, 1) + C(150, 62, 10, 0.8) + C(150, 62, 2.5, 0.2) + S('M186 18c-6 6 6 10 0 16M196 12c-6 6 6 10 0 16', 2.5, 0.4),
+    'm-ambient': () => `<defs><linearGradient id="ambG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity="0"/><stop offset="1" stop-color="currentColor" stop-opacity=".45"/></linearGradient></defs><rect x="0" y="40" width="200" height="70" fill="url(#ambG)"/>` + C(150, 58, 18, 0.55) + S(wave(70, 3, 120, 0), 2, 0.5) + S(wave(82, 3, 140, 30), 2, 0.4) + S(wave(94, 3, 110, 60), 2, 0.3),
+    'm-electronic': () => { let s = ''; for (let i = 0; i < 8; i++) s += S(`M${60 + i * 20} 110L${100 + i * 14} 66`, 1, 0.25); for (let i = 0; i < 4; i++) s += S(`M60 ${74 + i * 12}H200`, 1, 0.2); return s + bars(96, 8, 5, [30, 52, 40, 64, 46, 72, 38, 58], 62, 0.7); },
+    'm-acoustic': () => C(150, 66, 26, 0.55, 5) + C(150, 66, 15, 0.7) + (() => { let s = ''; for (let i = 0; i < 6; i++) s += S(`M60 ${56 + i * 4}H210`, 1.2, 0.35 + i * 0.06); return s; })() + R(186, 50, 14, 32, 3, 0.4),
+    'm-rock': () => R(96, 18, 64, 84, 6, 0.3) + C(128, 46, 18, 0.55, 3) + C(128, 46, 7, 0.65) + C(128, 82, 12, 0.45, 3) + C(128, 82, 4, 0.6) + F('M178 6L160 54H174L162 104L196 44H180L192 6Z', 0.75),
+  };
+
+  root.tileArt = (id) => {
+    const draw = ART[id];
+    return draw ? `<svg class="tile-art" viewBox="0 0 200 110" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">${draw()}</svg>` : '';
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
