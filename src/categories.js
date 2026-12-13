@@ -80,6 +80,10 @@ const CATEGORIES = [
   { id: 'cartoon', ovq: 'cartoon', name: 'Comedy & Cartoon', kind: 'sfx', short: true, maxDur: 8,
     terms: ['cartoon', 'toon', 'boing', 'slide whistle', 'comedy', 'funny', 'squeak', 'honk', 'record scratch', 'fart', 'toy'],
     tags: ['cartoon', 'comedy', 'boing', 'funny', 'squeak'] },
+  { id: 'meme', ovq: 'meme', name: 'Memes & Reactions', kind: 'sfx', short: true, maxDur: 10,
+    terms: ['meme', 'bruh', 'oof', 'airhorn', 'air horn', 'mlg', 'vine boom', 'vine', 'sad trombone', 'trombone', 'wah wah', 'record scratch', 'scratch',
+      'fail', 'ding ding', 'reaction', 'troll', 'bonk', 'yeet', 'dun dun', 'dramatic', 'awkward', 'cricket chirp', 'emotional damage', 'sus'],
+    tags: ['meme', 'airhorn', 'fail', 'sad-trombone', 'record-scratch', 'reaction'] },
 
   // ---------- music ----------
   { id: 'm-cinematic', ovq: 'cinematic', name: 'Cinematic & Epic', kind: 'music',

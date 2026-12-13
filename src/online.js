@@ -417,6 +417,7 @@ const ORDER = ['freesound', 'jamendo', 'xenocanto', 'europeana', 'internetarchiv
 // Does this source make sense for what's being searched?
 function fits(src, q) {
   const kind = kindOf(q), cat = q.cat;
+  if (src === 'nasa' && cat && cat.id === 'meme') return false; // mission audio: no memes there
   if (src === 'freesound' || src === 'nasa') return kind !== 'music';
   if (src === 'jamendo') return kind !== 'sfx';
   if (src === 'xenocanto') return kind !== 'music' && (!cat || cat.id === 'nature' || cat.id === 'animals'); // birds & wildlife

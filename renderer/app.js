@@ -90,7 +90,7 @@ const CAT_COLORS = {
   whoosh: '#1fa5a0', impact: '#e8731a', riser: '#d9ab1c', drop: '#3f74c9', transition: '#9a63c9', braam: '#a8673d',
   pad: '#c4609f', ambience: '#7d9a2f', glitch: '#e27fbd', ui: '#4e9ee2', sting: '#efa547', foley: '#b8a07c',
   nature: '#4fa26b', crowd: '#c99a6a', cartoon: '#98c23a', tech: '#8e6c4c',
-  animals: '#2f8f6f', human: '#d4826b', vehicles: '#6b7f99', weapons: '#b5473a', explosion: '#e0533f', scifi: '#33b5c9',
+  meme: '#e9c21b', animals: '#2f8f6f', human: '#d4826b', vehicles: '#6b7f99', weapons: '#b5473a', explosion: '#e0533f', scifi: '#33b5c9',
   'm-cinematic': '#3a5fae', 'm-dark': '#6a58a8', 'm-emotional': '#c9708a', 'm-upbeat': '#efa547', 'm-chill': '#7a8fd6',
   'm-ambient': '#5c9ea8', 'm-electronic': '#b45ad1', 'm-acoustic': '#b8834f', 'm-rock': '#e06d4a',
 };
@@ -124,6 +124,7 @@ const CAT_ICONS = {
   "m-dark": "<path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.8\"/>",
   "m-emotional": "<path d=\"M12 20l-1.2-1.1C6.1 14.8 3.2 12.2 3.2 8.9 3.2 6.3 5.3 4.3 7.9 4.3c1.5 0 2.9.7 4.1 1.8 1.2-1.1 2.6-1.8 4.1-1.8 2.6 0 4.7 2 4.7 4.6 0 3.3-2.9 5.9-7.6 10z\"/>",
   "m-rock": "<rect x=\"9\" y=\"3\" width=\"6\" height=\"11\" rx=\"3\"/><path d=\"M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7\"/>",
+  "meme": "<path d=\"M4 4.5h16a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H10l-4.5 3.5V16H4a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z\"/><path d=\"M9 8.5v3M15 8.5v3\" stroke-width=\"2.2\"/><path d=\"M8.5 13.2c.9.6 2.1.9 3.5.9s2.6-.3 3.5-.9\"/>",
   "all-sfx": "<path d=\"M3 12h2M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0\"/>",
   "all-music": "<path d=\"M9 18V5l11-2v13\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><circle cx=\"17\" cy=\"16\" r=\"3\"/>",
   "m-cinematic": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7.5 4v16M16.5 4v16M3 9h4.5M3 15h4.5M16.5 9H21M16.5 15H21\"/>",

@@ -11,6 +11,17 @@
     - One line per change, written for the people using Soundbox.
 -->
 
+## 1.2.0
+
+### New
+- **Memes & Reactions:** a new category for airhorns, sad trombones, record scratches, "bruh" and other meme sounds, from Freesound, Openverse and Internet Archive. Every result shows its licence, and **Commercial-safe** hides the ones you can't use in paid work. Your own files with meme names (like *Vine Boom.mp3*) are sorted into it too.
+
+### Better
+- **Timecode is back** in the player's bottom corners, at your timeline's frame rate. Turn it off or change the frame rate in Settings → Editing software. The length now also shows at the top right of the waveform.
+- **Dragging on a waveform plays** from where you let go.
+- The Online tab's licence column is narrower: licence and source are stacked.
+- A normal pointer over waveforms, instead of the crosshair.
+
 ## 1.1.0
 
 ### New
