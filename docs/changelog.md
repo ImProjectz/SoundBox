@@ -21,6 +21,7 @@
 - **Illustrated category tiles** on the Online tab: each category shows its subject in its colour, with the shape of its sound drawn underneath (an impact's spike, a riser's crescendo, the tick of footsteps).
 - **Settings close when you click outside them** (or press Esc). If you changed something, or typed an API key, Soundbox asks first: keep editing, discard, or save.
 - **Resize the sidebar** by dragging its right edge (double-click the edge to reset). Drag it almost shut to collapse it to icons.
+- **All sound effects** and **All music** stand out a little more in the sidebar, above their categories.
 - **Collapse the sidebar** to a strip of icons with the button at the top left (or `⌘\` / `Ctrl+\`), to give the list more room. Hovering an icon shows its name, colour and count straight away, and the label follows along as you scroll the icons. Soundbox remembers it.
 - **Timecode is back** in the player's bottom corners, at your timeline's frame rate. Turn it off or change the frame rate in Settings → Editing software. The length now also shows at the top right of the waveform.
 - **Dragging on a waveform plays** from where you let go.
