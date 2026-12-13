@@ -358,7 +358,7 @@ body.scrubbing, body.scrubbing #wave, body.scrubbing .thumb { cursor: ew-resize;
 
 /* Narrower windows: shorter details, then no Media Pool button (still on right-click and I),
    then the drag chip's text. */
-@media (max-width: 1400px) { .now { width: 190px; } #poolBtn { display: none; } }
+@media (max-width: 1400px) { .now { width: 190px; } }
 @media (max-width: 1240px) { .now { width: 170px; } #vol { width: 70px; } }
 @media (max-width: 1020px) { .now { width: 130px; } .drag-chip .chip-text { display: none; } .player { gap: 12px; } }
 
@@ -814,3 +814,14 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .side-tip-pop small { color: var(--dim); font-size: 11px; }
 .side-tip-pop.on b { color: var(--accent-2); }
 @keyframes sideTipIn { from { opacity: 0; transform: translateX(-3px); } to { opacity: 1; transform: none; } }
+
+/* Drag, Import, Playhead: text in wide windows, icons in narrow ones (hover explains each) */
+.icon-able { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.icon-able .b-ic { display: none; flex: none; }
+@media (max-width: 1240px) {
+  .icon-able .b-ic { display: block; }
+  .icon-able .b-txt { display: none; }
+  .player .icon-able { width: 38px; height: 34px; padding: 0; }
+  .player .drag-chip .chip-text { display: none; }
+  .player .drag-chip { width: 38px; height: 34px; justify-content: center; padding: 0; }
+}

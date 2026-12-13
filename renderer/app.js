@@ -1268,7 +1268,7 @@ function applyHost() {
   const where = h.id === 'resolve' ? `Resolve's Media Pool, in a bin called "${bin}"` : h.id === 'fcp' ? `Final Cut, in an event called "${bin}"` : `${h.short}, in a bin called "${bin}"`;
   $('#hostBtn').title = `Editor: ${h.name}. Click to choose which editing program Soundbox sends sounds to.`;
   $('#dragChip').title = `Drag: drag the selected sound onto ${h.short}'s timeline or into a bin (works with any editor). Online sounds are saved first.`;
-  $('#poolBtn').hidden = !h.import; $('#poolBtn').textContent = h.import || '';
+  $('#poolBtn').hidden = !h.import; $('#poolText').textContent = h.import || '';
   $('#poolBtn').title = `Import (I): adds the selected sounds to ${where}.`;
   $('#headBtn').hidden = !h.playhead;
   $('#headBtn').title = `Playhead (P): places the selected sound at ${h.short}'s playhead, on the first free audio track.`;
