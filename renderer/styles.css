@@ -318,7 +318,7 @@ body:not(.tab-online) .online-only { display: none; }
 #restartBtn { flex: none; width: 34px; height: 34px; }
 #restartBtn:disabled { opacity: .35; cursor: default; }
 .wave-col { flex: 1; min-width: 0; position: relative; }
-#wave { width: 100%; height: 76px; display: block; cursor: crosshair; border-radius: 6px; background: var(--wave-bg); }
+#wave { width: 100%; height: 76px; display: block; cursor: pointer; border-radius: 6px; background: var(--wave-bg); }
 /* position / length sit inside the waveform, top left */
 .wave-time {
   position: absolute; top: 4px; left: 5px; pointer-events: none;
@@ -490,7 +490,7 @@ dialog label:has(.src-status) { position: relative; }
 
 
 /* ---------- waveform column: click to play from a point, drag to scrub ---------- */
-.thumb { position: relative; height: 30px; cursor: crosshair; border-radius: 4px; }
+.thumb { position: relative; height: 30px; cursor: pointer; border-radius: 4px; }
 .thumb svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .thumb .tw-base { fill: var(--thumb-bar); }
 .row:hover .thumb .tw-base { fill: var(--thumb-bar-hover); }
@@ -729,3 +729,8 @@ dialog select:focus { border-color: var(--accent); }
 .row .dur { text-align: right; padding-right: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; font-stretch: var(--w-wide); font-size: 13px; color: var(--text); }
 .h-dur { display: flex; justify-content: flex-end; padding-right: 10px; white-space: nowrap; }
 .row .meta .meta2 { margin-top: 0; }
+
+/* Online: licence above source, in a narrow column */
+.lic-stack .meta2 { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; line-height: 1.3; }
+.lic-stack .meta2 .lic { margin-right: 0; }
+.lic-stack .meta2 .src { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }

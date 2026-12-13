@@ -220,7 +220,7 @@ function computeLocal() {
 // Name | waveform (click to play from there, drag to scrub) | compact details on the right
 const COLS = {
   library: { cols: '22px minmax(170px,1.05fr) 62px minmax(120px,1fr) 150px 34px' },
-  online: { cols: 'minmax(190px,1.05fr) 62px minmax(120px,1fr) 150px 70px' },
+  online: { cols: 'minmax(190px,1.05fr) 62px minmax(120px,1fr) 108px 70px' },
 };
 
 function sortBtn(label, key) {
@@ -257,7 +257,7 @@ function rowHtml(it, i) {
     <div class="cell"><div class="nm">${esc(it.title)}</div><div class="sub">${esc(it.creator || 'Unknown')}${it.tags && it.tags.length ? '<span class="tags">' + esc(it.tags.slice(0, 4).join(', ')) + '</span>' : ''}</div></div>
     <div class="dur">${fmtDur(it.duration)}</div>
     ${thumbHtml(it, !!cur)}
-    <div class="meta"><div class="meta2"><span class="lic ${licClass(it)}" title="${esc(it.licenseUrl)}">${esc(it.license)}</span><span class="src" title="${esc(it.sourceLabel)}">${esc(it.sourceLabel.replace(/^Openverse · /, ''))}</span></div></div>
+    <div class="meta lic-stack"><div class="meta2"><span class="lic ${licClass(it)}" title="${esc(it.licenseUrl)}">${esc(it.license)}</span><span class="src" title="${esc(it.sourceLabel)}">${esc(it.sourceLabel.replace(/^Openverse · /, ''))}</span></div></div>
     <div class="acts"><button class="dl${done ? ' done' : ''}" data-act="download" title="${done ? esc(REVEAL_LABEL) : busy ? 'Saving…' : 'Save to your downloads folder'}">${done ? DL_DONE : busy ? DL_BUSY : DL_ICON}</button><button class="star${S.onlineFavs.has(it.id) ? ' on' : ''}" data-act="fav" title="Favorite (F)">${S.onlineFavs.has(it.id) ? '★' : '☆'}</button></div>
   </div>`;
 }
