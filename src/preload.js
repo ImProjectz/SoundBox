@@ -36,7 +36,7 @@ contextBridge.exposeInMainWorld('api', {
   installPremierePanel: () => ipcRenderer.invoke('premiere:install'),
   premiereStatus: () => ipcRenderer.invoke('premiere:status'),
   on: (channel, fn) => {
-    const allowed = ['library:progress', 'library:meta', 'thumbs:ready'];
+    const allowed = ['library:progress', 'library:meta', 'thumbs:ready', 'window:fullscreen'];
     if (!allowed.includes(channel)) return;
     ipcRenderer.on(channel, (_e, data) => fn(data));
   },

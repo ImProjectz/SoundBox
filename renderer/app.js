@@ -2071,6 +2071,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // Background updates from main
+api.on('window:fullscreen', (on) => document.body.classList.toggle('fullscreen', !!on));
 api.on('library:progress', (p) => { S.scanning = p; renderStatus(); if (!S.list.length) renderEmpty(); });
 api.on('library:meta', (batch) => {
   let regroup = false;

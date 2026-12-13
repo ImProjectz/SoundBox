@@ -283,6 +283,9 @@ function createWindow() {
     minHeight: 520,
     backgroundColor: '#18181b',
     title: 'Soundbox',
+    // macOS: no separate title bar; Soundbox's own top bar is the title bar, with the
+    // close / minimise / full-screen buttons at its left, centred in its 48 px height.
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 16, y: 17 } } : {}),
     alwaysOnTop: !!s.settings.alwaysOnTop,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -292,6 +295,9 @@ function createWindow() {
     },
   });
   win.setMenuBarVisibility(false);
+  // Full screen hides the window buttons: the top bar then takes their space.
+  win.on('enter-full-screen', () => send('window:fullscreen', true));
+  win.on('leave-full-screen', () => send('window:fullscreen', false));
   const wc = win.webContents;
   let reloaded = false;
   wc.on('render-process-gone', (_e, d) => {

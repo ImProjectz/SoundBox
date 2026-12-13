@@ -863,3 +863,11 @@ body.side-hidden .nav-item.kind-item { min-height: 38px; }
 .tile.art:hover { border-color: color-mix(in srgb, var(--clip) 60%, var(--line)); transform: translateY(-1px); box-shadow: 0 8px 22px color-mix(in srgb, var(--clip) 18%, transparent); }
 .tile.art:hover .tile-art { transform: scale(1.06); }
 @media (prefers-reduced-motion: reduce) { .tile.art, .tile.art .tile-art { transition: none; } .tile.art:hover, .tile.art:hover .tile-art { transform: none; } }
+
+/* macOS: the top bar is the window's title bar; room for the close / minimise / full-screen buttons */
+body.os-darwin .topbar { padding-left: 84px; }
+body.os-darwin.fullscreen .topbar { padding-left: 12px; }
+@media (max-width: 900px) { /* the window buttons take 72 px of the bar: a little tighter here */
+  body.os-darwin:not(.fullscreen) .src-dd-btn { width: 120px; }
+  body.os-darwin:not(.fullscreen) #catSeg button { padding-left: 8px; padding-right: 8px; }
+}

@@ -17,6 +17,7 @@
 - **Memes & Reactions:** a new category for airhorns, sad trombones, record scratches, "bruh" and other meme sounds, from Freesound, Openverse and Internet Archive. Every result shows its licence, and **Commercial-safe** hides the ones you can't use in paid work. Your own files with meme names (like *Vine Boom.mp3*) are sorted into it too.
 
 ### Better
+- **On Mac, one bar at the top:** the separate title bar is gone; the window buttons sit in Soundbox's own top bar, next to the logo.
 - **Illustrated category tiles** on the Online tab: each category shows its subject in its colour, with the shape of its sound drawn underneath (an impact's spike, a riser's crescendo, the tick of footsteps).
 - **Settings close when you click outside them** (or press Esc). If you changed something, or typed an API key, Soundbox asks first: keep editing, discard, or save.
 - **Resize the sidebar** by dragging its right edge (double-click the edge to reset). Drag it almost shut to collapse it to icons.
