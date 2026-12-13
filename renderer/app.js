@@ -857,8 +857,29 @@ function drawWave() {
   if (hoverX != null) { g.fillStyle = C.hover; g.fillRect(hoverX, 0, 1, h); }
   $('#tCur').textContent = fmtMs(audio.currentTime || 0);
   $('#tDur').textContent = fmtMs(curDuration());
+  if (S.settings.showTimecode !== false) { $('#tcCur').textContent = fmtTC(audio.currentTime || 0); $('#tcDur').textContent = fmtTC(curDuration()); }
   updateRowProgress();
   drawMeters();
+}
+
+// Timecode like Resolve's viewer, at the frame rate chosen in Settings: HH:MM:SS:FF,
+// or HH:MM:SS;FF for drop-frame (29.97 / 59.94 DF skip frame numbers, not frames).
+const FRAME_RATES = {
+  '23.976': { fps: 24000 / 1001, base: 24 }, '24': { fps: 24, base: 24 }, '25': { fps: 25, base: 25 },
+  '29.97df': { fps: 30000 / 1001, base: 30, df: 2 }, '29.97': { fps: 30000 / 1001, base: 30 }, '30': { fps: 30, base: 30 },
+  '50': { fps: 50, base: 50 }, '59.94df': { fps: 60000 / 1001, base: 60, df: 4 }, '59.94': { fps: 60000 / 1001, base: 60 }, '60': { fps: 60, base: 60 },
+};
+function applyTimecode() { document.body.classList.toggle('show-tc', S.settings.showTimecode !== false); drawWave(); }
+function fmtTC(t) {
+  const r = FRAME_RATES[S.settings.fps] || FRAME_RATES['24'], p = (n) => String(n).padStart(2, '0');
+  let f = Math.floor((t || 0) * r.fps + 1e-6);
+  if (r.df) { // standard drop-frame: skip df frame numbers each minute, except every 10th minute
+    const per10 = r.base * 600 - r.df * 9, perMin = r.base * 60 - r.df;
+    const tens = Math.floor(f / per10), rem = f % per10;
+    f += r.df * 9 * tens + (rem > r.df ? r.df * Math.floor((rem - r.df) / perMin) : 0);
+  }
+  const b = r.base;
+  return `${p(Math.floor(f / (b * 3600)))}:${p(Math.floor(f / (b * 60)) % 60)}:${p(Math.floor(f / b) % 60)}${r.df ? ';' : ':'}${p(f % b)}`;
 }
 
 // Player time: minutes, seconds and milliseconds, like sound-library apps (0:02.135; 1:02:03.000 past an hour).
@@ -1359,11 +1380,12 @@ $('#installPremiere').addEventListener('click', async () => {
   const r = await api.installPremierePanel();
   toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
 });
-const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin'];
+const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin', 'fps'];
 function openSettings() {
   const f = $('#settingsForm');
-  for (const k of SETTING_FIELDS) f.elements[k].value = S.settings[k] || '';
+  for (const k of SETTING_FIELDS) f.elements[k].value = S.settings[k] || (k === 'fps' ? '24' : '');
   f.elements.alwaysOnTop.checked = !!S.settings.alwaysOnTop;
+  f.elements.showTimecode.checked = S.settings.showTimecode !== false;
   $('#settings').showModal();
   refreshPremiereStatus();
   checkSourceStatus('openverse');
@@ -1411,8 +1433,10 @@ $('#settings').addEventListener('close', async () => {
   const patch = {};
   for (const k of SETTING_FIELDS) patch[k] = f.elements[k].value.trim();
   patch.alwaysOnTop = f.elements.alwaysOnTop.checked;
+  patch.showTimecode = f.elements.showTimecode.checked;
   const dlChanged = patch.downloadDir !== S.settings.downloadDir;
   S.settings = await api.setSettings(patch);
+  applyTimecode();
   drawWave(); // timecode in the new frame rate
   renderSources();
   toast('Settings saved', 'ok');
@@ -1941,6 +1965,7 @@ async function startApp() {
   S.sep = cfg.platform === 'win32' ? '\\' : '/';
   document.body.classList.add('os-' + cfg.platform);
   applyTheme(S.settings.theme);
+  applyTimecode();
   loadHosts();
   audio.volume = S.settings.volume ?? 0.8;
   $('#vol').value = audio.volume;

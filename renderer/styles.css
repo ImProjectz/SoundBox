@@ -326,9 +326,12 @@ body:not(.tab-online) .online-only { display: none; }
   color: var(--text); background: color-mix(in srgb, var(--wave-bg) 78%, transparent);
   font-variant-numeric: tabular-nums;
 }
-.wave-time b { font-weight: 600; }
-.wave-time i { font-style: normal; color: var(--dim); margin: 0 5px; }
-.wave-time #tDur { color: var(--muted); }
+.wave-time.end { left: auto; right: 5px; }
+#tCur { font-weight: 600; }
+#tDur { color: var(--muted); }
+/* timecode (optional, Settings): bottom corners */
+.wave-time.tc { top: auto; bottom: 4px; color: var(--muted); display: none; }
+body.show-tc .wave-time.tc { display: block; }
 body.scrubbing, body.scrubbing #wave, body.scrubbing .thumb { cursor: ew-resize; }
 
 .pcontrols { display: flex; align-items: center; gap: 6px; flex: none; color: var(--muted); }

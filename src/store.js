@@ -24,6 +24,7 @@ const defaults = (docs) => ({
     theme: 'dark',
     hideEmptyCats: false,
     fps: '24',
+    showTimecode: true,
     host: 'resolve',
     sources: 'all',
   },
