@@ -10,6 +10,7 @@
 <body>
 <div id="app">
   <header class="topbar">
+    <button class="icon-btn side-btn" id="sideBtn" type="button" aria-controls="sidebar" aria-expanded="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9.5 4.5v15"/><path class="side-fill" d="M4.2 5.7h4.1v12.6H4.2z" stroke="none"/></svg></button>
     <div class="brand" title="Soundbox · sound browser for video editors">
       <svg viewBox="0 0 24 24" width="18" height="18"><path d="M3 12h2M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
       <span class="wordmark">Soundbox</span>
@@ -51,7 +52,7 @@
     </button>
   </header>
 
-  <aside class="sidebar">
+  <aside class="sidebar" id="sidebar">
     <section id="libSide">
       <div class="nav">
         <button class="nav-item active" data-view="all">
@@ -122,6 +123,7 @@
         <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Previous / next sound</dd>
         <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Nudge 1 s (with Shift: 5 s)</dd>
         <dt><kbd>/</kbd></dt><dd>Search</dd>
+        <dt><kbd class="mod-key">⌘</kbd> <kbd>\</kbd></dt><dd>Show / hide the sidebar</dd>
         <dt><kbd>F</kbd></dt><dd>Favorite</dd>
         <dt><kbd>F2</kbd></dt><dd>Rename (Library)</dd>
         <dt><kbd>T</kbd></dt><dd>Tags (Library)</dd>

@@ -1738,6 +1738,21 @@ $('#moreMenu').addEventListener('click', (e) => {
   })[b.dataset.act]?.();
 });
 
+// ---------- sidebar: hide / show (remembered on this computer) ----------
+const SIDE_KEY = 'soundbox.sidebarHidden';
+const MOD_KEY = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+';
+function toggleSidebar(hide = !document.body.classList.contains('side-hidden')) {
+  document.body.classList.toggle('side-hidden', hide);
+  const b = $('#sideBtn');
+  b.setAttribute('aria-expanded', String(!hide));
+  b.title = `${hide ? 'Show' : 'Hide'} the sidebar (${MOD_KEY}\\)`;
+  try { localStorage.setItem(SIDE_KEY, hide ? '1' : '0'); } catch {}
+  requestAnimationFrame(() => { renderRows(); drawWave(); }); // the list just got wider or narrower
+}
+$('#sideBtn').addEventListener('click', () => toggleSidebar());
+$$('.mod-key').forEach((k) => (k.textContent = MOD_KEY.replace('+', '')));
+{ let hidden = false; try { hidden = localStorage.getItem(SIDE_KEY) === '1'; } catch {} toggleSidebar(hidden); }
+
 // ---------- rename & tags ----------
 // A small text box laid over the row; Enter saves, Escape cancels, clicking away saves.
 let inlineBox = null;
@@ -1903,6 +1918,7 @@ document.addEventListener('keydown', (e) => {
   if (k === '/' || (mod && k.toLowerCase() === 'f')) { e.preventDefault(); $('#q').focus(); $('#q').select(); return; }
   if (mod && k.toLowerCase() === 'a') { e.preventDefault(); S.sel = new Set(S.list.map((_, i) => i)); renderRows(); renderStatus(); return; }
   if (mod && k === ',') { e.preventDefault(); openSettings(); return; }
+  if (mod && k === '\\') { e.preventDefault(); toggleSidebar(); return; }
   if (mod && k === '1') { e.preventDefault(); setTab('library'); return; }
   if (mod && k === '2') { e.preventDefault(); setTab('online'); return; }
   if (mod) return;
