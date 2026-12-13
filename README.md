@@ -91,6 +91,7 @@ npm start
 - Each row shows sample rate, bit depth and channels. Files that aren't 48 kHz (the usual video timeline rate) are shown in amber, since your editor will resample them.
 - Categories are colour-coded with Resolve's clip colours (teal whooshes, orange impacts, yellow risers…), shown as a coloured edge on each row.
 - ★ favorites, sort by name, length or date. The index refreshes on every launch, or with **↻**.
+- **Rename** a sound (right-click → Rename, or `F2`): the file itself is renamed, its extension stays, and its favorite, tags and licence file come along. **Tags** (right-click → Edit tags, or `T`) are your own labels, kept by Soundbox without changing the audio files: they show on the row, are found by the search box, and get their own **Tags** list in the sidebar. The folder icon at the right of each row shows the file in Finder / File Explorer.
 - **Sound effects and music** are told apart automatically, and sorted into the same categories as the Online tab (22 for sound effects, 9 for music). Soundbox looks at the folder a file is in (a folder called *Music*, *Songs* or *Tracks* means music; *SFX*, *Foley* or *Ambience* means sound effects), the file name (*120bpm*, *Full Mix*, *Instrumental* mean music) and the genre tag inside the file. Files from pro libraries named with **UCS** codes (*DSGNBram_…*, *AMBUrbn_…*, the Universal Category System) are filed exactly. Use **SFX / Music / All** at the top to filter, or pick a category in the sidebar. Click *Find more … online* in the status bar to jump to the same category online.
 
 **Online tab: free sounds & music**
@@ -138,6 +139,8 @@ Tip: turn on **Keep window on top** in Settings to float the browser over your e
 | `/` or `Ctrl/⌘+F` | Search |
 | `↑ ↓` (Shift to extend) | Browse (auto-plays) |
 | `Space` / `Enter` (or ⏮ left of the waveform) | Play-pause / play from the start |
+| `F2` | Rename the selected sound (Library: renames the file; favorites and tags follow) |
+| `T` | Edit its tags (Library; with several selected: add tags to all) |
 | `Backspace` in an empty search box | Remove the category you're browsing |
 | Click the playing sound | Pause / resume |
 | Drag in a waveform (in a row or at the bottom) | Scrub (you hear the sound under the cursor) |

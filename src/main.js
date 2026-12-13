@@ -372,7 +372,7 @@ app.on('will-quit', () => { if (thumbs.dirty && thumbs.file) writeThumbs(); });
 // ---------- IPC ----------
 ipcMain.handle('config:get', () => {
   const s = store.get();
-  return { settings: s.settings, folders: s.folders, favorites: s.favorites, downloads: s.downloads, downloadInfo: s.downloadInfo || {}, onlineFavorites: onlineFavs(), platform: process.platform, categories: CATEGORIES, donateUrl: DONATE_URL };
+  return { settings: s.settings, folders: s.folders, favorites: s.favorites, downloads: s.downloads, downloadInfo: s.downloadInfo || {}, tags: s.tags || {}, onlineFavorites: onlineFavs(), platform: process.platform, categories: CATEGORIES, donateUrl: DONATE_URL };
 });
 
 ipcMain.handle('settings:set', async (_e, patch) => {
@@ -428,6 +428,51 @@ ipcMain.handle('fav:online', (_e, item) => {
   const next = list.some((x) => x.id === item.id) ? list.filter((x) => x.id !== item.id) : [item, ...list].slice(0, 5000);
   store.update({ onlineFavorites: next });
   return onlineFavs();
+});
+// ---------- rename & tags (Library) ----------
+// Renames the file on disk (its extension stays) and carries everything that's keyed by its path:
+// favorites, tags, download records, the cached waveform, and its .license.txt.
+const BAD_NAME = /[\\/:*?"<>|\u0000-\u001f]/;
+ipcMain.handle('file:rename', async (_e, { path: p, name }) => {
+  const e = index.get(p);
+  if (!e) return { error: 'This sound is no longer in your library. Rescan your folders and try again.' };
+  const clean = String(name || '').trim();
+  if (!clean) return { error: 'The name can\'t be empty.' };
+  if (BAD_NAME.test(clean) || clean === '.' || clean === '..') return { error: 'A name can\'t contain any of these: / \\ : * ? " < > |' };
+  if (clean.length > 200) return { error: 'That name is too long.' };
+  const np = path.join(path.dirname(p), clean + path.extname(p));
+  if (np === p) return { entry: e };
+  if (fs.existsSync(np) && np.toLowerCase() !== p.toLowerCase()) return { error: `There's already a file called "${path.basename(np)}" in that folder.` };
+  try { await fsp.rename(p, np); } catch (err) {
+    return { error: err.code === 'ENOENT' ? 'That file is no longer there. It may have been moved or deleted.'
+      : err.code === 'EACCES' || err.code === 'EPERM' || err.code === 'EBUSY' ? 'Soundbox isn\'t allowed to rename that file (it may be read-only, or open in another app).'
+      : `Couldn't rename it: ${err.message}` };
+  }
+  const side = p.replace(/\.[^.]+$/, '.license.txt');
+  if (fs.existsSync(side)) await fsp.rename(side, np.replace(/\.[^.]+$/, '.license.txt')).catch(() => {});
+  const st = await fsp.stat(np);
+  const ne = toEntry(np, st, e.root, e); // same size & date: keeps duration, format and genre
+  if (ne.duration == null) Object.assign(ne, { duration: e.duration, channels: e.channels, sampleRate: e.sampleRate, bits: e.bits, genre: e.genre });
+  index.delete(p); index.set(np, ne); store.saveIndex(index);
+  const s = store.get(), patch = {};
+  patch.favorites = (s.favorites || []).map((x) => (x === p ? np : x));
+  const moveKey = (obj) => { if (!obj || !(p in obj)) return obj; const o = { ...obj }; o[np] = o[p]; delete o[p]; return o; };
+  patch.tags = moveKey(s.tags || {});
+  patch.downloadInfo = moveKey(s.downloadInfo || {});
+  patch.downloads = Object.fromEntries(Object.entries(s.downloads || {}).map(([k, v]) => [k, v === p ? np : v]));
+  store.update(patch);
+  if (thumbs.map.has(p)) { thumbs.map.set(np, thumbs.map.get(p)); thumbs.map.delete(p); saveThumbs(); }
+  return { entry: ne, favorites: patch.favorites, tags: patch.tags, downloadInfo: patch.downloadInfo };
+});
+// Your own tags, kept by Soundbox (the audio files themselves are never changed). changes: { path: [tags] }
+ipcMain.handle('tags:set', (_e, changes) => {
+  const t = { ...(store.get().tags || {}) };
+  for (const [p, list] of Object.entries(changes || {})) {
+    const clean = [...new Set((Array.isArray(list) ? list : []).map((x) => String(x).trim().replace(/\s+/g, ' ').slice(0, 40)).filter(Boolean))].slice(0, 30);
+    if (clean.length) t[p] = clean; else delete t[p];
+  }
+  store.update({ tags: t });
+  return t;
 });
 ipcMain.handle('fav:toggle', (_e, id) => {
   const fav = new Set(store.get().favorites);

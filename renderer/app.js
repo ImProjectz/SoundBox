@@ -38,6 +38,7 @@ const S = {
   classify: null,
   libKind: 'all',            // Library: 'all', 'sound_effect' or 'music'
   downloadInfo: {},
+  tags: {},                  // path → your own tags
   online: { sources: 'all', category: 'sound_effect', commercial: false, cat: null, query: '', items: [], page: 1, hasMore: false, loading: false, error: null, total: 0, seq: 0 },
   current: null,
   downloading: new Set(),
@@ -140,7 +141,8 @@ function catIcon(id, size = 16, cls = 'ni') {
 function prepFile(f) {
   f.kind = 'local';
   f.id = f.path;
-  f._hay = (f.name + ' ' + f.rel + ' ' + f.ext).toLowerCase().replace(/[_\-./\\]+/g, ' ');
+  f.utags = S.tags[f.path] || [];
+  f._hay = (f.name + ' ' + f.rel + ' ' + f.ext + ' ' + f.utags.join(' ')).toLowerCase().replace(/[_\-./\\]+/g, ' ');
   // Music or sound effect, and its categories: from the name, the folders (nearest first) and the genre tag.
   const folders = f.rel ? f.rel.split(/[\\/]/).reverse() : [];
   folders.push(String(f.root).split(/[\\/]/).filter(Boolean).pop() || '');
@@ -171,6 +173,7 @@ function inView(f) {
   const v = S.view;
   if (v.type !== 'cat' && S.libKind !== 'all' && (S.libKind === 'music') !== f.isMusic) return false;
   if (v.type === 'fav') return S.favorites.has(f.path);
+  if (v.type === 'tag') return f.utags.includes(v.tag);
   if (v.type === 'downloads') return f.root === S.settings.downloadDir;
   if (v.type === 'cat') return f.cats.includes(v.id);
   if (v.type === 'folder') {
@@ -216,7 +219,7 @@ function computeLocal() {
 // ---------- list rendering ----------
 // Name | waveform (click to play from there, drag to scrub) | compact details on the right
 const COLS = {
-  library: { cols: '22px minmax(170px,1.05fr) minmax(120px,1fr) 150px' },
+  library: { cols: '22px minmax(170px,1.05fr) minmax(120px,1fr) 150px 34px' },
   online: { cols: 'minmax(190px,1.05fr) minmax(120px,1fr) 150px 70px' },
 };
 
@@ -229,7 +232,7 @@ function renderHead() {
   $('#app').style.setProperty('--cols', c.cols);
   $('#listhead').style.setProperty('--cols', c.cols);
   $('#listhead').innerHTML = S.tab === 'library'
-    ? `<div></div>${sortBtn('Name', 'name')}<div class="h-wave"></div><div class="h-meta">${sortBtn('Length', 'duration')}${sortBtn('Date', 'recent')}</div>`
+    ? `<div></div>${sortBtn('Name', 'name')}<div class="h-wave"></div><div class="h-meta">${sortBtn('Length', 'duration')}${sortBtn('Date', 'recent')}</div><div></div>`
     : `<div>Name</div><div class="h-wave"></div><div class="h-meta">Length and licence</div><div></div>`;
 }
 
@@ -241,9 +244,10 @@ function rowHtml(it, i) {
     const spec = specHtml(it);
     return `<div class="row${sel}${cur}" data-i="${i}" draggable="true" style="--clip:${clipColor(it)}"><i class="edge"></i>
       <button class="star${fav ? ' on' : ''}" data-act="fav" title="Favorite (F)">${fav ? '★' : '☆'}</button>
-      <div class="cell"><div class="nm">${esc(it.name)}</div><div class="sub">${esc(it.rel || baseName(it.root))}</div></div>
+      <div class="cell"><div class="nm">${esc(it.name)}</div><div class="sub">${it.utags.map((t) => `<span class="utag">${esc(t)}</span>`).join('')}${esc(it.rel || baseName(it.root))}</div></div>
       ${thumbHtml(it, !!cur)}
       <div class="meta"><div class="num">${fmtDur(it.duration)}</div><div class="meta2">${spec}</div></div>
+      <div class="acts"><button class="reveal-btn" data-act="reveal" title="${esc(REVEAL_LABEL)}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button></div>
     </div>`;
   }
   const done = !!it.localPath;
@@ -443,8 +447,19 @@ function renderTree() {
         .map((c) => catItem(c, v.type === 'cat' && v.id === c.id, counts[c.id] || 0)).join('');
   }
   $$('.hide-empty').forEach((b) => { b.checked = !!S.settings.hideEmptyCats; });
+  renderTags();
 }
 const renderTreeSoon = debounce(() => renderTree(), 300);
+
+// Your tags, with how many sounds have each (sidebar).
+function renderTags() {
+  const counts = new Map();
+  for (const f of S.files) for (const t of f.utags) counts.set(t, (counts.get(t) || 0) + 1);
+  const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  const list = [...counts].sort((a, b) => coll.compare(a[0], b[0]));
+  $('#libTagsSec').hidden = !list.length;
+  $('#libTags').innerHTML = list.map(([t, n]) => `<button class="nav-item tag-item${S.view.type === 'tag' && S.view.tag === t ? ' active' : ''}" data-tag="${esc(t)}" title="Sounds tagged “${esc(t)}”"><span class="cat-ic tag-ic">#</span><span class="label">${esc(t)}</span><em>${n}</em></button>`).join('');
+}
 
 // One sidebar entry: "All sound effects" / "All music", or a category (count: Library only).
 function kindItem(kind, active, count) {
@@ -1496,6 +1511,8 @@ $$('.hide-empty').forEach((b) => b.addEventListener('change', async () => {
 }));
 $$('.side-check').forEach((l) => l.addEventListener('click', (e) => e.stopPropagation()));
 $('#libSide').addEventListener('click', (e) => {
+  const tg = e.target.closest('.nav-item[data-tag]');
+  if (tg) { S.view = { type: 'tag', tag: tg.dataset.tag }; renderTree(); $('#list').scrollTop = 0; refresh(); return; }
   const k = e.target.closest('.nav-item[data-kind]');
   if (k) { S.view = { type: 'all' }; setLibKind(k.dataset.kind === 'music' ? 'music' : 'sound_effect'); return; }
   const b = e.target.closest('.nav-item[data-cat]'); if (!b) return;
@@ -1578,6 +1595,7 @@ $('#rows').addEventListener('click', async (e) => {
     if (it && act.dataset.act === 'fav') return toggleFav(it);
     if (it && act.dataset.act === 'download') return it.localPath ? revealItem(it) : downloadItem(it);
     if (it && act.dataset.act === 'rowplay') return rowPlay(+row.dataset.i);
+    if (it && act.dataset.act === 'reveal') return revealItem(it);
     return;
   }
 });
@@ -1694,7 +1712,95 @@ $('#moreMenu').addEventListener('click', (e) => {
   })[b.dataset.act]?.();
 });
 
-// ---------- show in Finder / right-click menu ----------
+// ---------- rename & tags ----------
+// A small text box laid over the row; Enter saves, Escape cancels, clicking away saves.
+let inlineBox = null;
+function inlineEdit(anchorEl, value, { placeholder = '', title = '', width = 0, onCommit }) {
+  if (inlineBox) inlineBox.finish(false);
+  const r = anchorEl.getBoundingClientRect();
+  const inp = document.createElement('input');
+  inp.className = 'inline-edit'; inp.value = value; inp.placeholder = placeholder; inp.title = title; inp.spellcheck = false;
+  Object.assign(inp.style, { left: `${r.left - 6}px`, top: `${r.top + r.height / 2 - 13}px`, width: `${Math.max(width, r.width + 12)}px` });
+  document.body.append(inp);
+  let done = false;
+  const finish = (save) => {
+    if (done) return; done = true; inlineBox = null;
+    inp.remove(); $('#list').removeEventListener('scroll', onScroll); $('#list').focus();
+    if (save && inp.value.trim() !== value.trim()) onCommit(inp.value);
+  };
+  const onScroll = () => finish(true);
+  inp.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+  });
+  inp.addEventListener('blur', () => finish(true));
+  $('#list').addEventListener('scroll', onScroll);
+  inlineBox = { finish };
+  inp.focus();
+  inp.select();
+}
+function rowEl(it) {
+  const i = S.list.indexOf(it); if (i < 0) return null;
+  ensureVisible(i); renderRows();
+  return $(`#rows .row[data-i="${i}"]`);
+}
+
+async function renameItem(it) {
+  if (!it || it.kind !== 'local') return;
+  const row = rowEl(it); if (!row) return;
+  inlineEdit(row.querySelector('.nm'), it.name, {
+    title: `Rename the file (the .${it.ext} stays). Enter to save, Esc to cancel.`, width: 260,
+    onCommit: async (name) => {
+      const wasCurrent = S.current && S.current.id === it.id, pos = audio.currentTime, playing = !audio.paused;
+      if (wasCurrent) { audio.pause(); audio.removeAttribute('src'); audio.load(); } // release the file (Windows won't rename an open one)
+      const r = await api.renameFile(it.path, name.trim());
+      if (r.error) { toast(r.error, 'err'); if (wasCurrent) { audio.src = it.url; audio.currentTime = pos; if (playing) audio.play().catch(() => {}); } return; }
+      S.favorites = new Set(r.favorites); S.tags = r.tags; S.downloadInfo = r.downloadInfo || S.downloadInfo;
+      const nf = prepFile(r.entry);
+      const k = S.files.indexOf(it); if (k >= 0) S.files[k] = nf; else S.files.push(nf);
+      S.byPath.delete(it.path); S.byPath.set(nf.path, nf);
+      if (thumbs.has(it.id)) { thumbs.set(nf.id, thumbs.get(it.id)); thumbs.delete(it.id); }
+      for (const m of [peakCache, bufCache]) if (m.has(it.id)) { m.set(nf.id, m.get(it.id)); m.delete(it.id); }
+      if (wasCurrent) {
+        S.current = nf; audio.src = nf.url;
+        audio.addEventListener('loadedmetadata', () => { audio.currentTime = pos; if (playing) audio.play().catch(() => {}); }, { once: true });
+        $('#nowTitle').textContent = nf.name; $('#nowTitle').title = nf.path;
+      }
+      refresh({ keepSel: true });
+      const i = S.list.indexOf(nf); if (i >= 0) { S.sel = new Set([i]); S.cursor = i; ensureVisible(i); renderRows(); }
+      renderTree();
+      toast(`Renamed to ${nf.name}.${nf.ext}`, 'ok');
+    },
+  });
+}
+
+// One sound: edit its tags. Several selected: add tags to all of them.
+function editTags() {
+  const picked = [...S.sel].map((i) => S.list[i]).filter((x) => x && x.kind === 'local');
+  const cur = S.list[S.cursor];
+  const items = picked.length ? picked : cur && cur.kind === 'local' ? [cur] : [];
+  if (!items.length) return;
+  const anchorIt = cur && items.includes(cur) ? cur : items[0];
+  const row = rowEl(anchorIt); if (!row) return;
+  const many = items.length > 1;
+  inlineEdit(row.querySelector('.sub'), many ? '' : anchorIt.utags.join(', '), {
+    placeholder: many ? `Add tags to ${items.length} sounds, separated by commas` : 'Tags, separated by commas (e.g. punchy, trailer)',
+    title: 'Enter to save, Esc to cancel', width: 320,
+    onCommit: async (text) => {
+      const typed = text.split(',').map((t) => t.trim()).filter(Boolean);
+      const changes = {};
+      for (const f of items) changes[f.path] = many ? [...f.utags, ...typed] : typed;
+      S.tags = await api.setTags(changes);
+      for (const f of items) prepFile(f);
+      if (S.view.type === 'tag' && !Object.values(S.tags).some((l) => l.includes(S.view.tag))) S.view = { type: 'all' };
+      refresh({ keepSel: true }); renderTree();
+      if (many) toast(`Tagged ${items.length} sounds`, 'ok');
+    },
+  });
+}
+
+
 const REVEAL_LABEL = navigator.platform.startsWith('Mac') ? 'Show in Finder'
   : navigator.platform.startsWith('Win') ? 'Show in File Explorer' : 'Show in folder';
 $$('.reveal-label').forEach((b) => (b.textContent = REVEAL_LABEL));
@@ -1729,6 +1835,10 @@ $('#rows').addEventListener('contextmenu', async (e) => {
     local ? { id: 'fav', label: S.favorites.has(it.path) ? 'Remove from favorites' : 'Add to favorites' }
           : { id: 'download', label: saved ? 'Saved' : 'Save to downloads', enabled: !saved },
     ...(local ? [] : [{ id: 'fav', label: S.onlineFavs.has(it.id) ? 'Remove from favorites' : 'Add to favorites' }]),
+    ...(local ? [
+      { id: 'rename', label: 'Rename…', enabled: S.sel.size <= 1 },
+      { id: 'tags', label: S.sel.size > 1 ? `Add tags to ${S.sel.size} sounds…` : 'Edit tags…' },
+    ] : []),
     ...(local ? [] : [
       { id: 'credit', label: 'Copy attribution' },
       { id: 'page', label: 'Open source page', enabled: !!it.pageUrl },
@@ -1742,6 +1852,8 @@ $('#rows').addEventListener('contextmenu', async (e) => {
     reveal: () => revealItem(it),
     play: () => { if (S.current && S.current.id === it.id) togglePlay(); else load(it, true).then(renderRows); },
     fav: () => toggleFav(it),
+    rename: () => renameItem(it),
+    tags: () => editTags(),
     download: () => downloadItem(it),
     credit: () => copyCredit(it),
     page: () => api.openUrl(it.pageUrl),
@@ -1780,6 +1892,8 @@ document.addEventListener('keydown', (e) => {
     case 'ArrowRight': if (audio.duration) audio.currentTime = Math.min(audio.duration, audio.currentTime + (e.shiftKey ? 5 : 1)); drawWave(); break;
     case 'ArrowLeft': if (audio.duration) audio.currentTime = Math.max(0, audio.currentTime - (e.shiftKey ? 5 : 1)); drawWave(); break;
     case 'f': case 'F': toggleFav(S.current); break;
+    case 'F2': if (S.list[S.cursor] && S.list[S.cursor].kind === 'local') { e.preventDefault(); renameItem(S.list[S.cursor]); } break;
+    case 't': case 'T': if (S.tab === 'library' && S.list[S.cursor]) { e.preventDefault(); editTags(); } break;
     case 'l': case 'L': $('#loopBtn').click(); break;
     case 'i': case 'I': sendToHost('import'); break;
     case 'p': case 'P': sendToHost('playhead'); break;
@@ -1819,6 +1933,7 @@ async function startApp() {
   S.platform = cfg.platform;
   S.categories = cfg.categories || [];
   S.downloadInfo = cfg.downloadInfo || {};
+  S.tags = cfg.tags || {};
   S.online.sources = Array.isArray(cfg.settings.sources) && cfg.settings.sources.length ? cfg.settings.sources : 'all';
   buildCatRx();
   setOnlineFavs(cfg.onlineFavorites);

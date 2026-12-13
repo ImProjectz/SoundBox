@@ -711,3 +711,16 @@ dialog select:focus { border-color: var(--accent); }
 
 /* Online rows: save + favorite, side by side */
 .row .acts { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+
+/* Library rows: your tags, and the show-in-folder button */
+.utag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; font-size: 10.5px; line-height: 15px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line-2); vertical-align: 1px; }
+.reveal-btn { background: none; border: 1px solid transparent; border-radius: 6px; color: var(--dim); cursor: pointer; width: 28px; height: 26px; display: grid; place-items: center; }
+.row:hover .reveal-btn, .row.sel .reveal-btn { color: var(--muted); }
+.reveal-btn:hover { color: var(--text) !important; border-color: var(--line-2); background: var(--panel-2); }
+.tag-ic { width: 16px; color: var(--dim); font-weight: 700; font-size: 13px; }
+/* rename / tags editor laid over the row */
+.inline-edit {
+  position: fixed; z-index: 50; height: 26px; padding: 0 8px; border-radius: 6px;
+  background: var(--bg); color: var(--text); border: 1px solid var(--accent); outline: 0;
+  box-shadow: 0 6px 20px var(--shadow); font: inherit; font-size: 13px;
+}
