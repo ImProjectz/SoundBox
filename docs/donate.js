@@ -8,9 +8,9 @@ window.SOUNDBOX_DONATE = {
 
   // Bank transfer (SEPA, euro). The page shows your IBAN with a QR code that
   // banking apps can scan to fill in the transfer.
-  iban: '',          // e.g. 'BE00 0000 0000 0000'
-  name: '',          // account holder, exactly as on the bank account
+  iban: 'BE80 6528 2659 4777',          // e.g. 'BE00 0000 0000 0000'
+  name: 'Felix Van Gucht',          // account holder, exactly as on the bank account
   bic: '',           // optional
   reference: 'Soundbox donation',
-  amounts: [3, 5, 10, 25], // suggested amounts in euro for the QR code
+  amounts: [1, 5, 10, 25], // suggested amounts in euro for the QR code
 };
