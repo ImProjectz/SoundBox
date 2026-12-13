@@ -1166,7 +1166,6 @@ function thumbDown(e, th) {
   const rect = th.getBoundingClientRect();
   $('#list').focus();
   const isCur = !!(S.current && S.current.id === it.id);
-  const wasPlaying = isCur && !audio.paused;
   if (!S.sel.has(i) || S.sel.size > 1) { S.sel.clear(); S.sel.add(i); S.anchor = i; }
   S.cursor = i;
   let pos = null, moved = false, lastGrain = 0, ready = isCur, released = false, lastX = e.clientX;
@@ -1178,7 +1177,7 @@ function thumbDown(e, th) {
   };
   const finish = () => {
     if (pos != null) seekTo(pos);
-    if (!moved || wasPlaying) audio.play().catch(() => {}); // a click plays from there; a scrub leaves it as it was
+    audio.play().catch(() => {}); // a click or a drag: play from where you let go
     drawWave();
   };
   audio.pause();
@@ -1669,7 +1668,6 @@ function posFromX(clientX) {
 wave.addEventListener('mousedown', (e) => {
   if (!S.current || !curDuration()) return;
   e.preventDefault();
-  const wasPlaying = !audio.paused;
   const startX = e.clientX;
   let moved = false, lastGrain = 0;
   audio.pause();
@@ -1692,8 +1690,8 @@ wave.addEventListener('mousedown', (e) => {
   const up = () => {
     window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
     document.body.classList.remove('scrubbing');
-    // A plain click plays from that point; after a scrub, carry on as before.
-    if (!moved || wasPlaying) audio.play().catch(() => {});
+    // A click or a drag: play from where you let go.
+    audio.play().catch(() => {});
   };
   window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
 });
