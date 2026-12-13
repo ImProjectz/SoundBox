@@ -85,6 +85,19 @@ h2 { margin: 0 0 10px; font-size: clamp(26px, 3.4vw, 36px); font-weight: 720; fo
 .steps b { color: var(--text); font-weight: 600; }
 code { font: 13.5px ui-monospace, 'SF Mono', Menlo, Consolas, monospace; background: var(--panel-2); padding: 2px 6px; border-radius: 5px; }
 
+/* categories: the same illustrated tiles as in the app */
+.cat-group { margin-top: 22px; }
+.cat-group h3 { margin: 0 0 10px; font-size: 15px; font-weight: 650; color: var(--muted); }
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 10px; }
+.cat-tile {
+  position: relative; overflow: hidden; height: 104px; border-radius: 10px; border: 1px solid var(--line);
+  background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--clip) 26%, transparent), transparent 62%),
+              linear-gradient(160deg, color-mix(in srgb, var(--clip) 10%, var(--panel-2)), var(--panel-2));
+}
+.cat-tile .tile-art { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--clip); }
+.cat-tile::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--panel-2) 92%, transparent) 0%, color-mix(in srgb, var(--panel-2) 55%, transparent) 45%, transparent 75%); }
+.cat-tile b { position: absolute; left: 12px; right: 40%; bottom: 11px; z-index: 1; font-size: 14px; font-weight: 650; line-height: 1.2; }
+
 /* what's new */
 .news { display: grid; gap: 14px; }
 .release { padding: 24px 26px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
@@ -124,6 +137,7 @@ footer a { color: var(--muted); }
     <a class="logo" href="#"><img src="img/icon.svg" alt="">Soundbox</a>
     <nav>
       <a href="#features">Features</a>
+      <a href="#categories">Categories</a>
       <a href="#editors">Editors</a>
       <a href="#install">Install</a>
       <a href="#news">What's new</a>
@@ -135,7 +149,7 @@ footer a { color: var(--muted); }
 <main>
   <div class="hero wrap">
     <h1>Find the right sound <em>before</em> the edit goes cold.</h1>
-    <p class="lead">Soundbox is a free, open-source sound browser for video editors. Your own sound folders and free online libraries in one fast window, with waveforms, and drag and drop straight into your timeline.</p>
+    <p class="lead">Soundbox is a free, open-source sound browser for video editors. Your own sound folders, sorted into sound effects and music, and seven free online libraries in one fast window, with a waveform on every sound and drag and drop straight into your timeline.</p>
     <div class="dl" id="download">
       <a class="btn" data-os="mac" href="https://github.com/ImProjectz/SoundBox/releases/latest/download/Soundbox-mac.dmg">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.4.8c1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM13.9 5c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.5z"/></svg>
@@ -147,7 +161,7 @@ footer a { color: var(--muted); }
       </a>
     </div>
     <p class="meta"><span id="version">Free and open source (MIT)</span> · <a href="https://github.com/ImProjectz/SoundBox/releases">All releases</a> · <a href="#install">First launch</a></p>
-    <div class="shot"><img src="img/library.jpg" width="1440" height="860" alt="Soundbox showing a sound library with waveforms, categories in the sidebar and a player at the bottom"></div>
+    <div class="shot"><img src="img/library.jpg" width="1440" height="860" alt="Soundbox playing a city ambience: the library with a waveform on every row, sound effects and music categories in the sidebar, and the player with timecode at the bottom"></div>
   </div>
 
   <section id="features">
@@ -155,13 +169,22 @@ footer a { color: var(--muted); }
       <h2>Built for the way editors search</h2>
       <p class="sub">Type, listen, scrub, drag. Everything else stays out of the way.</p>
       <div class="grid">
-        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7h6l2 2h10v10H3z"/></svg></span><h3>Your folders, indexed</h3><p>Add the folders you keep sounds in. Soundbox reads length, sample rate and bit depth, and finds sounds by name, folder or category.</p></div>
-        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h2M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0"/></svg></span><h3>A waveform on every row</h3><p>See a sound before you hear it. Click anywhere in a waveform to play from there, and scrub through it.</p></div>
-        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></span><h3>Free online libraries</h3><p>Search Openverse, Freesound, Jamendo, Internet Archive, NASA, Europeana and xeno-canto at once. Every result shows its licence.</p></div>
-        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h6"/></svg></span><h3>Categories that make sense</h3><p>Whooshes, impacts, risers, braams, room tone, foley: browse by the kind of sound you need, in your library and online.</p></div>
-        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/></svg></span><h3>Commercial-safe filter</h3><p>One tick hides non-commercial results. Downloads come with a licence file and a running credits list for your video description.</p></div>
-        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h2M7 14h6"/></svg></span><h3>Feels like an edit bay</h3><p>Timecode at your timeline's frame rate, level meters, keyboard shortcuts, dark and light themes, and a window that can float over your editor.</p></div>
+        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8M8 16h5"/></svg></span><h3>Your folders, sorted for you</h3><p>Add the folders you keep sounds in. Soundbox tells sound effects from music and files each sound into its category, from folder names, file names and genre tags. Files from pro libraries named with UCS codes land in the right place straight away.</p></div>
+        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h2M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0"/></svg></span><h3>A waveform on every sound</h3><p>See a sound before you hear it. Click or drag anywhere in a waveform to play from there. The player shows the time to the millisecond and timecode at your timeline's frame rate.</p></div>
+        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></span><h3>Seven free libraries at once</h3><p>Openverse, Freesound, Jamendo, Internet Archive, NASA, Europeana and xeno-canto. Every result shows its licence, Commercial-safe hides what you can't use in paid work, and saved sounds come with a credits file.</p></div>
+        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></span><h3>Rename, tag, favorite</h3><p>Rename a file without leaving Soundbox (F2), add your own tags (T) and find them again in the sidebar, and star sounds in your library and online.</p></div>
+        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span><h3>Starts playing straight away</h3><p>Online previews stream instantly, even when you click through long recordings, and the sounds you go back to are ready the moment you select them.</p></div>
+        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9.5 4.5v15"/></svg></span><h3>Fits around your edit</h3><p>Resize the sidebar or fold it down to icons, keep the window small next to your timeline or on top of it, in dark or light.</p></div>
       </div>
+    </div>
+  </section>
+
+  <section id="categories">
+    <div class="wrap">
+      <h2>A category for every cut</h2>
+      <p class="sub">23 kinds of sound effects and 9 kinds of music, from whooshes and room tone to memes and lo-fi. Browse them online, or in your own folders: Soundbox sorts your files into the same categories.</p>
+      <div class="cat-group"><h3>Sound effects</h3><div class="cat-grid" id="catsSfx"></div></div>
+      <div class="cat-group"><h3>Music</h3><div class="cat-grid" id="catsMusic"></div></div>
     </div>
   </section>
 
@@ -220,6 +243,18 @@ footer a { color: var(--muted); }
   </div>
 </footer>
 
+<script src="tile-art.js"></script>
+<script>
+// Categories: the illustrated tiles from the app (tile-art.js is a copy of renderer/tile-art.js).
+(function () {
+  const CATS = [["whoosh", "Whooshes & Swishes", "sfx", "#1fa5a0"], ["impact", "Impacts & Hits", "sfx", "#e8731a"], ["riser", "Risers & Build-ups", "sfx", "#d9ab1c"], ["drop", "Drops & Downlifters", "sfx", "#3f74c9"], ["transition", "Transitions & Sweeps", "sfx", "#9a63c9"], ["braam", "Braams & Cinematic", "sfx", "#a8673d"], ["pad", "Pads & Drones", "sfx", "#c4609f"], ["sting", "Stingers & Logos", "sfx", "#efa547"], ["glitch", "Glitch & Digital", "sfx", "#e27fbd"], ["ui", "UI, Clicks & Pops", "sfx", "#4e9ee2"], ["ambience", "Ambience & Room Tone", "sfx", "#7d9a2f"], ["nature", "Nature & Weather", "sfx", "#4fa26b"], ["animals", "Animals & Birds", "sfx", "#2f8f6f"], ["foley", "Foley", "sfx", "#b8a07c"], ["human", "Human & Voices", "sfx", "#d4826b"], ["crowd", "Crowd & People", "sfx", "#c99a6a"], ["vehicles", "Vehicles & Machines", "sfx", "#6b7f99"], ["weapons", "Weapons & Fights", "sfx", "#b5473a"], ["explosion", "Explosions & Debris", "sfx", "#e0533f"], ["scifi", "Sci-fi & Magic", "sfx", "#33b5c9"], ["tech", "Tech & Devices", "sfx", "#8e6c4c"], ["cartoon", "Comedy & Cartoon", "sfx", "#98c23a"], ["meme", "Memes & Reactions", "sfx", "#e9c21b"], ["m-cinematic", "Cinematic & Epic", "music", "#3a5fae"], ["m-dark", "Dark & Suspense", "music", "#6a58a8"], ["m-emotional", "Emotional & Piano", "music", "#c9708a"], ["m-upbeat", "Upbeat & Corporate", "music", "#efa547"], ["m-chill", "Lo-fi & Chill", "music", "#7a8fd6"], ["m-ambient", "Ambient & Calm", "music", "#5c9ea8"], ["m-electronic", "Electronic & Beats", "music", "#b45ad1"], ["m-acoustic", "Acoustic & Folk", "music", "#b8834f"], ["m-rock", "Rock & Pop", "music", "#e06d4a"]];
+  const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const keep = (t) => esc(t).replace(/(\S+-\S+)/g, '<span style="white-space:nowrap">$1</span>'); // "Build-ups" stays whole
+  const tile = ([id, name, , color]) => `<div class="cat-tile" style="--clip:${color}">${window.tileArt(id)}<b>${keep(name)}</b></div>`;
+  document.getElementById('catsSfx').innerHTML = CATS.filter((c) => c[2] === 'sfx').map(tile).join('');
+  document.getElementById('catsMusic').innerHTML = CATS.filter((c) => c[2] === 'music').map(tile).join('');
+})();
+</script>
 <script>
 // What's new: the notes in changelog.md, for the versions that have actually been released
 // (and their dates), so the list grows with every update without editing this page.

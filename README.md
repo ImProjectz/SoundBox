@@ -46,7 +46,7 @@ To build an installer on your own computer instead: `npm run dist` (it lands in 
 
 ## Website
 
-The website lives in [`docs/`](docs) and is published by GitHub Pages. Its *What's new* section comes from [`docs/changelog.md`](docs/changelog.md).
+The website lives in [`docs/`](docs) and is published by GitHub Pages. Its *What's new* section comes from [`docs/changelog.md`](docs/changelog.md). Its category tiles use `docs/tile-art.js`, a copy of `renderer/tile-art.js`: copy it over again when the drawings change (`cp renderer/tile-art.js docs/`).
 
 ## Updates
 
