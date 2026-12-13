@@ -85,23 +85,6 @@ h2 { margin: 0 0 10px; font-size: clamp(26px, 3.4vw, 36px); font-weight: 720; fo
 .steps b { color: var(--text); font-weight: 600; }
 code { font: 13.5px ui-monospace, 'SF Mono', Menlo, Consolas, monospace; background: var(--panel-2); padding: 2px 6px; border-radius: 5px; }
 
-/* donate */
-.donate { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
-.donate .card { padding: 26px; }
-.amounts { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
-.amounts button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
-.amounts button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-.qr-row { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
-.qr { width: 172px; height: 172px; padding: 10px; border-radius: 10px; background: #fff; flex: none; }
-.qr svg { display: block; width: 100%; height: 100%; }
-.bank { font-size: 14.5px; color: var(--muted); min-width: 0; }
-.bank b { color: var(--text); font-weight: 600; }
-.iban { display: flex; align-items: center; gap: 8px; margin: 6px 0; flex-wrap: wrap; }
-.iban code { font-size: 15px; color: var(--text); }
-.copy { padding: 5px 10px; border-radius: 7px; border: 1px solid var(--line-2); background: transparent; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
-.copy:hover { color: var(--text); }
-.soon { color: var(--muted); }
-
 /* what's new */
 .news { display: grid; gap: 14px; }
 .release { padding: 24px 26px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
@@ -124,7 +107,7 @@ footer a { color: var(--muted); }
 
 @media (max-width: 860px) {
   .grid, .editors { grid-template-columns: 1fr 1fr; }
-  .steps, .donate { grid-template-columns: 1fr; }
+  .steps { grid-template-columns: 1fr; }
 }
 @media (max-width: 600px) {
   header nav a:not(.gh) { display: none; }
@@ -144,7 +127,6 @@ footer a { color: var(--muted); }
       <a href="#editors">Editors</a>
       <a href="#install">Install</a>
       <a href="#news">What's new</a>
-      <a href="#donate">Donate</a>
       <a class="gh" href="https://github.com/ImProjectz/SoundBox">GitHub</a>
     </nav>
   </div>
@@ -229,37 +211,6 @@ footer a { color: var(--muted); }
     </div>
   </section>
 
-  <section id="donate">
-    <div class="wrap">
-      <h2>Keep Soundbox going</h2>
-      <p class="sub">Soundbox is free, has no ads and doesn't track you. If it saves you time on your edits, a donation helps keep it that way.</p>
-      <div class="donate" id="donateOptions">
-        <div class="card" id="donateCard" hidden>
-          <b>By card</b>
-          <p class="note" style="margin-top:6px">Pay any amount through Stripe's secure checkout.</p>
-          <a class="btn primary" id="stripeLink" href="#" style="margin-top:14px">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.5l-1.3-1.2C6 15.1 3 12.4 3 8.9 3 6.1 5.2 4 8 4c1.6 0 3.1.7 4 1.9C12.9 4.7 14.4 4 16 4c2.8 0 5 2.1 5 4.9 0 3.5-3 6.2-7.7 10.4z"/></svg>
-            Donate
-          </a>
-        </div>
-        <div class="card" id="bankCard" hidden>
-          <b>By bank transfer (SEPA, euro)</b>
-          <p class="note" style="margin-top:6px">No fees. Pick an amount and scan the code with your banking app, or copy the details.</p>
-          <div class="amounts" id="amounts" role="group" aria-label="Amount"></div>
-          <div class="qr-row">
-            <div class="qr" id="qr" role="img" aria-label="Payment QR code"></div>
-            <div class="bank">
-              <div>To <b id="bankName"></b></div>
-              <div class="iban"><code id="ibanText"></code><button class="copy" type="button" data-copy="iban">Copy</button></div>
-              <div id="bicRow">BIC <code id="bicText"></code></div>
-              <div style="margin-top:6px">Reference <b id="refText"></b></div>
-            </div>
-          </div>
-        </div>
-        <p class="soon" id="donateSoon">Donations open soon. Until then, a ⭐ on <a href="https://github.com/ImProjectz/SoundBox">GitHub</a> helps other editors find Soundbox.</p>
-      </div>
-    </div>
-  </section>
 </main>
 
 <footer>
@@ -269,7 +220,6 @@ footer a { color: var(--muted); }
   </div>
 </footer>
 
-<script src="donate.js"></script>
 <script>
 // What's new: the notes in changelog.md, for the versions that have actually been released
 // (and their dates), so the list grows with every update without editing this page.
@@ -316,7 +266,6 @@ footer a { color: var(--muted); }
   }).catch(() => { el.innerHTML = '<p class="soon">See the <a href="https://github.com/ImProjectz/SoundBox/releases">releases page</a> for every version.</p>'; });
 })();
 </script>
-<script src="vendor/qrcode.js"></script>
 <script>
 // Put the right download first.
 (function () {
@@ -333,38 +282,6 @@ fetch('https://api.github.com/repos/ImProjectz/SoundBox/releases/latest')
   .then((r) => { if (r && r.tag_name) document.getElementById('version').textContent = `Version ${r.tag_name.replace(/^v/, '')} · free and open source (MIT)`; })
   .catch(() => {});
 
-// Donations: show only what donate.js has filled in.
-(function () {
-  const c = window.SOUNDBOX_DONATE || {}, $ = (id) => document.getElementById(id);
-  const stripe = /^https:\/\//.test(c.stripe || '') ? c.stripe : '';
-  const iban = String(c.iban || '').replace(/\s+/g, '').toUpperCase();
-  const name = String(c.name || '').trim();
-  if (stripe) { $('stripeLink').href = stripe; $('donateCard').hidden = false; }
-  if (iban && name) {
-    $('bankCard').hidden = false;
-    $('bankName').textContent = name;
-    $('ibanText').textContent = iban.replace(/(.{4})/g, '$1 ').trim();
-    $('refText').textContent = c.reference || 'Soundbox donation';
-    if (c.bic) $('bicText').textContent = c.bic; else $('bicRow').hidden = true;
-    const amounts = Array.isArray(c.amounts) && c.amounts.length ? c.amounts : [5, 10, 25];
-    let amount = amounts[Math.min(1, amounts.length - 1)];
-    // EPC QR code ("SEPA credit transfer"), which European banking apps scan to fill in a transfer.
-    const draw = () => {
-      const payload = ['BCD', '002', '1', 'SCT', c.bic || '', name.slice(0, 70), iban, amount ? 'EUR' + Number(amount).toFixed(2) : '', '', '', (c.reference || 'Soundbox donation').slice(0, 140)].join('\n');
-      qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
-      const q = qrcode(0, 'M'); q.addData(payload, 'Byte'); q.make();
-      $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
-      document.querySelectorAll('#amounts button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.a) === amount)));
-    };
-    $('amounts').innerHTML = amounts.map((a) => `<button type="button" data-a="${Number(a)}">€${Number(a)}</button>`).join('') + '<button type="button" data-a="0">Other</button>';
-    $('amounts').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { amount = Number(b.dataset.a); draw(); } });
-    document.querySelector('[data-copy="iban"]').addEventListener('click', (e) => {
-      navigator.clipboard.writeText(iban).then(() => { e.target.textContent = 'Copied'; setTimeout(() => (e.target.textContent = 'Copy'), 1500); });
-    });
-    draw();
-  }
-  $('donateSoon').hidden = !!(stripe || (iban && name));
-})();
 </script>
 </body>
 </html>

@@ -44,9 +44,9 @@ The first run installs everything automatically (about a minute, needs internet)
 
 To build an installer on your own computer instead: `npm run dist` (it lands in `dist/`).
 
-## Website and donations
+## Website
 
-The website lives in [`docs/`](docs) and is published by GitHub Pages. To set up donations, edit [`docs/donate.js`](docs/donate.js) on GitHub (pencil icon): fill in a Stripe Payment Link and/or your bank details, and commit. Options left empty stay hidden. Whatever you fill in there is public.
+The website lives in [`docs/`](docs) and is published by GitHub Pages. Its *What's new* section comes from [`docs/changelog.md`](docs/changelog.md).
 
 ## Updates
 
