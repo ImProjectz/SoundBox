@@ -1621,10 +1621,33 @@ function syncName() {
   $('#settingsForm').elements.fileTemplate.value = t.trim();
   const name = nameFromTemplate(t, NAME_EXAMPLE);
   $('#namePreview').innerHTML = name ? `Example: <b>${esc(name)}.mp3</b>` : 'Example: <b>Rain on Window.mp3</b> (an empty name uses the title)';
+  renderDlTree();
 }
+// "Sort them into": the download folder as it will look, with two example sounds named by the template.
+function renderDlTree() {
+  const f = $('#settingsForm'), mode = f.elements.dlFolders.value, t = editorTemplate();
+  const ex = [NAME_EXAMPLE, { ...NAME_EXAMPLE, title: 'Morning Light', creator: 'Tidal Room', library: 'Jamendo', category: 'Lo-fi & Chill', licence: 'CC BY-SA 4.0', length: '1m35s', number: 'jamendo_98765' }];
+  const file = (v) => `${esc(nameFromTemplate(t, v) || v.title)}.mp3`;
+  const root = `<b>${esc(baseName(f.elements.downloadDir.value || 'Soundbox Downloads'))}/</b>`;
+  const lines = mode === 'none'
+    ? [root, `├─ ${file(ex[0])}`, `├─ ${file(ex[1])}`, '└─ CREDITS.txt']
+    : [root, ...ex.flatMap((v) => [`├─ <i>${esc(mode === 'category' ? v.category : v.library)}/</i>`, `│  └─ ${file(v)}`]), '└─ CREDITS.txt'];
+  $('#dlTree').innerHTML = lines.join('\n');
+}
+$('#settingsForm').elements.dlFolders.addEventListener('change', renderDlTree);
 function setNameTemplate(tpl) { $('#nameEditor').innerHTML = esc(tpl).replace(/\{(\w+)\}/g, (m, k) => (NAME_TOKENS[k] ? tokChip(k) : m)); syncName(); }
 $('#nameEditor').addEventListener('input', syncName);
-$('#nameEditor').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+// The cursor never rests inside a chip (Home, End and the arrow keys can put it there): move it next to it.
+function caretOutOfChip() {
+  const sel = getSelection(); if (!sel.rangeCount || !sel.isCollapsed) return;
+  const n = sel.anchorNode, el = n && (n.nodeType === 3 ? n.parentElement : n);
+  const chip = el && el.closest && el.closest('#nameEditor .ntok'); if (!chip) return;
+  const r = document.createRange();
+  if (sel.anchorOffset === 0) r.setStartBefore(chip); else r.setStartAfter(chip);
+  r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
+}
+document.addEventListener('selectionchange', caretOutOfChip);
+$('#nameEditor').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); else if (e.key.length === 1) caretOutOfChip(); });
 $('#nameEditor').addEventListener('paste', (e) => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/[\r\n]+/g, ' ')); });
 $('#nameEditor').addEventListener('blur', () => setNameTemplate(editorTemplate())); // typed {title} becomes a chip too
 $$('.ntag').forEach((b) => {
@@ -1634,9 +1657,29 @@ $$('.ntag').forEach((b) => {
     ed.focus();
     let r = sel.rangeCount && ed.contains(sel.anchorNode) ? sel.getRangeAt(0) : null;
     if (!r) { r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); }
+    // The cursor can end up inside a chip (Home, arrow keys): put it just before or after that chip.
+    const chipAt = (n) => { const el = n.nodeType === 3 ? n.parentElement : n; return el && el.closest ? el.closest('#nameEditor .ntok') : null; };
+    const cs = chipAt(r.startContainer), ce = chipAt(r.endContainer);
+    if (r.collapsed && cs) { if (r.startOffset === 0) r.setStartBefore(cs); else r.setStartAfter(cs); r.collapse(true); }
+    else { if (cs) r.setStartBefore(cs); if (ce) r.setEndAfter(ce); }
     r.deleteContents();
+    // A separator (Between tags) keeps the new tag from sticking to what's before or after it.
+    const sep = $('#nameSep').value;
+    const side = (which) => { // the name's text before / after the cursor, tags as {x}
+      const x = document.createRange(); x.selectNodeContents(ed);
+      if (which === 'before') x.setEnd(r.startContainer, r.startOffset); else x.setStart(r.endContainer, r.endOffset);
+      const d = document.createElement('div'); d.append(x.cloneContents());
+      d.querySelectorAll('.ntok').forEach((c) => c.replaceWith('{x}'));
+      return d.textContent.replace(/\u00a0/g, ' ');
+    };
+    const before = side('before'), after = side('after');
     const tmp = document.createElement('span'); tmp.innerHTML = tokChip(b.dataset.tok);
-    const chip = tmp.firstChild; r.insertNode(chip);
+    const chip = tmp.firstChild;
+    const frag = document.createDocumentFragment();
+    if (sep && before.trim() && !/[\s\-_–·,(\[]$/.test(before)) frag.append(document.createTextNode(sep));
+    frag.append(chip);
+    if (sep && after && !/^[\s\-_–·,)\]]/.test(after)) frag.append(document.createTextNode(sep));
+    r.insertNode(frag);
     r.setStartAfter(chip); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
     syncName();
   });
@@ -1833,7 +1876,7 @@ $('#importSettings').addEventListener('click', async () => {
   fillSettingsForm(); settingsAtOpen = settingsState(); // the form now shows what was imported (already saved)
   toast('Settings imported', 'ok');
 });
-$('#pickDl').addEventListener('click', async () => { const p = await api.pickFolder(); if (p) $('#settingsForm').elements.downloadDir.value = p; });
+$('#pickDl').addEventListener('click', async () => { const p = await api.pickFolder(); if (p) { $('#settingsForm').elements.downloadDir.value = p; renderDlTree(); } });
 $('#settingsForm').addEventListener('click', (e) => { const a = e.target.closest('a[data-url]'); if (a) { e.preventDefault(); api.openUrl(a.dataset.url); } });
 
 // ---------- events ----------
@@ -2011,6 +2054,16 @@ $('#srcMenu').addEventListener('click', (e) => {
   const b = e.target.closest('[data-pick]'); if (b) pickSource(b.dataset.pick);
 });
 document.addEventListener('click', closeSrcMenu);
+// A press anywhere outside an open menu closes it, also where a click never reaches the page
+// (rows redrawn under the mouse, the filter row, the sidebar…).
+document.addEventListener('pointerdown', (e) => {
+  const t = e.target;
+  if (!$('#srcMenu').hidden && !t.closest('#srcDd')) closeSrcMenu();
+  if (openFilter && !t.closest('#filterMenu, #filterBar, #favBar')) closeFilterMenu();
+  if (!$('#hostMenu').hidden && !t.closest('.host-dd, #hostMenu')) closeHostMenu();
+  if (!$('#moreMenu').hidden && !t.closest('#moreMenu, #moreBtn')) $('#moreMenu').hidden = true;
+  if (!$('#keysPop').hidden && !t.closest('#keysPop, #keysBtn')) toggleKeys(false);
+}, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#srcMenu').hidden) { closeSrcMenu(true); e.stopPropagation(); } }, true);
 
 $$('.nav-item[data-view]').forEach((b) => b.addEventListener('click', () => {

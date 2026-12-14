@@ -1137,3 +1137,27 @@ body.fav-filters .empty { top: 75px; } /* below the favorites' filter row */
 .nb-reset { margin-left: auto; font-size: 12px; }
 .nb-preview { color: var(--muted); }
 .nb-preview b { color: var(--text); font-weight: 600; }
+
+/* Dropdowns (sources, filters, editor picker, ⋯, shortcuts): grow out of their button and slide a few
+   pixels away from it; ease-out, 200 ms in, 120 ms out (Emil Kowalski's rules for dropdowns). */
+.src-menu, .fmenu, .host-menu, .menu, .keys-pop {
+  transition: opacity .2s var(--ease-out), scale .2s var(--ease-out), translate .2s var(--ease-out), display .2s allow-discrete;
+}
+@starting-style {
+  .src-menu, .fmenu { opacity: 0; scale: .95; translate: 0 -6px; }
+  .host-menu, .menu, .keys-pop { opacity: 0; scale: .95; translate: 0 6px; }
+}
+.src-menu[hidden], .fmenu[hidden] { opacity: 0; scale: .97; translate: 0 -3px; transition-duration: .12s; pointer-events: none; }
+.host-menu[hidden], .menu[hidden], .keys-pop[hidden] { opacity: 0; scale: .97; translate: 0 3px; transition-duration: .12s; pointer-events: none; }
+.src-menu.instant, .fmenu.instant, .host-menu.instant, .menu.instant, .keys-pop.instant { transition: none; }
+@media (prefers-reduced-motion: reduce) { .src-menu, .fmenu, .host-menu, .menu, .keys-pop { transition: none; } }
+
+.nb-sep { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 6px !important; margin-left: auto; font-size: 12px !important; color: var(--dim) !important; }
+dialog .nb-sep select { width: auto; padding: 3px 6px; font-size: 12px; }
+.nb-reset { margin-left: 8px; }
+/* "Sort them into": what the download folder will look like */
+.dl-tree-wrap { display: flex; flex-direction: column; gap: 5px; }
+.dl-tree { margin: 0; padding: 8px 10px; min-height: 100%; border: 1px dashed var(--line-2); border-radius: 6px; background: var(--bg);
+  font: 11.5px/1.55 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: var(--muted); white-space: pre; overflow-x: auto; }
+.dl-tree b { color: var(--text); font-weight: 600; }
+.dl-tree i { font-style: normal; color: var(--accent-2); }
