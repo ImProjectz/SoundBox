@@ -196,9 +196,19 @@ function inView(f) {
   return true;
 }
 
+// Online favorites you haven't downloaded: listed in the Library's Favorites with a download button.
+// Once downloaded they're ordinary library files (and stay favorites).
+function onlineFavsForLibrary() {
+  return [...S.onlineFavs.values()].filter((it) => !(it.localPath && S.byPath.has(it.localPath))).map((it) => {
+    if (!it._hay) Object.assign(it, { name: it.title, rel: '', mtime: 0, utags: [], _hay: `${it.title} ${it.creator || ''} ${(it.tags || []).join(' ')} ${it.sourceLabel || ''}`.toLowerCase().replace(/[_\-./\\]+/g, ' ') });
+    return it;
+  });
+}
 function computeLocal() {
   const { inc, exc, cmp } = parseQuery(S.query);
-  let arr = S.files.filter((f) => {
+  const pool = S.view.type === 'fav' ? S.files.concat(onlineFavsForLibrary().filter((it) => S.libKind === 'all' || (S.libKind === 'music') === !!it.isMusic)) : S.files;
+  let arr = pool.filter((f) => {
+    if (f.kind === 'online') { for (const t of inc) if (!f._hay.includes(t)) return false; for (const t of exc) if (f._hay.includes(t)) return false; return !cmp.some((c) => f.duration == null || (c.op === '<' ? f.duration >= c.v : f.duration <= c.v)); }
     if (!inView(f)) return false;
     for (const t of inc) if (!f._hay.includes(t)) return false;
     for (const t of exc) if (f._hay.includes(t)) return false;
@@ -252,6 +262,17 @@ function renderHead() {
 function rowHtml(it, i) {
   const sel = S.sel.has(i) ? ' sel' : '';
   const cur = S.current && S.current.id === it.id ? ' cur' : '';
+  if (S.tab === 'library' && it.kind === 'online') { // an online favorite in the Library: download instead of "show in folder"
+    const busy = S.downloading.has(it.id);
+    return `<div class="row${sel}${cur}" data-i="${i}" draggable="true" style="--clip:${clipColor(it)}"><i class="edge"></i>
+      <button class="star on" data-act="fav" title="Remove from favorites (F)">★</button>
+      <div class="cell"><div class="nm">${esc(it.title)}</div><div class="sub"><span class="utag online-tag">online</span>${esc(it.creator || 'Unknown')} · ${esc((it.sourceLabel || '').replace(/^Openverse · /, ''))}</div></div>
+      <div class="dur">${fmtDur(it.duration)}</div>
+      ${thumbHtml(it, !!cur)}
+      <div class="meta"><div class="meta2"><span class="lic ${licClass(it)}" title="${esc(it.licenseUrl || '')}">${esc(it.license || '')}</span></div></div>
+      <div class="acts"><button class="reveal-btn get-btn" data-act="download" title="${busy ? 'Saving…' : 'Download it into your library'}">${busy ? DL_BUSY : DL_ICON}</button></div>
+    </div>`;
+  }
   if (it.kind === 'local') {
     const fav = S.favorites.has(it.path);
     const spec = specHtml(it);
@@ -423,7 +444,7 @@ function renderStatus() {
   }
   $('#status').innerHTML = html;
   $('#cntAll').textContent = S.files.length.toLocaleString();
-  $('#cntFav').textContent = S.files.filter((f) => S.favorites.has(f.path)).length.toLocaleString();
+  $('#cntFav').textContent = (S.files.filter((f) => S.favorites.has(f.path)).length + onlineFavsForLibrary().length).toLocaleString();
   $('#cntDl').textContent = S.files.filter((f) => f.root === S.settings.downloadDir).length.toLocaleString();
 }
 
@@ -681,8 +702,14 @@ async function downloadItem(it, { quiet = false } = {}) {
     it.localUrl = entry.url;
     const f = prepFile(entry);
     if (!S.byPath.has(f.path)) { S.files.push(f); S.byPath.set(f.path, f); }
+    const fav = S.onlineFavs.get(it.id);
+    if (fav) { // a favorite online: the downloaded file is a favorite in the Library too
+      fav.localPath = entry.path; fav.localUrl = entry.url;
+      if (!S.favorites.has(f.path)) S.favorites = new Set(await api.toggleFav(f.path));
+    }
     if (!quiet) toast(`Saved “${it.title}” · ${it.license}`, 'ok');
     renderTree();
+    if (S.tab === 'library') refresh({ keepSel: true });
     return it.localPath;
   } catch (e) {
     toast(`Download failed: ${e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`, 'err');
@@ -1388,8 +1415,8 @@ async function toggleFav(it, { animate = false } = {}) {
     // Keep the result itself (not what this window added to it), so it can be listed and played later.
     const { kind, cats, isMusic, localPath, localUrl, waveformPeaks, ...keep } = it;
     setOnlineFavs(await api.toggleOnlineFav(keep));
-    if (S.tab === 'online' && S.online.favs) refresh({ keepSel: false }); else { renderRows(); renderStatus(); }
-    renderOnlineCats();
+    if ((S.tab === 'online' && S.online.favs) || (S.tab === 'library' && S.view.type === 'fav')) refresh({ keepSel: false }); else { renderRows(); renderStatus(); }
+    renderOnlineCats(); renderTree(); // the Library's Favorites count includes online favorites
     if (pop) popStar(it);
     return;
   }

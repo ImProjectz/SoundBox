@@ -13,6 +13,7 @@
 
 ## 1.2.2
 
+- **Online favorites show up in your Library.** Sounds you star on the Online tab are listed under *Favorites* in the Library, with a download button where the folder button usually is. Download one and it becomes an ordinary library file that stays a favorite.
 - **Much smaller downloads.** Macs now get their own download per chip, Apple Silicon (103 MB) or Intel (110 MB), instead of one 192 MB file for both. The website picks the right one when your browser can tell, and the *Update* button downloads the right one straight away. Windows is smaller too (84 MB), and Soundbox no longer carries interface translations for 50+ languages it doesn't use.
 
 ## 1.2.1
