@@ -967,103 +967,123 @@ body.os-darwin.fullscreen .topbar { padding-left: 12px; }
   .star.pop, .dl.just-done svg path, #themeBtn.flip svg, .side-tip-pop { animation: none; }
 }
 
-/* Play / pause: a polished copper disc in a polished steel ring, with a dark engraved icon that reads from afar */
-.play {
-  position: relative; isolation: isolate; width: 62px; height: 62px; color: #4a2306;
-  background: conic-gradient(from 20deg, #ffffff, #9a9ca3 10%, #f1f2f5 22%, #5f6168 36%, #fbfbfc 50%, #8d8f96 62%, #f4f5f7 74%, #64666d 88%, #ffffff);
-  box-shadow: 0 0 13px rgba(239, 138, 58, .3), 0 2px 6px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .6);
-}
-.play::before { /* the copper face: smooth and shiny, lit from the top left */
-  content: ''; position: absolute; inset: 4.5px; border-radius: 50%; z-index: -1;
-  background: radial-gradient(circle at 34% 26%, #fff0d8 0, #fbc887 14%, #ec9645 38%, #d2731f 66%, #a9540f 100%);
-  box-shadow: 0 0 0 1px #6e360b, inset 0 0 0 1.5px rgba(255, 226, 184, .6), inset 0 -3px 6px rgba(100, 42, 4, .45);
-}
-.play::after { /* glossy reflection over the top half */
-  content: ''; position: absolute; left: 9px; right: 9px; top: 7px; height: 46%; border-radius: 50% 50% 45% 45% / 60% 60% 40% 40%; z-index: -1;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, .55), rgba(255, 255, 255, .08) 85%, rgba(255, 255, 255, 0));
-}
-.play:hover { background: conic-gradient(from 20deg, #ffffff, #9a9ca3 10%, #f1f2f5 22%, #5f6168 36%, #fbfbfc 50%, #8d8f96 62%, #f4f5f7 74%, #64666d 88%, #ffffff); }
-.play:hover::before { filter: brightness(1.06); }
-.play svg { filter: drop-shadow(0 1px 0 rgba(255, 232, 200, .75)); } /* light lower edge: engraved */
-.play .i-play, .play .i-pause { width: 27px; height: 27px; }
-:root[data-theme="light"] .play { box-shadow: 0 0 10px rgba(210, 107, 23, .22), 0 2px 5px rgba(0, 0, 0, .25), inset 0 0 0 1px rgba(255, 255, 255, .75); }
-@media (max-width: 900px) { #playBtn { width: 54px; height: 54px; } #playBtn .i-play, #playBtn .i-pause { width: 24px; height: 24px; } }
-
-/* ---------- bottom bar: "polished metal glow" ----------
-   Every control has a polished steel rim; faces are graphite (dark theme) or silver (light theme);
-   copper with a soft glow marks what's switched on and the main action. Copper #D78440,
-   silver #D4D9DF, graphite #1C1C1C. */
+/* ---------- bottom bar: brushed copper and polished steel ----------
+   After the "Gepolijst Metaal Gloed" reference: a polished steel bezel, a thin dark groove, brushed
+   faces with a diagonal sheen (top left to bottom right), engraved icons, and a warm copper glow.
+   The play button is the copper hero; the other controls have graphite (dark theme) or silver
+   (light theme) faces and turn copper when they're switched on. Copper #D78440, silver #D4D9DF. */
 :root {
-  --m-ring: conic-gradient(from 20deg, #ffffff, #9a9ca3 10%, #f1f2f5 22%, #5f6168 36%, #fbfbfc 50%, #8d8f96 62%, #f4f5f7 74%, #64666d 88%, #ffffff);
-  --m-rim: linear-gradient(180deg, #fbfbfc 0%, #c4c7cd 30%, #6c6e75 52%, #d4d9df 74%, #8d8f96 100%);
-  --m-face: radial-gradient(circle at 35% 22%, #4d4f55 0, #2d2e32 55%, #1c1c1e 100%);
-  --m-face-flat: linear-gradient(180deg, #3b3d42 0%, #27282c 55%, #1c1c1e 100%);
-  --m-ink: #ececef;
-  --m-copper: radial-gradient(circle at 34% 26%, #fff0d8 0, #fbc887 14%, #ec9645 38%, #d2731f 66%, #a9540f 100%);
-  --m-copper-flat: linear-gradient(180deg, #f9cb90 0%, #eb9a50 36%, #d78440 56%, #b5601b 100%);
-  --m-copper-ink: #3a1a03;
-  --m-glow: 0 0 10px rgba(215, 132, 64, .38);
-  --m-lift: 0 1px 3px rgba(0, 0, 0, .45);
-  --m-groove: linear-gradient(180deg, #0c0c0e, #2a2b2f);
+  --m-bezel: conic-gradient(#ffffff 0deg, #aeb1b7 22deg, #ffffff 52deg, #6d7077 92deg, #b9bcc1 122deg, #f6f7f8 150deg, #5d6067 188deg, #a9acb2 214deg, #f4f5f6 242deg, #575a61 276deg, #c4c7cc 306deg, #ffffff 336deg, #ffffff 360deg);
+  --m-rim: linear-gradient(180deg, #fbfbfc 0%, #c4c7cd 30%, #74777e 52%, #d4d9df 74%, #8d8f96 100%);
+  --m-copper: conic-gradient(#de8b3e 0deg, #c06823 45deg, #de8b3e 92deg, #f1b26e 122deg, #fbd099 135deg, #f1b26e 150deg, #de8b3e 180deg, #bb641f 225deg, #de8b3e 272deg, #f3b673 302deg, #fcd49c 315deg, #f3b673 330deg, #de8b3e 360deg);
+  --m-copper-rim: conic-gradient(#d98a40 0deg, #b5641f 50deg, #eba45e 130deg, #b0601d 220deg, #f0ad66 310deg, #d98a40 360deg);
+  --m-copper-flat: linear-gradient(180deg, #f8c98d 0%, #e99b51 40%, #d78440 60%, #b9661f 100%);
+  --m-copper-ink: #4a2206;
+  --m-brush-round: repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, .03) 0 .5px, rgba(60, 25, 0, .03) .5px 1.1px);
+  --m-brush-line: repeating-linear-gradient(0deg, rgba(255, 255, 255, .035) 0 1px, rgba(0, 0, 0, .045) 1px 2px);
+  --m-face: conic-gradient(#3c3e43 0deg, #292a2e 45deg, #393b40 98deg, #4b4d53 135deg, #36383d 172deg, #242529 225deg, #36383d 282deg, #4d4f55 315deg, #3c3e43 360deg);
+  --m-face-flat: linear-gradient(180deg, #45474c 0%, #2d2e32 50%, #222326 100%);
+  --m-ink: #eceef1;
+  --m-engrave: 0 -1px 0 rgba(0, 0, 0, .65);
+  --m-groove: rgba(0, 0, 0, .65);
+  --m-glow: 0 0 12px rgba(229, 138, 60, .35);
+  --m-lift: 0 1px 3px rgba(0, 0, 0, .5);
+  --m-track: linear-gradient(180deg, #0b0b0c, #2a2b2f);
 }
 :root[data-theme="light"] {
-  --m-face: radial-gradient(circle at 35% 22%, #ffffff 0, #eceef1 50%, #c9cdd3 100%);
-  --m-face-flat: linear-gradient(180deg, #ffffff 0%, #eff1f4 50%, #d4d9df 100%);
+  --m-face: conic-gradient(#e9ebee 0deg, #cfd3d8 45deg, #e6e8eb 98deg, #fbfbfc 135deg, #e2e5e8 172deg, #c6cad0 225deg, #e2e5e8 282deg, #ffffff 315deg, #e9ebee 360deg);
+  --m-face-flat: linear-gradient(180deg, #ffffff 0%, #eef0f3 50%, #d4d9df 100%);
   --m-ink: #26272b;
-  --m-glow: 0 0 8px rgba(215, 132, 64, .3);
-  --m-lift: 0 1px 2px rgba(0, 0, 0, .22);
-  --m-groove: linear-gradient(180deg, #9ea2a9, #d4d9df);
+  --m-engrave: 0 1px 0 rgba(255, 255, 255, .85);
+  --m-groove: rgba(60, 62, 68, .4);
+  --m-glow: 0 0 10px rgba(215, 132, 64, .28);
+  --m-lift: 0 1px 2px rgba(0, 0, 0, .25);
+  --m-track: linear-gradient(180deg, #9ea2a9, #d4d9df);
 }
 
-/* round controls: play from the start, autoplay, loop, more */
+/* The play button: steel bezel, copper rim, brushed copper face, engraved icon, warm glow. */
+.play, .play:hover {
+  position: relative; isolation: isolate; width: 64px; height: 64px; border: 0;
+  background: var(--m-bezel);
+  box-shadow: 0 0 16px rgba(229, 138, 60, .34), 0 0 3px rgba(229, 138, 60, .3), 0 2px 6px rgba(0, 0, 0, .5),
+    inset 0 0 0 .75px rgba(255, 255, 255, .85), inset 0 0 1.5px 1px rgba(90, 92, 98, .35);
+}
+:root[data-theme="light"] .play { box-shadow: 0 0 12px rgba(215, 132, 64, .26), 0 2px 5px rgba(0, 0, 0, .25), inset 0 0 0 .75px rgba(255, 255, 255, .9), inset 0 0 1.5px 1px rgba(90, 92, 98, .3); }
+.play::before { /* the copper rim inside the bezel, behind a dark groove */
+  content: ''; position: absolute; inset: 4.5px; border-radius: 50%; z-index: -1;
+  background: var(--m-copper-rim);
+  box-shadow: 0 0 0 .8px #3f1c04, inset 0 0 0 .6px rgba(255, 214, 160, .55);
+}
+.play::after { /* the brushed copper face */
+  content: ''; position: absolute; inset: 6.5px; border-radius: 50%; z-index: -1;
+  background: var(--m-brush-round), var(--m-copper);
+  box-shadow: 0 0 0 .6px rgba(110, 50, 10, .8), inset 0 0 0 .7px rgba(255, 228, 190, .6);
+}
+.play:hover::after { filter: brightness(1.05); }
+.play .i-play, .play .i-pause { width: 30px; height: 30px; filter: drop-shadow(0 .5px .5px rgba(80, 35, 5, .35)); }
+
+/* Round controls: play from the start, autoplay, loop, more. */
 .player #restartBtn, .player .pcontrols .icon-btn, .player #moreBtn,
 .player #restartBtn:hover, .player .pcontrols .icon-btn:hover, .player #moreBtn:hover {
   width: 32px; height: 32px; border-radius: 50%; border: 2px solid transparent;
-  background: var(--m-face) padding-box, var(--m-ring) border-box;
-  color: var(--m-ink); box-shadow: var(--m-lift), inset 0 1px 0 rgba(255, 255, 255, .14);
+  background: var(--m-brush-round) padding-box, var(--m-face) padding-box, var(--m-bezel) border-box;
+  color: var(--m-ink); box-shadow: var(--m-lift), inset 0 0 0 1px var(--m-groove);
 }
-.player #moreBtn { font-size: 16px; line-height: 1; }
+.player #restartBtn svg, .player .pcontrols .icon-btn svg { filter: drop-shadow(var(--m-engrave)); }
+.player #moreBtn { font-size: 16px; line-height: 1; text-shadow: var(--m-engrave); }
 .player .pcontrols .icon-btn.toggle.on, .player .pcontrols .icon-btn.toggle.on:hover {
-  background: var(--m-copper) padding-box, var(--m-ring) border-box;
-  color: var(--m-copper-ink); border-color: transparent; box-shadow: var(--m-glow), var(--m-lift);
+  background: var(--m-brush-round) padding-box, var(--m-copper) padding-box, var(--m-bezel) border-box;
+  color: var(--m-copper-ink); border-color: transparent; box-shadow: var(--m-glow), var(--m-lift), inset 0 0 0 1px rgba(90, 40, 8, .7);
 }
+.player .pcontrols .icon-btn.toggle.on svg { filter: drop-shadow(0 1px 0 rgba(255, 228, 190, .6)); }
 
-/* Drag, Import, Playhead and the editor picker */
+/* Drag, Import, Playhead and the editor picker: steel-rimmed plates with engraved labels. */
 .player .actions .btn, .player .actions .btn:hover, .player .drag-chip, .player .drag-chip:hover, .player .host-btn, .player .host-btn:hover {
   height: 36px; border: 1.5px solid transparent; border-radius: 9px;
-  background: var(--m-face-flat) padding-box, var(--m-rim) border-box;
-  color: var(--m-ink); box-shadow: var(--m-lift), inset 0 1px 0 rgba(255, 255, 255, .14);
+  background: var(--m-brush-line) padding-box, var(--m-face-flat) padding-box, var(--m-rim) border-box;
+  color: var(--m-ink); text-shadow: var(--m-engrave); box-shadow: var(--m-lift), inset 0 0 0 1px var(--m-groove);
 }
-.player .drag-chip svg, .player .host-btn .caret { color: var(--m-ink); opacity: .7; }
+.player .drag-chip svg, .player .host-btn .caret, .player .actions .btn .b-ic { color: var(--m-ink); filter: drop-shadow(var(--m-engrave)); }
+.player .drag-chip svg, .player .host-btn .caret { opacity: .75; }
 .player .actions .btn.primary, .player .actions .btn.primary:hover {
-  background: var(--m-copper-flat) padding-box, var(--m-rim) border-box;
-  color: var(--m-copper-ink); font-weight: 650; text-shadow: 0 1px 0 rgba(255, 232, 196, .55);
-  box-shadow: var(--m-glow), var(--m-lift), inset 0 1px 0 rgba(255, 255, 255, .5);
+  background: var(--m-brush-line) padding-box, var(--m-copper-flat) padding-box, var(--m-rim) border-box;
+  color: var(--m-copper-ink); font-weight: 650; text-shadow: 0 1px 0 rgba(255, 228, 190, .6);
+  box-shadow: var(--m-glow), var(--m-lift), inset 0 0 0 1px rgba(90, 40, 8, .55);
 }
+.player .actions .btn.primary .b-ic { color: var(--m-copper-ink); filter: drop-shadow(0 1px 0 rgba(255, 228, 190, .6)); }
 .player .actions .btn:disabled { box-shadow: none; }
 
-/* hover: the metal catches a little more light */
+/* Hover: the metal catches a little more light. */
 .player #restartBtn:hover:not(:disabled), .player .pcontrols .icon-btn:hover, .player #moreBtn:hover,
 .player .actions .btn:hover:not(:disabled), .player .drag-chip:hover, .player .host-btn:hover, .player .host-btn[aria-expanded="true"] { filter: brightness(1.12); }
 
-/* volume: a dark groove filled with copper, and a copper knob in a steel ring */
-.player #vol { -webkit-appearance: none; appearance: none; height: 18px; background: transparent; cursor: pointer; --v: 100%; }
+/* Volume: a dark groove filled with copper; the knob is a small copy of the play button. */
+.player #vol { -webkit-appearance: none; appearance: none; height: 20px; background: transparent; cursor: pointer; --v: 100%; }
 .player #vol::-webkit-slider-runnable-track {
   height: 6px; border-radius: 3px;
-  background: linear-gradient(90deg, #f3b06a, #d78440) 0 0 / var(--v) 100% no-repeat, var(--m-groove);
+  background: linear-gradient(90deg, #f3b06a, #d78440) 0 0 / var(--v) 100% no-repeat, var(--m-track);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, .55), 0 1px 0 rgba(255, 255, 255, .08);
 }
 .player #vol::-webkit-slider-thumb {
-  -webkit-appearance: none; appearance: none; width: 17px; height: 17px; margin-top: -5.5px; border-radius: 50%; border: 2px solid transparent;
-  background: var(--m-copper) padding-box, var(--m-ring) border-box; box-shadow: var(--m-lift), var(--m-glow);
+  -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; border: 2.5px solid transparent;
+  background: var(--m-brush-round) padding-box, var(--m-copper) padding-box, var(--m-bezel) border-box;
+  box-shadow: var(--m-lift), var(--m-glow), inset 0 0 0 .8px rgba(90, 40, 8, .75);
 }
 .player #vol:hover::-webkit-slider-thumb { filter: brightness(1.08); }
 
-/* the play button uses the same metal */
-.play, .play:hover { background: var(--m-ring); }
-.play::before { background: var(--m-copper); }
+/* Waveform and level meters sit in steel frames, like displays set into the panel. */
+.player .wave-col::after {
+  content: ''; position: absolute; inset: -1.5px; border-radius: 7.5px; padding: 1.5px; pointer-events: none; opacity: .7;
+  background: var(--m-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.player #wave { box-shadow: inset 0 1px 3px rgba(0, 0, 0, .5); }
+.player #meters { border-radius: 3px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 0 0 2.5px #a2a5ab, 0 0 0 3px rgba(255, 255, 255, .35); }
 
 @media (max-width: 900px) {
+  .play, .play:hover, #playBtn { width: 56px; height: 56px; }
+  .play::before { inset: 3.5px; } .play::after { inset: 5.25px; }
+  .play .i-play, .play .i-pause { width: 26px; height: 26px; }
   .player #restartBtn, .player #restartBtn:hover { width: 30px; height: 30px; }
   .player .pcontrols .icon-btn, .player .pcontrols .icon-btn:hover, .player .pcontrols .icon-btn.toggle.on { width: 27px; height: 27px; }
 }
