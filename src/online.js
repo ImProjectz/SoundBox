@@ -4,7 +4,13 @@
 // Freesound  — free API key: https://freesound.org/apiv2/apply
 // Jamendo    — free client id: https://devportal.jamendo.com  (royalty-free CC music)
 
-const { byId: CATS } = require('./categories');
+const { byId: CAT_LIST } = require('./categories');
+// "All sound effects" / "All music" without a search: a broad browse of each kind, shaped like a category.
+const BROWSE = {
+  'all-sfx': { id: 'all-sfx', kind: 'sfx', ovq: 'sound effect', tags: ['sound-effect', 'sfx', 'foley', 'soundeffect', 'fx'], maxDur: 60, jamendo: [] },
+  'all-music': { id: 'all-music', kind: 'music', ovq: 'music', tags: ['music', 'loop', 'song'], jamendo: [] },
+};
+const CATS = { ...CAT_LIST, ...BROWSE };
 
 let doFetch = (...a) => fetch(...a);
 const UA = 'SoundBrowserForResolve/1.0';
@@ -220,7 +226,7 @@ async function jamendo({ query, page = 1, commercial, keys, cat }) {
   if (query) p.set('search', query);
   if (cat) {
     if (cat.kind !== 'music') throw new Error('Jamendo only has music. Pick Openverse or Freesound for sound effects.');
-    p.set('fuzzytags', cat.jamendo.join(' '));
+    if (cat.jamendo.length) p.set('fuzzytags', cat.jamendo.join(' '));
     if (!query) p.set('order', 'popularity_month');
   }
   const j = await getJSON(`https://api.jamendo.com/v3.0/tracks/?${p}`);

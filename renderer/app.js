@@ -300,7 +300,7 @@ function renderRows() {
 
 function refresh({ keepSel = false } = {}) {
   if (S.tab === 'library') S.list = computeLocal();
-  else S.list = S.online.favs ? favItems() : (S.online.query.trim() || S.online.cat) ? S.online.items : []; // no search: just the tiles
+  else S.list = S.online.favs ? favItems() : (S.online.query.trim() || S.online.cat || S.online.browseAll) ? S.online.items : []; // no search: just the tiles
   if (!keepSel) { S.sel.clear(); S.cursor = -1; S.anchor = -1; }
   if (S.current && !keepSel) {
     const i = S.list.findIndex((x) => x.id === S.current.id);
@@ -333,13 +333,13 @@ function renderEmpty() {
     else if (o.loading && !o.items.length) html = `<div class="spinner"></div><p>Searching ${esc(srcLabel())}…</p>`;
     else if (o.error) {
       html = `<h3>Couldn't search ${esc(srcLabel())}</h3><p>${esc(o.error)}</p>` + (o.needsKey ? `<button class="btn primary" data-empty="settings">Open settings</button>` : `<button class="btn" data-empty="retry">Try again</button>`);
-    } else if (!o.query && !o.cat) {
+    } else if (!o.query && !o.cat && !o.browseAll) {
       el.innerHTML = tilesHtml();
       el.className = 'empty tiles';
       el.hidden = false;
       return;
     } else if (!o.items.length) {
-      const what = o.query ? `“${esc(o.query)}”` : esc(catById(o.cat).name);
+      const what = o.query ? `“${esc(o.query)}”` : o.cat ? esc(catById(o.cat).name) : o.category === 'music' ? 'music' : 'sound effects';
       html = `<h3>No results for ${what}${o.query && o.cat ? ' in ' + esc(catById(o.cat).name) : ''}</h3><p>Try another source in the sidebar${o.commercial ? ', or turn off Commercial-safe' : ''}${o.cat && o.query ? ', or clear the search to see the whole category' : ''}.</p>`;
     }
   }
@@ -391,10 +391,12 @@ function renderStatus() {
     const o = S.online;
     const from = (o.usedSources && o.usedSources.length ? o.usedSources : [srcLabel()]).join(' + ');
     if (o.favs) s = `${S.onlineFavs.size.toLocaleString()} favorite${S.onlineFavs.size === 1 ? '' : 's'}`;
-    else s = o.query || o.cat ? `${o.items.length}${o.total > o.items.length ? ' of ' + o.total.toLocaleString() : ''} results from ${from}${o.loading ? ' · loading…' : ''}` : srcLabel();
+    else s = o.query || o.cat || o.browseAll ? `${o.items.length}${o.total > o.items.length ? ' of ' + o.total.toLocaleString() : ''} results from ${from}${o.loading ? ' · loading…' : ''}` : srcLabel();
   }
   if (S.tab === 'online' && S.online.cat) s = s.replace(/ results from /, ` ${catById(S.online.cat).name.toLowerCase()} from `);
+  else if (S.tab === 'online' && S.online.browseAll && !S.online.query) s = s.replace(/ results from /, S.online.category === 'music' ? ' music tracks from ' : ' sound effects from ');
   if (S.sel.size > 1) s += ` · ${S.sel.size} selected`;
+  { const o = S.online; $('#homeBtn').classList.toggle('on', S.tab === 'online' && !o.favs && !o.query && !o.cat && !o.browseAll); }
   let html = esc(s);
   if (S.tab === 'library' && S.view.type === 'cat') html += ` · <button class="linkish" data-more-online="${S.view.id}">Find more ${esc(catById(S.view.id).name.toLowerCase())} online →</button>`;
   if (S.tab === 'online' && S.online.warnings && S.online.warnings.length && !S.online.loading) {
@@ -493,7 +495,7 @@ function renderOnlineCats() {
   $('#cntOnFav').textContent = S.onlineFavs.size.toLocaleString();
   for (const kind of ['sfx', 'music']) {
     $(kind === 'music' ? '#onCatsMusic' : '#onCatsSfx').innerHTML =
-      kindItem(kind, !o.favs && !o.cat && o.category === (kind === 'music' ? 'music' : 'sound_effect')) +
+      kindItem(kind, !o.favs && !o.cat && (o.browseAll || !!o.query) && o.category === (kind === 'music' ? 'music' : 'sound_effect')) +
       S.categories.filter((c) => c.kind === kind).map((c) => catItem(c, !o.favs && o.cat === c.id)).join('');
   }
   syncSeg();
@@ -518,13 +520,13 @@ function favItems() {
 }
 function showOnlineFavs() {
   const o = S.online;
-  o.favs = true; o.cat = null;
+  o.favs = true; o.cat = null; o.browseAll = false;
   renderSources(); $('#list').scrollTop = 0; refresh();
   wantThumbs(S.list, false);
 }
 function setOnlineCat(id) {
   const o = S.online;
-  o.favs = false;
+  o.favs = false; o.browseAll = false;
   o.cat = id && o.cat !== id ? id : null;
   if (o.cat) o.category = isMusicCat(o.cat) ? 'music' : 'sound_effect';
   renderSources();
@@ -554,7 +556,7 @@ function renderSources() {
     '<p class="src-foot">Tick several to search them together. Libraries marked <i>via Openverse</i> get more results with their own free key (Settings).</p>';
 }
 
-const researchSources = debounce(() => { if (S.online.query || S.online.cat) searchOnline(); }, 450);
+const researchSources = debounce(() => { if (S.online.query || S.online.cat || S.online.browseAll) searchOnline(); }, 450);
 function pickSource(id) {
   const o = S.online;
   if (id === 'all') o.sources = 'all';
@@ -580,16 +582,17 @@ async function searchOnline(reset = true) {
   const o = S.online;
   if (reset) o.favs = false;
   // Skip repeats of the search already on screen or in flight (e.g. typing pause, then Enter).
-  const key = JSON.stringify([o.sources, o.query.trim(), o.category, o.commercial, o.cat]);
+  const browse = !o.cat && o.browseAll && o.category !== 'all' ? (o.category === 'music' ? 'all-music' : 'all-sfx') : null; // "All sound effects" / "All music" with no search
+  const key = JSON.stringify([o.sources, o.query.trim(), o.category, o.commercial, o.cat, browse]);
   if (reset && key === o.lastKey && !o.error && (o.loading || o.items.length)) return;
   if (reset) { o.items = []; o.page = 1; o.hasMore = false; o.error = null; o.needsKey = false; $('#list').scrollTop = 0; }
   // Nothing to search: stop any search still on its way (its late results would land under the tiles).
-  if (!o.query.trim() && !o.cat) { o.seq++; o.items = []; o.loading = false; o.lastKey = null; refresh(); return; }
+  if (!o.query.trim() && !o.cat && !browse) { o.seq++; o.items = []; o.loading = false; o.lastKey = null; refresh(); return; }
   if (reset) o.lastKey = key;
   const seq = ++o.seq;
   o.loading = true;
   refresh({ keepSel: !reset });
-  const base = { query: o.query, category: o.category, commercial: o.commercial, cat: o.cat };
+  const base = { query: o.query, category: o.category, commercial: o.commercial, cat: o.cat || (o.query.trim() ? null : browse) };
   if (reset) {
     o.plan = await api.planSources({ ...base, sources: o.sources });
     if (seq !== o.seq) return;
@@ -1543,8 +1546,9 @@ function setOnlineKind(kind) {
   o.favs = false;
   o.category = kind;
   if (o.cat && kind !== 'all' && isMusicCat(o.cat) !== (kind === 'music')) o.cat = null;
+  if (kind === 'all') o.browseAll = false;
   renderSources();
-  if (o.query || o.cat) searchOnline(); else refresh();
+  if (o.query || o.cat || o.browseAll) searchOnline(); else refresh();
 }
 $('#catSeg').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
@@ -1552,7 +1556,7 @@ $('#catSeg').addEventListener('click', (e) => {
 });
 $('#commercial').addEventListener('change', (e) => {
   S.online.commercial = e.target.checked;
-  if (S.online.query || S.online.cat) searchOnline(); else refresh();
+  if (S.online.query || S.online.cat || S.online.browseAll) searchOnline(); else refresh();
 });
 
 $('#srcDdBtn').addEventListener('click', (e) => {
@@ -1613,7 +1617,7 @@ $('#libSide').addEventListener('click', (e) => {
 $('#onSide').addEventListener('click', (e) => {
   if (e.target.closest('#onFavs')) { showOnlineFavs(); return; }
   const k = e.target.closest('.nav-item[data-kind]');
-  if (k) { S.online.cat = null; setOnlineKind(k.dataset.kind === 'music' ? 'music' : 'sound_effect'); return; }
+  if (k) { S.online.cat = null; S.online.browseAll = true; setOnlineKind(k.dataset.kind === 'music' ? 'music' : 'sound_effect'); return; }
   const b = e.target.closest('.nav-item[data-cat]'); if (b) setOnlineCat(b.dataset.cat);
 });
 
@@ -1634,6 +1638,16 @@ $$('.sec-toggle').forEach((b) => b.addEventListener('click', () => {
 }));
 applyCollapsed();
 $('#catChip').addEventListener('click', () => setOnlineCat(null));
+// Home button: the Online start page with the category tiles.
+function goOnlineHome() {
+  const o = S.online;
+  o.query = ''; o.cat = null; o.favs = false; o.browseAll = false;
+  if (S.tab !== 'online') setTab('online');
+  $('#q').value = ''; $('#q').placeholder = searchPlaceholder();
+  renderSources();
+  searchOnline(); // nothing to search: stops anything in flight and shows the tiles
+}
+$('#homeBtn').addEventListener('click', goOnlineHome);
 function browseOnline(catId) {
   setTab('online');
   S.online.query = ''; $('#q').value = '';

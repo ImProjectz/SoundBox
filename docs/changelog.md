@@ -13,6 +13,8 @@
 
 ## 1.2.1
 
+- **All sound effects and All music now show results** on the Online tab: a broad browse of each kind, instead of the category start page.
+- **A home button** (the house icon next to Online) takes you back to the category start page from anywhere.
 - **New category tiles on the Online tab.** Each one now shows its sound the way a spectrogram does: whooshes as a swelling arc, hits as a bright flash that rings out, voices as stacked overtones, piano as notes that fade. Time runs left to right, pitch goes up. In dark mode they glow like a screen; in light mode they are drawn in ink on white.
 - **Comedy & Cartoon and Memes & Reactions are now one category: Comedy & Memes.** Boings, slide whistles and laugh tracks sit together with airhorns, sad trombones and "bruh".
 - **The sources menu lists the libraries themselves:** Freesound, Jamendo, Wikimedia Commons, Internet Archive, NASA, Europeana and xeno-canto. Openverse now works behind the scenes: it brings Wikimedia Commons, and Freesound and Jamendo until you add their keys (marked *via Openverse*). Each library is searched once, so nothing shows up twice.
