@@ -11,6 +11,10 @@
     - One line per change, written for the people using Soundbox.
 -->
 
+## 1.2.2
+
+- **Smaller downloads.** Soundbox no longer carries interface translations for 50+ languages it doesn't use, and the Mac disk image is compressed more tightly.
+
 ## 1.2.1
 
 - **Filters above the online results.** For music: **Mood**, **Genre**, **Vocals** (instrumental only or with vocals) and **Tempo**; for everything: **Length**, **Sort** (most popular, newest, shortest or longest first) and **Commercial-safe**, which moved here from the top bar. Results reload as soon as you change one. Jamendo applies vocals and tempo exactly; the other libraries use what they support, and Soundbox checks the rest on the results.
