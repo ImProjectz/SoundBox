@@ -9,6 +9,7 @@ const store = require('./store');
 const online = require('./online');
 const { CATEGORIES } = require('./categories');
 const hosts = require('./hosts');
+const updater = require('./updater');
 // Donate link: the "funding" url in package.json. Empty: the Donate button stays hidden.
 const DONATE_URL = (() => { try { const f = require('../package.json').funding; const u = typeof f === 'string' ? f : f && f.url; return /^https:\/\//.test(u || '') ? u : ''; } catch { return ''; } })();
 const os = require('os');
@@ -639,6 +640,63 @@ const newer = (a, b) => { // is version a newer than b?
   for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
   return false;
 };
+// ---------- updating from inside the app ----------
+// The Update button downloads this computer's installer from the release and puts the new version
+// in place: Windows runs the installer (it closes Soundbox, installs, and opens the new version);
+// a Mac copies the new Soundbox.app over this one once Soundbox has quit, then opens it.
+// Anything in the way (no installer for this computer, a folder Soundbox can't write to, a failed
+// download or check): the installer opens in the browser instead, as before.
+let pendingUpdate = null;
+const macBundle = () => { const b = path.resolve(process.execPath, '../../..'); return b.endsWith('.app') ? b : null; };
+function canInstallHere() {
+  if (process.env.SB_UPDATE_TEST) return true;
+  if (process.platform === 'win32') return true;
+  if (process.platform !== 'darwin') return false;
+  const b = macBundle();
+  if (!b || /AppTranslocation|^\/Volumes\//.test(b)) return false; // opened from the disk image, or not yet moved to Applications
+  try { fs.accessSync(path.dirname(b), fs.constants.W_OK); fs.accessSync(b, fs.constants.W_OK); return true; } catch { return false; }
+}
+async function downloadUpdate(u) {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'soundbox-update-'));
+  const file = path.join(dir, u.name);
+  const r = await (process.env.SB_UPDATE_TEST ? online.fetch : net.fetch)(u.url, { headers: { 'user-agent': 'Soundbox' } });
+  if (!r.ok || !r.body) throw new Error(`the download failed (HTTP ${r.status})`);
+  const total = +(r.headers.get('content-length') || 0) || u.size;
+  const out = fs.createWriteStream(file);
+  const reader = r.body.getReader(); let got = 0, last = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    got += value.byteLength;
+    if (!out.write(Buffer.from(value.buffer, value.byteOffset, value.byteLength))) await new Promise((res) => out.once('drain', res));
+    if (Date.now() - last > 150) { last = Date.now(); send('update:progress', { got, total }); }
+  }
+  await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
+  send('update:progress', { got, total });
+  if (u.size && got !== u.size) throw new Error('the download was incomplete');
+  return file;
+}
+ipcMain.handle('update:install', async () => {
+  const u = pendingUpdate;
+  if (!u || !canInstallHere()) return { open: u ? u.url : null };
+  try {
+    const file = await downloadUpdate(u);
+    send('update:progress', { installing: true });
+    if (process.env.SB_UPDATE_TEST) return { ok: true, file };
+    if (process.platform === 'win32') {
+      // The one-click installer waits for Soundbox to close, installs, then opens the new version.
+      updater.installWindows(file);
+    } else {
+      await updater.installMac(file, macBundle(), process.pid);
+    }
+    setTimeout(() => app.quit(), 300);
+    return { ok: true };
+  } catch (e) {
+    log('Update failed:', e.message);
+    return { error: e.message, open: u.url };
+  }
+});
+
 ipcMain.handle('update:check', async () => {
   if (!app.isPackaged && !process.env.SB_UPDATE_TEST) return null;
   try {
@@ -650,10 +708,11 @@ ipcMain.handle('update:check', async () => {
     if (!(version && !rel.draft && !rel.prerelease && newer(version, current) && /^https:\/\/github\.com\//.test(rel.html_url || ''))) return null;
     // Straight to this computer's installer when the release has one: the Mac file for this chip
     // (an Intel copy running on Apple Silicon gets the Apple Silicon one), otherwise the release page.
-    const want = process.platform === 'win32' ? 'Soundbox-Windows-Setup.exe'
+    const want = process.env.SB_UPDATE_TEST && process.env.SB_UPDATE_ASSET ? process.env.SB_UPDATE_ASSET : process.platform === 'win32' ? 'Soundbox-Windows-Setup.exe'
       : process.platform === 'darwin' ? (process.arch === 'arm64' || app.runningUnderARM64Translation ? 'Soundbox-mac-AppleSilicon.dmg' : 'Soundbox-mac-Intel.dmg') : null;
     const asset = (rel.assets || []).find((x) => x.name === want && /^https:\/\/github\.com\//.test(x.browser_download_url || ''));
-    return { version, url: asset ? asset.browser_download_url : rel.html_url };
+    pendingUpdate = asset ? { version, name: asset.name, url: asset.browser_download_url, size: asset.size || 0, page: rel.html_url } : null;
+    return { version, url: asset ? asset.browser_download_url : rel.html_url, inApp: !!(asset && canInstallHere()) };
   } catch (e) { log('Update check failed:', e.message); return null; }
 });
 

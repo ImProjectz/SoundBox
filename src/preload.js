@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('api', {
   popupMenu: (items) => ipcRenderer.invoke('menu:popup', items),
   openUrl: (u) => ipcRenderer.invoke('shell:open', u),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
   toggleOnlineFav: (item) => ipcRenderer.invoke('fav:online', item),
   renameFile: (p, name) => ipcRenderer.invoke('file:rename', { path: p, name }),
   setTags: (changes) => ipcRenderer.invoke('tags:set', changes),
@@ -40,7 +41,7 @@ contextBridge.exposeInMainWorld('api', {
   exportSettings: () => ipcRenderer.invoke('settings:export'),
   importSettings: () => ipcRenderer.invoke('settings:import'),
   on: (channel, fn) => {
-    const allowed = ['library:progress', 'library:meta', 'thumbs:ready', 'window:fullscreen', 'library:changed'];
+    const allowed = ['library:progress', 'library:meta', 'thumbs:ready', 'window:fullscreen', 'library:changed', 'update:progress'];
     if (!allowed.includes(channel)) return;
     ipcRenderer.on(channel, (_e, data) => fn(data));
   },

@@ -1,0 +1,64 @@
+# Checks that "Update to …" inside the app really installs the new version: builds an old (0.0.1)
+# and a new (0.0.2) Soundbox, runs the old one, and lets src/updater.js put the new one in place.
+# Actions → Update test → Run workflow. Also runs when the updater changes.
+name: Update test
+on:
+  workflow_dispatch:
+  push:
+    paths: ['src/updater.js', '.github/scripts/update-test.js', '.github/workflows/update-test.yml']
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Build the old version and "install" it
+        run: |
+          set -euo pipefail
+          npm version 0.0.1 --no-git-tag-version --allow-same-version
+          npx electron-builder --mac dir --arm64 --publish never
+          codesign --force --deep --sign - dist/mac-arm64/Soundbox.app
+          mkdir -p "$RUNNER_TEMP/Apps" && ditto dist/mac-arm64/Soundbox.app "$RUNNER_TEMP/Apps/Soundbox.app"
+          rm -rf dist
+      - name: Build the new version's disk image
+        run: |
+          set -euo pipefail
+          npm version 0.0.2 --no-git-tag-version --allow-same-version
+          npx electron-builder --mac dir --arm64 --publish never
+          codesign --force --deep --sign - dist/mac-arm64/Soundbox.app
+          npx electron-builder --mac dmg --arm64 --prepackaged dist/mac-arm64/Soundbox.app --publish never
+          ls -la dist/*.dmg
+      - name: Update the running old version
+        run: node .github/scripts/update-test.js mac "$RUNNER_TEMP/Apps/Soundbox.app" dist/Soundbox-mac-arm64.dmg 0.0.2
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Build and install the old version
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm version 0.0.1 --no-git-tag-version --allow-same-version
+          npx electron-builder --win --publish never
+          mv dist/Soundbox-Windows-Setup.exe "$RUNNER_TEMP/old-setup.exe"
+          rm -rf dist
+          "$RUNNER_TEMP/old-setup.exe" //S
+          sleep 5
+          ls "$LOCALAPPDATA/Programs/Soundbox"
+      - name: Build the new version's installer
+        shell: bash
+        run: |
+          npm version 0.0.2 --no-git-tag-version --allow-same-version
+          npx electron-builder --win --publish never
+      - name: Update the running old version
+        shell: bash
+        run: node .github/scripts/update-test.js win "$LOCALAPPDATA/Programs/Soundbox/Soundbox.exe" dist/Soundbox-Windows-Setup.exe 0.0.2

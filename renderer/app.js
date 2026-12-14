@@ -2741,7 +2741,20 @@ async function checkForUpdate() {
   if (!u) return;
   const b = $('#updateBtn');
   b.textContent = `Update to ${u.version}`;
-  b.title = `Soundbox ${u.version} is available. ${/\/releases\/download\//.test(u.url) ? 'Downloads the installer for this computer.' : 'Opens the download page.'}`;
-  b.onclick = () => api.openUrl(u.url);
+  b.title = `Soundbox ${u.version} is available. ${u.inApp ? 'Click to download it and restart into the new version; your library and settings stay as they are.' : /\/releases\/download\//.test(u.url) ? 'Downloads the installer for this computer.' : 'Opens the download page.'}`;
+  b.onclick = async () => {
+    if (!u.inApp || b.disabled) { api.openUrl(u.url); return; }
+    b.disabled = true; b.classList.add('busy');
+    b.textContent = 'Downloading…';
+    const r = await api.installUpdate().catch((e) => ({ error: e.message, open: u.url }));
+    if (r && r.ok) { b.dataset.done = '1'; b.textContent = 'Restarting…'; return; }
+    b.disabled = false; b.classList.remove('busy'); b.textContent = `Update to ${u.version}`;
+    if (r && r.error) toast(`Couldn't update here (${r.error}). The installer opens in your browser instead.`, 'err');
+    api.openUrl((r && r.open) || u.url);
+  };
   b.hidden = false;
 }
+api.on('update:progress', (p) => {
+  const b = $('#updateBtn'); if (!b.disabled || b.dataset.done) return;
+  b.textContent = p.installing ? 'Installing…' : p.total ? `Downloading… ${Math.min(99, Math.floor(p.got / p.total * 100))}%` : 'Downloading…';
+});
