@@ -563,7 +563,20 @@ function renderSources() {
     '<p class="src-foot">Tick several to search them together. Libraries marked <i>via Openverse</i> get more results with their own free key (Settings).</p>';
 }
 
-const researchSources = debounce(() => { if (S.online.query || S.online.cat || S.online.browseAll) searchOnline(); }, 450);
+// Sources changed: the old results go at once (the loading state shows), and the new search starts after
+// a short pause so ticking several sources in a row runs one search. Closing the menu starts it straight away.
+const hasOnlineSearch = () => !!(S.online.query.trim() || S.online.cat || S.online.browseAll);
+let sourcesPending = false;
+const runSourceSearch = debounce(() => { sourcesPending = false; if (hasOnlineSearch()) searchOnline(); }, 300);
+function researchSources() {
+  const o = S.online;
+  if (S.tab !== 'online' || o.favs || !hasOnlineSearch()) return;
+  o.seq++; o.items = []; o.total = 0; o.hasMore = false; o.error = null; o.lastKey = null; o.loading = true; o.usedSources = []; // drop what's on its way too
+  sourcesPending = true;
+  refresh();
+  runSourceSearch();
+}
+function flushSourceSearch() { if (sourcesPending) { runSourceSearch.cancel(); sourcesPending = false; if (hasOnlineSearch()) searchOnline(); } }
 function pickSource(id) {
   const o = S.online;
   if (id === 'all') o.sources = 'all';
@@ -582,6 +595,7 @@ function pickSource(id) {
 }
 function closeSrcMenu(instant) {
   instant = instant === true; // also used as a click handler
+  flushSourceSearch();
   $('#srcDdBtn').classList.toggle('instant', instant);
   showEl($('#srcMenu'), false, instant);
   $('#srcDdBtn').setAttribute('aria-expanded', 'false');

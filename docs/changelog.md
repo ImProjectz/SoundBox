@@ -13,6 +13,7 @@
 
 ## 1.2.1
 
+- **Changing sources reloads the results right away.** The old results clear at once and the new search starts as soon as you stop ticking, or straight away when you close the menu.
 - **Small, quick animations where they help.** Menus and popovers grow out of the button that opened them. Settings fades in. Confirmations rise into view. Buttons press in. A star pops when you favorite with the mouse, and the tick draws itself when a sound is saved. Anything you do from the keyboard stays instant, and nothing moves when your system is set to reduce motion.
 - **All sound effects and All music now show results** on the Online tab: a broad browse of each kind, instead of the category start page.
 - **A home button** (the house icon next to Online) takes you back to the category start page from anywhere.
