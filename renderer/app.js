@@ -41,6 +41,7 @@ const S = {
   libKind: 'all',            // Library: 'all', 'sound_effect' or 'music'
   downloadInfo: {},
   tags: {},                  // path → your own tags
+  catOverride: {},           // path → a category you picked yourself (right-click → Category)
   online: { sources: 'all', category: 'sound_effect', commercial: false, cat: null, query: '', items: [], page: 1, hasMore: false, loading: false, error: null, total: 0, seq: 0 },
   current: null,
   downloading: new Set(),
@@ -157,8 +158,11 @@ function prepFile(f) {
   folders.push(String(f.root).split(/[\\/]/).filter(Boolean).pop() || '');
   const info = S.downloadInfo[f.path];
   const r = S.classify({ name: f.name, folders, genre: f.genre, kind: info && info.kind, cat: info && info.cat });
-  f.isMusic = r.kind === 'music';
-  f.cats = r.cats;
+  const own = S.catOverride[f.path] && catById(S.catOverride[f.path]); // picked by you: wins over the automatic sorting
+  f.autoCats = r.cats;
+  f.isMusic = own ? own.kind === 'music' : r.kind === 'music';
+  f.cats = own ? [own.id] : r.cats;
+  f.catSet = !!own;
   return f;
 }
 
@@ -2000,7 +2004,7 @@ async function renameItem(it) {
       if (wasCurrent) { audio.pause(); audio.removeAttribute('src'); audio.load(); } // release the file (Windows won't rename an open one)
       const r = await api.renameFile(it.path, name.trim());
       if (r.error) { toast(r.error, 'err'); if (wasCurrent) { audio.src = it.url; audio.currentTime = pos; if (playing) audio.play().catch(() => {}); } return; }
-      S.favorites = new Set(r.favorites); S.tags = r.tags; S.downloadInfo = r.downloadInfo || S.downloadInfo;
+      S.favorites = new Set(r.favorites); S.tags = r.tags; S.downloadInfo = r.downloadInfo || S.downloadInfo; S.catOverride = r.catOverride || S.catOverride;
       const nf = prepFile(r.entry);
       const k = S.files.indexOf(it); if (k >= 0) S.files[k] = nf; else S.files.push(nf);
       S.byPath.delete(it.path); S.byPath.set(nf.path, nf);
@@ -2017,6 +2021,33 @@ async function renameItem(it) {
       toast(`Renamed to ${nf.name}.${nf.ext}`, 'ok');
     },
   });
+}
+
+// Right-click → Category: file a sound (or the selected ones) under a category of your choice.
+// "Automatic" goes back to sorting by name, folders and genre. The audio files are not changed.
+function categoryMenu(it) {
+  const auto = it.autoCats && it.autoCats.length ? it.autoCats.map((id) => catById(id).name).join(', ') : 'no category';
+  const opt = (c) => ({ id: 'cat:' + c.id, label: c.name, checked: it.catSet && it.cats[0] === c.id });
+  return [
+    { id: 'cat:auto', label: `Automatic (${auto})`, checked: !it.catSet },
+    { type: 'separator' },
+    { label: 'Sound effects', submenu: S.categories.filter((c) => c.kind === 'sfx').map(opt) },
+    { label: 'Music', submenu: S.categories.filter((c) => c.kind === 'music').map(opt) },
+  ];
+}
+async function setCategory(id) {
+  const picked = [...S.sel].map((i) => S.list[i]).filter((x) => x && x.kind === 'local');
+  if (!picked.length) return;
+  const cat = id === 'auto' ? null : catById(id);
+  S.catOverride = await api.setCats(Object.fromEntries(picked.map((f) => [f.path, cat ? cat.id : null])));
+  picked.forEach(prepFile);
+  const ids = new Set(picked.map((f) => f.id));
+  refresh({ keepSel: false });
+  const idx = S.list.map((f, i) => (ids.has(f.id) ? i : -1)).filter((i) => i >= 0); // still listed here: keep them selected
+  if (idx.length) { S.sel = new Set(idx); S.cursor = idx[0]; renderRows(); renderStatus(); }
+  renderTree();
+  const what = picked.length > 1 ? `${picked.length} sounds` : `“${picked[0].name}”`;
+  toast(cat ? `Moved ${what} to ${cat.name}` : `${what} sorted automatically again`, 'ok');
 }
 
 // One sound: edit its tags. Several selected: add tags to all of them.
@@ -2080,6 +2111,7 @@ $('#rows').addEventListener('contextmenu', async (e) => {
           : { id: 'download', label: saved ? 'Saved' : 'Save to downloads', enabled: !saved },
     ...(local ? [] : [{ id: 'fav', label: S.onlineFavs.has(it.id) ? 'Remove from favorites' : 'Add to favorites' }]),
     ...(local ? [
+      { label: S.sel.size > 1 ? `Category${multi}` : 'Category', submenu: categoryMenu(it) },
       { id: 'rename', label: 'Rename…', enabled: S.sel.size <= 1 },
       { id: 'tags', label: S.sel.size > 1 ? `Add tags to ${S.sel.size} sounds…` : 'Edit tags…' },
     ] : []),
@@ -2092,6 +2124,7 @@ $('#rows').addEventListener('contextmenu', async (e) => {
     ...(curHost().playhead ? [{ id: 'head', label: `Place at ${curHost().short} playhead${multi}` }] : []),
   ];
   const act = await api.popupMenu(items);
+  if (act && act.startsWith('cat:')) { setCategory(act.slice(4)); return; }
   ({
     reveal: () => revealItem(it),
     play: () => { if (S.current && S.current.id === it.id) togglePlay(); else load(it, true).then(renderRows); },
@@ -2180,6 +2213,7 @@ async function startApp() {
   S.categories = cfg.categories || [];
   S.downloadInfo = cfg.downloadInfo || {};
   S.tags = cfg.tags || {};
+  S.catOverride = cfg.catOverride || {};
   S.online.sources = Array.isArray(cfg.settings.sources) && cfg.settings.sources.length ? cfg.settings.sources : 'all';
   if (Array.isArray(S.online.sources) && S.online.sources.includes('openverse')) // saved before the dropdown listed libraries
     S.online.sources = [...new Set(S.online.sources.flatMap((x) => (x === 'openverse' ? ['freesound', 'jamendo', 'wikimedia'] : [x])))];

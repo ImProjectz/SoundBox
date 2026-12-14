@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('api', {
   toggleOnlineFav: (item) => ipcRenderer.invoke('fav:online', item),
   renameFile: (p, name) => ipcRenderer.invoke('file:rename', { path: p, name }),
   setTags: (changes) => ipcRenderer.invoke('tags:set', changes),
+  setCats: (changes) => ipcRenderer.invoke('cats:set', changes),
   searchOnline: (q) => ipcRenderer.invoke('online:search', q),
   planSources: (q) => ipcRenderer.invoke('online:plan', q),
   checkSource: (id, key) => ipcRenderer.invoke('sources:check', { id, key }),

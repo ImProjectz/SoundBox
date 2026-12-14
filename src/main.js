@@ -378,7 +378,7 @@ app.on('will-quit', () => { if (thumbs.dirty && thumbs.file) writeThumbs(); });
 // ---------- IPC ----------
 ipcMain.handle('config:get', () => {
   const s = store.get();
-  return { settings: s.settings, folders: s.folders, favorites: s.favorites, downloads: s.downloads, downloadInfo: s.downloadInfo || {}, tags: s.tags || {}, onlineFavorites: onlineFavs(), platform: process.platform, categories: CATEGORIES, donateUrl: DONATE_URL };
+  return { settings: s.settings, folders: s.folders, favorites: s.favorites, downloads: s.downloads, downloadInfo: s.downloadInfo || {}, tags: s.tags || {}, catOverride: s.catOverride || {}, onlineFavorites: onlineFavs(), platform: process.platform, categories: CATEGORIES, donateUrl: DONATE_URL };
 });
 
 ipcMain.handle('settings:set', async (_e, patch) => {
@@ -465,10 +465,11 @@ ipcMain.handle('file:rename', async (_e, { path: p, name }) => {
   const moveKey = (obj) => { if (!obj || !(p in obj)) return obj; const o = { ...obj }; o[np] = o[p]; delete o[p]; return o; };
   patch.tags = moveKey(s.tags || {});
   patch.downloadInfo = moveKey(s.downloadInfo || {});
+  patch.catOverride = moveKey(s.catOverride || {});
   patch.downloads = Object.fromEntries(Object.entries(s.downloads || {}).map(([k, v]) => [k, v === p ? np : v]));
   store.update(patch);
   if (thumbs.map.has(p)) { thumbs.map.set(np, thumbs.map.get(p)); thumbs.map.delete(p); saveThumbs(); }
-  return { entry: ne, favorites: patch.favorites, tags: patch.tags, downloadInfo: patch.downloadInfo };
+  return { entry: ne, favorites: patch.favorites, tags: patch.tags, downloadInfo: patch.downloadInfo, catOverride: patch.catOverride };
 });
 // Your own tags, kept by Soundbox (the audio files themselves are never changed). changes: { path: [tags] }
 ipcMain.handle('tags:set', (_e, changes) => {
@@ -479,6 +480,15 @@ ipcMain.handle('tags:set', (_e, changes) => {
   }
   store.update({ tags: t });
   return t;
+});
+// Categories you chose yourself, kept by Soundbox. changes: { path: categoryId, or null for automatic }
+ipcMain.handle('cats:set', (_e, changes) => {
+  const o = { ...(store.get().catOverride || {}) };
+  for (const [p, id] of Object.entries(changes || {})) {
+    if (id && CATEGORIES.some((c) => c.id === id)) o[p] = id; else delete o[p];
+  }
+  store.update({ catOverride: o });
+  return o;
 });
 ipcMain.handle('fav:toggle', (_e, id) => {
   const fav = new Set(store.get().favorites);
@@ -550,10 +560,10 @@ ipcMain.handle('downloads:open', async () => {
 // Native right-click menu. Resolves with the id of the chosen item, or null.
 ipcMain.handle('menu:popup', (e, items) => new Promise((resolve) => {
   let chosen = null;
-  const tpl = items.map((it) => (it.type === 'separator'
-    ? { type: 'separator' }
-    : { label: it.label, enabled: it.enabled !== false, click: () => { chosen = it.id; } }));
-  Menu.buildFromTemplate(tpl).popup({
+  const build = (list) => list.map((it) => (it.type === 'separator' ? { type: 'separator' }
+    : it.submenu ? { label: it.label, enabled: it.enabled !== false, submenu: build(it.submenu) }
+    : { label: it.label, enabled: it.enabled !== false, ...(it.checked != null ? { type: 'radio', checked: !!it.checked } : {}), click: () => { chosen = it.id; } }));
+  Menu.buildFromTemplate(build(items)).popup({
     window: BrowserWindow.fromWebContents(e.sender),
     callback: () => setTimeout(() => resolve(chosen), 0), // click handlers run before this on all platforms
   });
