@@ -1651,8 +1651,9 @@ function openFilterMenu(k, chipEl) {
   m.innerHTML = [['', F.any || `Any ${F.label.toLowerCase()}`], ...F.opts].map(([v, name]) =>
     `<button type="button" class="src-opt" data-fv="${v}" role="menuitemradio" aria-checked="${v === cur}"><span class="tick radio"></span><span class="grow"><b>${esc(name)}</b></span></button>`).join('')
     + (F.note ? `<p class="src-foot">${esc(F.note)}</p>` : '');
+  chipEl = $(`#filterBar [data-f="${k}"]`) || chipEl; // the row may just have been redrawn: measure the chip that's on screen now
   const bar = $('#filterBar').getBoundingClientRect(), r = chipEl.getBoundingClientRect(), main = $('.content').getBoundingClientRect();
-  m.style.left = `${Math.min(r.left - main.left, main.width - 250)}px`; m.style.top = `${bar.bottom - main.top + 2}px`;
+  m.style.left = `${Math.max(8, Math.min(r.left - main.left, main.width - 248))}px`; m.style.top = `${bar.bottom - main.top + 2}px`;
   openFilter = k; showEl(m, true); renderFilters();
 }
 function closeFilterMenu(instant) { if (openFilter === null) return; openFilter = null; showEl($('#filterMenu'), false, instant === true); renderFilters(); }
