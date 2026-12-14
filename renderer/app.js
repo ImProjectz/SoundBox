@@ -355,7 +355,7 @@ function tilesHtml() {
   const group = (kind, title) => `<div class="tile-group"><h4>${title}</h4><div class="tile-grid">${
     S.categories.filter((c) => c.kind === kind).map((c) => `<button class="tile art ${kind}" data-cat="${c.id}" style="--clip:${CAT_COLORS[c.id]}">${tileArt(c.id)}<span class="tile-txt"><b>${esc(c.name)}</b><small>${esc(tileHint(c))}…</small></span></button>`).join('')
   }</div></div>`;
-  return `<h3>Browse free sounds by category</h3><p>Click a category to hear what's there, or type above to search everything. Every result shows its license.</p>
+  return `<h3 class="tiles-title">Browse free sounds by category</h3>
     ${group('sfx', 'Sound effects')}${group('music', 'Music')}`;
 }
 
