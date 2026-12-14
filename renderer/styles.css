@@ -995,3 +995,38 @@ body.os-darwin.fullscreen .topbar { padding-left: 12px; }
 .tile-head.music .ni { color: var(--blue); }
 .tile-head em { font-style: normal; font-size: 12px; font-weight: 500; font-stretch: normal; color: var(--dim); }
 .tile-head::after { content: ''; flex: 1; height: 1px; margin-left: 6px; background: var(--line); }
+
+/* ---------- filter row above the Online results ---------- */
+.filterbar { /* one line; in narrow windows it scrolls sideways */
+  flex: none; height: 45px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
+  padding: 0 14px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); /* more to scroll to */
+}
+.filterbar::-webkit-scrollbar { display: none; }
+.filterbar > * { flex: none; }
+body.tab-online .empty { top: 75px; } /* below the filter row and the column titles */
+.fchip {
+  display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid var(--line-2); background: var(--bg); color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap;
+  transition: transform .12s var(--ease-out);
+}
+.fchip:hover, .fchip[aria-expanded="true"] { color: var(--text); border-color: var(--btn-hover-line); }
+.fchip b { font-weight: 600; color: var(--text); }
+.fchip.on { color: var(--accent-2); border-color: var(--sel-line); background: var(--sel); }
+.fchip.on b { color: var(--accent-2); }
+.fchip .caret { opacity: .7; transition: rotate .15s var(--ease-out); }
+.fchip[aria-expanded="true"] .caret { rotate: 180deg; }
+.fchip .fx { display: grid; place-items: center; width: 16px; height: 16px; margin-right: -4px; border-radius: 50%; font-size: 13px; line-height: 1; }
+.fchip .fx:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.fchip:active { transform: scale(.97); }
+.fsep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+.fclear { margin-left: 4px; font-size: 12px; }
+.fmenu {
+  position: absolute; z-index: 30; width: 240px; padding: 5px;
+  background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 9px; box-shadow: 0 12px 34px var(--shadow);
+  transform-origin: 20% top; transition: opacity .15s var(--ease-out), scale .15s var(--ease-out), display .15s allow-discrete;
+}
+@starting-style { .fmenu { opacity: 0; scale: .96; } }
+.fmenu[hidden] { opacity: 0; scale: .98; transition-duration: .1s; pointer-events: none; }
+.fmenu.instant { transition: none; }
+@media (prefers-reduced-motion: reduce) { .fmenu, .fchip, .fchip .caret { transition: none; } .fchip:active { transform: none; } }

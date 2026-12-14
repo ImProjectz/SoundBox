@@ -42,7 +42,7 @@ const S = {
   downloadInfo: {},
   tags: {},                  // path → your own tags
   catOverride: {},           // path → a category you picked yourself (right-click → Category)
-  online: { sources: 'all', category: 'sound_effect', commercial: false, cat: null, query: '', items: [], page: 1, hasMore: false, loading: false, error: null, total: 0, seq: 0 },
+  online: { sources: 'all', category: 'sound_effect', commercial: false, filters: {}, cat: null, query: '', items: [], page: 1, hasMore: false, loading: false, error: null, total: 0, seq: 0 },
   current: null,
   downloading: new Set(),
 };
@@ -309,9 +309,16 @@ function renderRows() {
   if (S.tab === 'online' && S.online.hasMore && !S.online.loading && top > 0 && top + h > n * ROW_H - ROW_H * 4) loadMoreOnline();
 }
 
+// Sort → Shortest / Longest first: across all libraries together (each library's own order otherwise).
+function sortOnline(items) {
+  const s = activeFilters().sort;
+  if (s !== 'shortest' && s !== 'longest') return items;
+  const d = (i) => (i.duration == null ? (s === 'shortest' ? Infinity : -1) : i.duration);
+  return [...items].sort((a, b) => (s === 'shortest' ? d(a) - d(b) : d(b) - d(a)));
+}
 function refresh({ keepSel = false } = {}) {
   if (S.tab === 'library') S.list = computeLocal();
-  else S.list = S.online.favs ? favItems() : (S.online.query.trim() || S.online.cat || S.online.browseAll) ? S.online.items : []; // no search: just the tiles
+  else S.list = S.online.favs ? favItems() : (S.online.query.trim() || S.online.cat || S.online.browseAll) ? sortOnline(S.online.items) : []; // no search: just the tiles
   if (!keepSel) { S.sel.clear(); S.cursor = -1; S.anchor = -1; }
   if (S.current && !keepSel) {
     const i = S.list.findIndex((x) => x.id === S.current.id);
@@ -351,7 +358,7 @@ function renderEmpty() {
       return;
     } else if (!o.items.length) {
       const what = o.query ? `“${esc(o.query)}”` : o.cat ? esc(catById(o.cat).name) : o.category === 'music' ? 'music' : 'sound effects';
-      html = `<h3>No results for ${what}${o.query && o.cat ? ' in ' + esc(catById(o.cat).name) : ''}</h3><p>Try another source in the sidebar${o.commercial ? ', or turn off Commercial-safe' : ''}${o.cat && o.query ? ', or clear the search to see the whole category' : ''}.</p>`;
+      html = `<h3>No results for ${what}${o.query && o.cat ? ' in ' + esc(catById(o.cat).name) : ''}</h3><p>Try another source in the sidebar${o.commercial || Object.keys(activeFilters()).length ? ', or loosen the filters above' : ''}${o.cat && o.query ? ', or clear the search to see the whole category' : ''}.</p>`;
     }
   }
   el.className = 'empty';
@@ -402,7 +409,7 @@ function renderStatus() {
     const o = S.online;
     const from = (o.usedSources && o.usedSources.length ? o.usedSources : [srcLabel()]).join(' + ');
     if (o.favs) s = `${S.onlineFavs.size.toLocaleString()} favorite${S.onlineFavs.size === 1 ? '' : 's'}`;
-    else s = o.query || o.cat || o.browseAll ? `${o.items.length}${o.total > o.items.length ? ' of ' + o.total.toLocaleString() : ''} results from ${from}${o.loading ? ' · loading…' : ''}` : srcLabel();
+    else s = o.query || o.cat || o.browseAll ? `${o.items.length}${o.total > o.items.length && !Object.keys(activeFilters()).length ? ' of ' + o.total.toLocaleString() : ''} results from ${from}${o.loading ? ' · loading…' : ''}` : srcLabel();
   }
   if (S.tab === 'online' && S.online.cat) s = s.replace(/ results from /, ` ${catById(S.online.cat).name.toLowerCase()} from `);
   else if (S.tab === 'online' && S.online.browseAll && !S.online.query) s = s.replace(/ results from /, S.online.category === 'music' ? ' music tracks from ' : ' sound effects from ');
@@ -546,6 +553,7 @@ function setOnlineCat(id) {
 
 function renderSources() {
   renderOnlineCats();
+  renderFilters();
   // A source whose key was removed can't stay ticked.
   if (S.online.sources !== 'all') {
     const keep = S.online.sources.filter(hasKey);
@@ -613,7 +621,7 @@ async function searchOnline(reset = true) {
   if (reset) o.favs = false;
   // Skip repeats of the search already on screen or in flight (e.g. typing pause, then Enter).
   const browse = !o.cat && o.browseAll && o.category !== 'all' ? (o.category === 'music' ? 'all-music' : 'all-sfx') : null; // "All sound effects" / "All music" with no search
-  const key = JSON.stringify([o.sources, o.query.trim(), o.category, o.commercial, o.cat, browse]);
+  const key = JSON.stringify([o.sources, o.query.trim(), o.category, o.commercial, o.cat, browse, activeFilters()]);
   if (reset && key === o.lastKey && !o.error && (o.loading || o.items.length)) return;
   if (reset) { o.items = []; o.page = 1; o.hasMore = false; o.error = null; o.needsKey = false; $('#list').scrollTop = 0; }
   // Nothing to search: stop any search still on its way (its late results would land under the tiles).
@@ -622,7 +630,7 @@ async function searchOnline(reset = true) {
   const seq = ++o.seq;
   o.loading = true;
   refresh({ keepSel: !reset });
-  const base = { query: o.query, category: o.category, commercial: o.commercial, cat: o.cat || (o.query.trim() ? null : browse) };
+  const base = { query: o.query, category: o.category, commercial: o.commercial, filters: activeFilters(), cat: o.cat || (o.query.trim() ? null : browse) };
   if (reset) {
     o.plan = await api.planSources({ ...base, sources: o.sources });
     if (seq !== o.seq) return;
@@ -1604,10 +1612,72 @@ $('#catSeg').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (S.tab === 'library') setLibKind(b.dataset.cat); else setOnlineKind(b.dataset.cat);
 });
-$('#commercial').addEventListener('change', (e) => {
-  S.online.commercial = e.target.checked;
-  if (S.online.query || S.online.cat || S.online.browseAll) searchOnline(); else refresh();
+// ---------- filter row (Online) ----------
+// Music gets Mood, Genre, Vocals and Tempo; everything gets Length, Sort and Commercial-safe.
+// Each library uses what it supports exactly (see src/online.js); the rest is checked on the results.
+const FILTERS = {
+  mood: { label: 'Mood', music: true, opts: [['dark', 'Dark'], ['emotional', 'Emotional'], ['happy', 'Happy'], ['upbeat', 'Upbeat'], ['calm', 'Calm'], ['epic', 'Epic'], ['romantic', 'Romantic'], ['tense', 'Tense']] },
+  genre: { label: 'Genre', music: true, opts: [['electronic', 'Electronic'], ['acoustic', 'Acoustic'], ['rock', 'Rock'], ['pop', 'Pop'], ['hiphop', 'Hip-hop'], ['orchestral', 'Orchestral'], ['jazz', 'Jazz'], ['lofi', 'Lo-fi'], ['ambient', 'Ambient'], ['classical', 'Classical'], ['folk', 'Folk']] },
+  vocals: { label: 'Vocals', music: true, opts: [['instrumental', 'Instrumental only'], ['vocal', 'With vocals']], note: 'Exact on Jamendo; elsewhere judged from titles and tags.' },
+  tempo: { label: 'Tempo', music: true, opts: [['slow', 'Slow'], ['medium', 'Medium'], ['fast', 'Fast']], note: 'Only Jamendo knows the tempo; results from other libraries are left as they are.' },
+  length: { label: 'Length', opts: [['short', 'Under 30 s'], ['mid', '30 s – 2 min'], ['long', '2 – 5 min'], ['xl', 'Over 5 min']] },
+  sort: { label: 'Sort', opts: [['popular', 'Most popular'], ['newest', 'Newest'], ['shortest', 'Shortest first'], ['longest', 'Longest first']], any: 'Best match' },
+};
+const musicContext = () => (S.online.cat ? isMusicCat(S.online.cat) : S.online.category === 'music');
+function activeFilters() { // what is sent with a search: music filters only while looking at music
+  const out = {};
+  for (const [k, v] of Object.entries(S.online.filters)) if (v && FILTERS[k] && (!FILTERS[k].music || musicContext())) out[k] = v;
+  return out;
+}
+const CARET = '<svg class="caret" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+function renderFilters() {
+  const o = S.online, act = activeFilters(), music = musicContext();
+  const chip = (k) => {
+    const F = FILTERS[k], v = act[k], name = v && F.opts.find((x) => x[0] === v)[1];
+    return `<button type="button" class="fchip${v ? ' on' : ''}" data-f="${k}" aria-haspopup="true" aria-expanded="${openFilter === k}" title="${esc(F.note || F.label)}">`
+      + `<span>${k === 'sort' && !v ? 'Sort: Best match' : v ? `${k === 'sort' ? 'Sort' : F.label}: <b>${esc(name)}</b>` : F.label}</span>${v ? `<span class="fx" data-clear="${k}" role="button" aria-label="Clear ${F.label}">×</span>` : CARET}</button>`;
+  };
+  const any = Object.keys(act).length || o.commercial;
+  $('#filterBar').innerHTML =
+    (music ? `${['mood', 'genre', 'vocals', 'tempo'].map(chip).join('')}<i class="fsep"></i>` : '')
+    + chip('length') + chip('sort') + '<i class="fsep"></i>'
+    + `<button type="button" class="fchip toggle${o.commercial ? ' on' : ''}" data-toggle="commercial" aria-pressed="${o.commercial}" title="Hide licences that forbid commercial use (NC)">${o.commercial ? '✓ ' : ''}Commercial-safe</button>`
+    + (any ? '<button type="button" class="linkish fclear" data-clear="all">Clear filters</button>' : '');
+}
+var openFilter = null; // var: renderFilters can run before this line at start-up
+function openFilterMenu(k, chipEl) {
+  const F = FILTERS[k], cur = S.online.filters[k] || '';
+  const m = $('#filterMenu');
+  m.innerHTML = [['', F.any || `Any ${F.label.toLowerCase()}`], ...F.opts].map(([v, name]) =>
+    `<button type="button" class="src-opt" data-fv="${v}" role="menuitemradio" aria-checked="${v === cur}"><span class="tick radio"></span><span class="grow"><b>${esc(name)}</b></span></button>`).join('')
+    + (F.note ? `<p class="src-foot">${esc(F.note)}</p>` : '');
+  const bar = $('#filterBar').getBoundingClientRect(), r = chipEl.getBoundingClientRect(), main = $('.content').getBoundingClientRect();
+  m.style.left = `${Math.min(r.left - main.left, main.width - 250)}px`; m.style.top = `${bar.bottom - main.top + 2}px`;
+  openFilter = k; showEl(m, true); renderFilters();
+}
+function closeFilterMenu(instant) { if (openFilter === null) return; openFilter = null; showEl($('#filterMenu'), false, instant === true); renderFilters(); }
+function setFilter(k, v) {
+  const o = S.online;
+  if (k === 'all') { o.filters = {}; o.commercial = false; }
+  else if (k === 'commercial') o.commercial = !o.commercial;
+  else if (v) o.filters[k] = v; else delete o.filters[k];
+  renderFilters();
+  researchSources(); // the results reload at once
+}
+$('#filterBar').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const clr = e.target.closest('[data-clear]'); if (clr) { closeFilterMenu(true); setFilter(clr.dataset.clear, null); return; }
+  const tg = e.target.closest('[data-toggle]'); if (tg) { closeFilterMenu(true); setFilter('commercial'); return; }
+  const c = e.target.closest('[data-f]'); if (!c) return;
+  if (openFilter === c.dataset.f) closeFilterMenu(); else { if (openFilter) closeFilterMenu(true); openFilterMenu(c.dataset.f, c); }
 });
+$('#filterMenu').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const b = e.target.closest('[data-fv]'); if (!b) return;
+  const k = openFilter; closeFilterMenu(); setFilter(k, b.dataset.fv || null);
+});
+document.addEventListener('click', closeFilterMenu);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openFilter) { closeFilterMenu(true); e.stopPropagation(); } }, true);
 
 $('#srcDdBtn').addEventListener('click', (e) => {
   e.stopPropagation();

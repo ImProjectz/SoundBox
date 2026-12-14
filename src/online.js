@@ -12,6 +12,38 @@ const BROWSE = {
 };
 const CATS = { ...CAT_LIST, ...BROWSE };
 
+// ---------- filters (the row above the results) ----------
+// Mood and genre become search words (and Jamendo tags); vocals and tempo are exact on Jamendo;
+// length and sort are exact where a library supports them, and checked on the results everywhere.
+const MOODS = { dark: 'dark', emotional: 'emotional', happy: 'happy', upbeat: 'upbeat', calm: 'calm', epic: 'epic', romantic: 'romantic', tense: 'suspense' };
+const GENRES = { electronic: ['electronic', 'electronic'], acoustic: ['acoustic', 'acoustic'], rock: ['rock', 'rock'], pop: ['pop', 'pop'], hiphop: ['hip hop', 'hiphop'], orchestral: ['orchestral', 'orchestral'], jazz: ['jazz', 'jazz'], lofi: ['lofi', 'lofi'], ambient: ['ambient', 'ambient'], classical: ['classical', 'classical'], folk: ['folk', 'folk'] };
+const LENGTHS = { short: [0, 30], mid: [30, 120], long: [120, 300], xl: [300, Infinity] };
+const OV_LENGTH = { short: 'shortest', mid: 'short', long: 'medium', xl: 'medium,long' };
+const VOCAL_RX = /\b(vocals?|singing|singer|sung|lyrics?|rap|rapping|choir|acapella|a cappella)\b/i;
+function cleanFilters(f = {}) {
+  const out = {};
+  if (MOODS[f.mood]) out.mood = f.mood;
+  if (GENRES[f.genre]) out.genre = f.genre;
+  if (f.vocals === 'instrumental' || f.vocals === 'vocal') out.vocals = f.vocals;
+  if (['slow', 'medium', 'fast'].includes(f.tempo)) out.tempo = f.tempo;
+  if (LENGTHS[f.length]) out.length = f.length;
+  if (['popular', 'newest', 'shortest', 'longest'].includes(f.sort)) out.sort = f.sort;
+  return out;
+}
+// Words added to the search for libraries without tags for these (not Jamendo: it gets tags).
+const filterWords = (f) => [f.mood && MOODS[f.mood], f.genre && GENRES[f.genre][0], f.vocals === 'vocal' && 'vocals'].filter(Boolean);
+// Checked on the results of every library: length (unknown lengths stay), instrumental (by title and tags).
+function keepByFilters(items, f) {
+  let out = items;
+  if (f.length) { const [lo, hi] = LENGTHS[f.length]; out = out.filter((i) => i.duration == null || (i.duration >= lo && i.duration < hi)); }
+  if (f.vocals === 'instrumental') out = out.filter((i) => i.source === 'jamendo' || !VOCAL_RX.test(`${i.title} ${(i.tags || []).join(' ')}`));
+  if (f.sort === 'shortest' || f.sort === 'longest') {
+    const d = (i) => (i.duration == null ? (f.sort === 'shortest' ? Infinity : -1) : i.duration);
+    out = [...out].sort((a, b) => (f.sort === 'shortest' ? d(a) - d(b) : d(b) - d(a)));
+  }
+  return out;
+}
+
 let doFetch = (...a) => fetch(...a);
 const UA = 'SoundBrowserForResolve/1.0';
 
@@ -112,6 +144,7 @@ async function openverse(args) {
   // sound effects are told apart by collection instead (see routes()).
   if (kind === 'music') p.set('category', 'music');
   if (commercial) p.set('license_type', 'commercial');
+  if (args.filters && OV_LENGTH[args.filters.length]) p.set('length', OV_LENGTH[args.filters.length]);
   let j = await getJSON(`https://api.openverse.org/v1/audio/?${p}`);
   // Openverse's category/length filters are patchy: if they wipe out everything, ask again without
   // them (but still only in the chosen collections).
@@ -143,7 +176,7 @@ async function openverse(args) {
 }
 
 // ---------- Freesound ----------
-async function freesound({ query, page = 1, category, commercial, keys, cat }) {
+async function freesound({ query, page = 1, category, commercial, keys, cat, filters: filters_ = {} }) {
   if (!keys.freesound) {
     const e = new Error('Freesound needs a free API key. Add it in Settings (get one at freesound.org/apiv2/apply).');
     e.needsKey = true; throw e;
@@ -153,11 +186,15 @@ async function freesound({ query, page = 1, category, commercial, keys, cat }) {
   if (cat) {
     filters.push(`tag:(${cat.tags.map((t) => `"${t}"`).join(' OR ')})`);
     if (cat.kind === 'music') filters.push('tag:(music OR loop OR song)');
-    if (cat.maxDur) filters.push(`duration:[0 TO ${cat.maxDur}]`);
   } else if (category === 'music') filters.push('tag:music');
+  { // length: the filter row's choice, within the category's own limit
+    const [lo, hi] = LENGTHS[filters_.length] || [0, Infinity];
+    const top = Math.min(hi, cat && cat.maxDur ? cat.maxDur : Infinity);
+    if (lo > 0 || top < Infinity) filters.push(`duration:[${lo} TO ${top === Infinity ? '*' : top}]`);
+  }
   const p = new URLSearchParams({
     query,
-    sort: cat && !query ? 'downloads_desc' : 'score', // browsing a category: most-used first
+    sort: { popular: 'downloads_desc', newest: 'created_desc', shortest: 'duration_asc', longest: 'duration_desc' }[filters_.sort] || (cat && !query ? 'downloads_desc' : 'score'), // browsing a category: most-used first
     page: String(page),
     page_size: '30',
     fields: 'id,name,username,duration,license,previews,images,tags,url,type,samplerate,channels',
@@ -208,7 +245,7 @@ function jamendoPeaks(w) {
     return p.map((v) => Math.min(1, Math.abs(+v || 0) / max));
   } catch { return null; }
 }
-async function jamendo({ query, page = 1, commercial, keys, cat }) {
+async function jamendo({ query, page = 1, commercial, keys, cat, filters = {} }) {
   if (!keys.jamendo) {
     const e = new Error('Jamendo needs a free client ID. Add it in Settings (get one at devportal.jamendo.com).');
     e.needsKey = true; throw e;
@@ -224,11 +261,13 @@ async function jamendo({ query, page = 1, commercial, keys, cat }) {
     fullcount: 'true',
   });
   if (query) p.set('search', query);
-  if (cat) {
-    if (cat.kind !== 'music') throw new Error('Jamendo only has music. Pick Openverse or Freesound for sound effects.');
-    if (cat.jamendo.length) p.set('fuzzytags', cat.jamendo.join(' '));
-    if (!query) p.set('order', 'popularity_month');
-  }
+  if (cat && cat.kind !== 'music') throw new Error('Jamendo only has music. Pick Openverse or Freesound for sound effects.');
+  const tags = [...(cat ? cat.jamendo : []), filters.mood && MOODS[filters.mood], filters.genre && GENRES[filters.genre][1]].filter(Boolean);
+  if (tags.length) p.set('fuzzytags', tags.join(' '));
+  if (filters.vocals) p.set('vocalinstrumental', filters.vocals);
+  if (filters.tempo) p.set('speed', { slow: 'low', medium: 'medium', fast: 'high' }[filters.tempo]);
+  if (filters.sort === 'popular' || (cat && !query && !filters.sort)) p.set('order', 'popularity_month');
+  else if (filters.sort === 'newest') p.set('order', 'releasedate_desc');
   const j = await getJSON(`https://api.jamendo.com/v3.0/tracks/?${p}`);
   if (j.headers && j.headers.status === 'failed') throw new Error(j.headers.error_message || 'Jamendo error');
   let items = (j.results || []).map((r) => {
@@ -482,8 +521,10 @@ function chosenSources(q) {
   return ORDER.filter((s) => (s === 'openverse' ? r.viaOpenverse.length > 0 : r.direct.includes(s))).slice(0, 1);
 }
 
+// Jamendo takes mood and genre as tags; the others get them as extra search words.
+const callSource = (src, args) => SOURCES[src](src === 'jamendo' || !args.words || !args.words.length ? args : { ...args, query: [args.query, ...args.words].filter(Boolean).join(' ') });
 async function searchAll(q, list) {
-  const settled = await Promise.allSettled(list.map((src) => SOURCES[src]({ ...q, source: src })));
+  const settled = await Promise.allSettled(list.map((src) => callSource(src, { ...q, source: src })));
   const ok = [], failed = [];
   settled.forEach((r, i) => (r.status === 'fulfilled' ? ok.push({ src: list[i], res: r.value }) : failed.push({ src: list[i], err: r.reason })));
   if (!ok.length) throw failed[0].err;
@@ -513,16 +554,17 @@ async function search(q) {
   const cat = q.cat ? CATS[q.cat] : null;
   const query = (q.query || '').trim();
   if (!query && !cat) return { items: [], hasMore: false, total: 0 };
-  const args = { ...q, query, cat, keys: q.keys || {} };
+  const filters = cleanFilters(q.filters);
+  const args = { ...q, query, cat, keys: q.keys || {}, filters, words: filterWords(filters) };
   const list = chosenSources(args);
   let res;
   if (list.length > 1) res = await searchAll(args, list);
   else {
-    res = await SOURCES[list[0]](args); // a single source: its errors (e.g. missing key) show as-is
+    res = await callSource(list[0], args); // a single source: its errors (e.g. missing key) show as-is
     res.sources = [NAMES[list[0]]];
     for (const it of res.items) it.dup = dupKey(it); // lets the app de-duplicate across sources
   }
-  res.items = res.items.filter((i) => i.previewUrl);
+  res.items = keepByFilters(res.items.filter((i) => i.previewUrl), filters);
   // Safety net: some APIs can't filter by license server-side.
   if (q.commercial) res.items = res.items.filter((i) => i.flags.commercial);
   return res;

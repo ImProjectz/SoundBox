@@ -115,7 +115,22 @@ With a free Freesound key, categories search Freesound's tags and show the most-
 
 Paste keys in **Settings** (gear icon). Next to each source, Settings shows whether it's connected, or why a key isn't accepted. By default the Online tab searches **All sources**: every source you have a working key for, plus Openverse, mixed together with duplicates removed. Use the **sources dropdown** next to the search box to pick one, several or all sources; your choice is remembered. Every result shows its license:
 green = CC0 / public domain (use freely), blue = credit the author, amber = **non-commercial** or no-derivatives.
-Tick **Commercial-safe** to hide NC results.
+Turn on **Commercial-safe** in the filter row to hide NC results.
+
+### Filters (Online)
+
+A row of filters sits above the online results:
+
+| Filter | Shown for | How exact |
+|---|---|---|
+| **Mood**, **Genre** | music | Jamendo tags; search words for the other libraries |
+| **Vocals** (instrumental only / with vocals) | music | exact on Jamendo; judged from titles and tags elsewhere |
+| **Tempo** (slow / medium / fast) | music | Jamendo only; other results are left as they are |
+| **Length** | everything | exact on Freesound and Openverse; checked on every result (unknown lengths stay) |
+| **Sort** (best match, most popular, newest, shortest, longest) | everything | popular / newest by each library; shortest / longest across all of them |
+| **Commercial-safe** | everything | hides licences that forbid commercial use |
+
+Changing a filter reloads the results straight away. Music filters are only used while you look at music.
 
 **Save** downloads into your *Soundbox Downloads* folder (click **✓ Saved** to show the file in Finder, or the folder icon next to *Downloaded* to open the folder), sorted by source. Each file gets a `.license.txt` with the attribution, and a running `CREDITS.txt` collects everything you used, ready to paste into a video description.
 

@@ -13,6 +13,7 @@
 
 ## 1.2.1
 
+- **Filters above the online results.** For music: **Mood**, **Genre**, **Vocals** (instrumental only or with vocals) and **Tempo**; for everything: **Length**, **Sort** (most popular, newest, shortest or longest first) and **Commercial-safe**, which moved here from the top bar. Results reload as soon as you change one. Jamendo applies vocals and tempo exactly; the other libraries use what they support, and Soundbox checks the rest on the results.
 - **The sidebar slides when you collapse or expand it** with its button (with ⌘\ / Ctrl+\ it still switches at once), and **switching between light and dark mode crossfades** instead of flashing.
 - **Change a sound's category in your Library:** right-click it (or several selected sounds) and pick one under *Category*. Your choice wins over the automatic sorting and is kept by Soundbox (the file itself isn't changed). *Automatic* puts it back.
 - **Changing sources reloads the results right away.** The old results clear at once and the new search starts as soon as you stop ticking, or straight away when you close the menu.

@@ -41,9 +41,6 @@
       <button data-cat="music">Music</button>
       <button data-cat="all">All</button>
     </div>
-    <label class="online-only check" title="Hide licenses that forbid commercial use (NC)">
-      <input type="checkbox" id="commercial" /> <span>Commercial-safe</span>
-    </label>
     <div class="spacer"></div>
     <button class="update-btn" id="updateBtn" hidden></button>
     <button class="icon-btn" id="themeBtn" title="Switch light / dark mode">
@@ -113,6 +110,8 @@
   </aside>
 
   <main class="content">
+    <div class="filterbar online-only" id="filterBar" role="toolbar" aria-label="Filters"></div>
+    <div class="fmenu" id="filterMenu" role="menu" hidden></div>
     <div class="listhead" id="listhead"></div>
     <div id="list" class="list" tabindex="0">
       <div id="spacer"></div>
