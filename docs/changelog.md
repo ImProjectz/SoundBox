@@ -13,6 +13,7 @@
 
 ## 1.2.2
 
+- **Interface size** (Settings → General): make text, icons and buttons bigger, from 90% up to 160%. You see the change straight away.
 - **More choices in Settings → General:** *Appearance* can follow your computer's light or dark mode; choose whether Soundbox opens on the Library or Online tab; Soundbox can **watch your folders** so new sounds show up by themselves; and saved sounds can go into a folder per library, per category or one folder, with the file names you prefer.
 - **Commercial-safe can be on from the start** (Settings → Sources & keys).
 - **Export and import your settings**, API keys, shortcuts and online favorites, to set up another computer in one go.

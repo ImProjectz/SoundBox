@@ -28,6 +28,7 @@ const defaults = (docs) => ({
     host: 'resolve',
     sources: 'all',
     startTab: 'library',      // which tab Soundbox opens on
+    uiScale: 1,               // interface size (zoom of the whole window)
     commercialDefault: false, // Commercial-safe switched on at start
     fileNaming: 'title-creator-id',
     dlFolders: 'library',     // saved sounds: a folder per library, per category, or one folder

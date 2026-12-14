@@ -1563,12 +1563,12 @@ $('#installPremiere').addEventListener('click', async () => {
   const r = await api.installPremierePanel();
   toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
 });
-const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin', 'fps', 'theme', 'startTab', 'dlFolders', 'fileNaming'];
-const FIELD_DEFAULTS = { fps: '24', theme: 'dark', startTab: 'library', dlFolders: 'library', fileNaming: 'title-creator-id' };
+const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin', 'fps', 'theme', 'startTab', 'dlFolders', 'fileNaming', 'uiScale'];
+const FIELD_DEFAULTS = { uiScale: '1', fps: '24', theme: 'dark', startTab: 'library', dlFolders: 'library', fileNaming: 'title-creator-id' };
 const SETTING_CHECKS = { alwaysOnTop: false, showTimecode: true, watchFolders: true, commercialDefault: false }; // checkbox → its default
 function fillSettingsForm() {
   const f = $('#settingsForm');
-  for (const k of SETTING_FIELDS) f.elements[k].value = S.settings[k] || FIELD_DEFAULTS[k] || '';
+  for (const k of SETTING_FIELDS) f.elements[k].value = S.settings[k] != null && S.settings[k] !== '' ? String(S.settings[k]) : FIELD_DEFAULTS[k] || '';
   for (const [k, d] of Object.entries(SETTING_CHECKS)) f.elements[k].checked = S.settings[k] === undefined ? d : !!S.settings[k];
   f.elements.nudge.value = String(stepSmall());
   f.elements.nudgeBig.value = String(stepBig());
@@ -1704,12 +1704,14 @@ const recheckEu = debounce((v) => checkSourceStatus('europeana', v), 700);
 const recheckXc = debounce((v) => checkSourceStatus('xenocanto', v), 700);
 $('#settingsForm').elements.europeanaKey.addEventListener('input', (e) => { setSourceStatus('europeana', { state: 'checking', message: '' }); recheckEu(e.target.value); });
 $('#settingsForm').elements.xenocantoKey.addEventListener('input', (e) => { setSourceStatus('xenocanto', { state: 'checking', message: '' }); recheckXc(e.target.value); });
+$('#settingsForm').elements.uiScale.addEventListener('change', (e) => api.setZoom(+e.target.value)); // preview
 $('#settings').addEventListener('close', async () => {
-  if ($('#settings').returnValue !== 'save') return;
+  if ($('#settings').returnValue !== 'save') { api.setZoom(S.settings.uiScale || 1); return; } // closed without saving: back to the saved size
   const f = $('#settingsForm');
   const patch = {};
   for (const k of SETTING_FIELDS) patch[k] = f.elements[k].value.trim();
   for (const k of Object.keys(SETTING_CHECKS)) patch[k] = f.elements[k].checked;
+  patch.uiScale = +f.elements.uiScale.value || 1;
   patch.nudge = clampNum(f.elements.nudge.value, 0.05, 60, 1);
   patch.nudgeBig = clampNum(f.elements.nudgeBig.value, 0.1, 300, 5);
   patch.volStep = clampNum(f.elements.volStep.value, 1, 50, 10);
@@ -1736,7 +1738,7 @@ const SETTING_LABELS = {
   downloadDir: 'downloads folder', pythonPath: 'Python', resolveBin: 'bin / event name', fps: 'timecode frame rate',
   alwaysOnTop: 'keep-on-top switch', showTimecode: 'timecode switch',
   nudge: 'small step', nudgeBig: 'big step', volStep: 'volume step', shortcuts: 'keyboard shortcuts',
-  theme: 'appearance', startTab: 'start tab', dlFolders: 'download folders', fileNaming: 'file names', watchFolders: 'folder watching', commercialDefault: 'Commercial-safe at start',
+  theme: 'appearance', startTab: 'start tab', uiScale: 'interface size', dlFolders: 'download folders', fileNaming: 'file names', watchFolders: 'folder watching', commercialDefault: 'Commercial-safe at start',
 };
 const KEY_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey'];
 function settingsState() {

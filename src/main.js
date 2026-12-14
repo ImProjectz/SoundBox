@@ -368,6 +368,7 @@ app.whenReady().then(() => {
   if (store.get().settings.host === 'premiere') step('Premiere connection', startPremiereBridge);
   createWindow();
   startWatchers();
+  win.webContents.on('did-finish-load', () => applyZoom(store.get().settings.uiScale));
   log('Window opened.');
   // In the background: a downloads folder on a disconnected drive mustn't hold up the window.
   fsp.mkdir(store.get().settings.downloadDir, { recursive: true }).catch((e) => log('Could not create the downloads folder:', e.message));
@@ -382,12 +383,18 @@ ipcMain.handle('config:get', () => {
   return { settings: s.settings, folders: s.folders, favorites: s.favorites, downloads: s.downloads, downloadInfo: s.downloadInfo || {}, tags: s.tags || {}, catOverride: s.catOverride || {}, onlineFavorites: onlineFavs(), platform: process.platform, categories: CATEGORIES, donateUrl: DONATE_URL };
 });
 
+// Interface size (Settings → General): zooms the whole window, text, icons and spacing alike.
+const ZOOMS = [0.9, 1, 1.1, 1.25, 1.4, 1.6];
+const zoomOf = (v) => (ZOOMS.includes(+v) ? +v : 1);
+function applyZoom(v) { if (win && !win.isDestroyed()) win.webContents.setZoomFactor(zoomOf(v)); }
+ipcMain.handle('ui:zoom', (_e, v) => applyZoom(v)); // a preview while Settings is open
 ipcMain.handle('settings:set', async (_e, patch) => {
   const s = store.get();
   const settings = { ...s.settings, ...patch };
   store.update({ settings });
   if ('alwaysOnTop' in patch && win) win.setAlwaysOnTop(!!patch.alwaysOnTop);
   if ('watchFolders' in patch) startWatchers();
+  if ('uiScale' in patch) applyZoom(patch.uiScale);
   if (patch.host === 'premiere') { try { startPremiereBridge(); } catch (e) { log('Premiere connection failed:', e); } }
   if (patch.downloadDir && patch.downloadDir !== s.settings.downloadDir) {
     try { await fsp.mkdir(patch.downloadDir, { recursive: true }); } catch {}

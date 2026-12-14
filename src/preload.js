@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('api', {
   sendToHost: (payload) => ipcRenderer.invoke('host:send', payload),
   installPremierePanel: () => ipcRenderer.invoke('premiere:install'),
   premiereStatus: () => ipcRenderer.invoke('premiere:status'),
+  setZoom: (v) => ipcRenderer.invoke('ui:zoom', v),
   exportSettings: () => ipcRenderer.invoke('settings:export'),
   importSettings: () => ipcRenderer.invoke('settings:import'),
   on: (channel, fn) => {
