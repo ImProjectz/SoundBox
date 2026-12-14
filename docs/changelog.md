@@ -14,15 +14,16 @@
 ## 1.2.1
 
 - **Filters above the online results.** For music: **Mood**, **Genre**, **Vocals** (instrumental only or with vocals) and **Tempo**; for everything: **Length**, **Sort** (most popular, newest, shortest or longest first) and **Commercial-safe**, which moved here from the top bar. Results reload as soon as you change one. Jamendo applies vocals and tempo exactly; the other libraries use what they support, and Soundbox checks the rest on the results.
-- **The sidebar slides when you collapse or expand it** with its button (with ⌘\ / Ctrl+\ it still switches at once), and **switching between light and dark mode crossfades** instead of flashing.
+- **New category tiles on the Online tab.** Each one now shows its sound the way a spectrogram does: whooshes as a swelling arc, hits as a bright flash that rings out, voices as stacked overtones, piano as notes that fade. Time runs left to right, pitch goes up. In dark mode they glow like a screen; in light mode they are drawn in ink on white.
 - **Change a sound's category in your Library:** right-click it (or several selected sounds) and pick one under *Category*. Your choice wins over the automatic sorting and is kept by Soundbox (the file itself isn't changed). *Automatic* puts it back.
-- **Changing sources reloads the results right away.** The old results clear at once and the new search starts as soon as you stop ticking, or straight away when you close the menu.
-- **Small, quick animations where they help.** Menus and popovers grow out of the button that opened them. Settings fades in. Confirmations rise into view. Buttons press in. A star pops when you favorite with the mouse, and the tick draws itself when a sound is saved. Anything you do from the keyboard stays instant, and nothing moves when your system is set to reduce motion.
 - **All sound effects and All music now show results** on the Online tab: a broad browse of each kind, instead of the category start page.
 - **A home button** (the house icon next to Online) takes you back to the category start page from anywhere.
-- **New category tiles on the Online tab.** Each one now shows its sound the way a spectrogram does: whooshes as a swelling arc, hits as a bright flash that rings out, voices as stacked overtones, piano as notes that fade. Time runs left to right, pitch goes up. In dark mode they glow like a screen; in light mode they are drawn in ink on white.
-- **Comedy & Cartoon and Memes & Reactions are now one category: Comedy & Memes.** Boings, slide whistles and laugh tracks sit together with airhorns, sad trombones and "bruh".
+- The Online start page is tidier: a shorter title, and the **Sound effects** and **Music** sections stand out with their own icon and a count.
+- **Changing sources reloads the results right away.** The old results clear at once and the new search starts as soon as you stop ticking, or straight away when you close the menu.
 - **The sources menu lists the libraries themselves:** Freesound, Jamendo, Wikimedia Commons, Internet Archive, NASA, Europeana and xeno-canto. Openverse now works behind the scenes: it brings Wikimedia Commons, and Freesound and Jamendo until you add their keys (marked *via Openverse*). Each library is searched once, so nothing shows up twice.
+- **Comedy & Cartoon and Memes & Reactions are now one category: Comedy & Memes.** Boings, slide whistles and laugh tracks sit together with airhorns, sad trombones and "bruh".
+- **The sidebar slides when you collapse or expand it** with its button (with ⌘\ / Ctrl+\ it still switches at once), and **switching between light and dark mode crossfades** instead of flashing.
+- **Small, quick animations where they help.** Menus and popovers grow out of the button that opened them. Settings fades in. Confirmations rise into view. Buttons press in. A star pops when you favorite with the mouse, and the tick draws itself when a sound is saved. Anything you do from the keyboard stays instant, and nothing moves when your system is set to reduce motion.
 - On Mac, you can drag the window by the Soundbox logo and the empty middle of the top bar.
 
 ## 1.2.0
