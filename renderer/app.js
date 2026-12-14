@@ -1806,9 +1806,7 @@ function toggleTitles() {
 }
 $('#loopBtn').addEventListener('click', (e) => { const on = e.currentTarget.classList.toggle('on'); audio.loop = on; toggleTitles(); });
 $('#autoBtn').addEventListener('click', async (e) => { const on = e.currentTarget.classList.toggle('on'); toggleTitles(); S.settings = await api.setSettings({ autoplay: on }); });
-// The slider's copper fill follows its value.
-function syncVol() { const v = $('#vol'); v.style.setProperty('--v', `${(+v.value / +v.max) * 100}%`); }
-$('#vol').addEventListener('input', (e) => { audio.volume = +e.target.value; syncVol(); });
+$('#vol').addEventListener('input', (e) => { audio.volume = +e.target.value; });
 $('#vol').addEventListener('change', (e) => api.setSettings({ volume: +e.target.value }));
 const wave = $('#wave');
 // Audible scrubbing: while dragging, play a short, faded snippet of the sound under the cursor.
@@ -2228,7 +2226,6 @@ async function startApp() {
   loadHosts();
   audio.volume = S.settings.volume ?? 0.8;
   $('#vol').value = audio.volume;
-  syncVol();
   $('#autoBtn').classList.toggle('on', S.settings.autoplay !== false);
   toggleTitles();
   S.folders.forEach((f) => S.expanded.add(f + '|'));

@@ -13,7 +13,6 @@
 
 ## 1.2.1
 
-- **A new look for the player controls,** after a brushed-copper reference: the play button is a brushed copper face with an engraved play / pause icon, set in a polished steel bezel with a warm glow. The other controls have the same steel rims with brushed graphite (dark mode) or silver (light mode) faces, and turn copper when switched on. Playhead is copper, the volume knob is a small copy of the play button, and the waveform and level meters sit in steel frames.
 - **Change a sound's category in your Library:** right-click it (or several selected sounds) and pick one under *Category*. Your choice wins over the automatic sorting and is kept by Soundbox (the file itself isn't changed). *Automatic* puts it back.
 - **Changing sources reloads the results right away.** The old results clear at once and the new search starts as soon as you stop ticking, or straight away when you close the menu.
 - **Small, quick animations where they help.** Menus and popovers grow out of the button that opened them. Settings fades in. Confirmations rise into view. Buttons press in. A star pops when you favorite with the mouse, and the tick draws itself when a sound is saved. Anything you do from the keyboard stays instant, and nothing moves when your system is set to reduce motion.
