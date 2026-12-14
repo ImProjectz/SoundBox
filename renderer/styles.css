@@ -967,22 +967,24 @@ body.os-darwin.fullscreen .topbar { padding-left: 12px; }
   .star.pop, .dl.just-done svg path, #themeBtn.flip svg, .side-tip-pop { animation: none; }
 }
 
-/* Play / pause: a brushed copper disc in a polished steel ring, with an engraved icon and a warm glow */
+/* Play / pause: a polished copper disc in a polished steel ring, with a dark engraved icon that reads from afar */
 .play {
-  position: relative; isolation: isolate; color: #8f4a12;
-  background: conic-gradient(from 25deg, #f5f5f7, #8a8c93 11%, #e6e7eb 24%, #6c6e75 37%, #f7f7f9 50%, #8a8c93 61%, #ececf0 74%, #6f7178 87%, #f5f5f7);
-  box-shadow: 0 0 18px rgba(239, 138, 58, .38), 0 2px 6px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .55);
+  position: relative; isolation: isolate; width: 62px; height: 62px; color: #4a2306;
+  background: conic-gradient(from 20deg, #ffffff, #9a9ca3 10%, #f1f2f5 22%, #5f6168 36%, #fbfbfc 50%, #8d8f96 62%, #f4f5f7 74%, #64666d 88%, #ffffff);
+  box-shadow: 0 0 13px rgba(239, 138, 58, .3), 0 2px 6px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .6);
 }
-.play::before { /* the copper face, brushed in circles, with a dark groove and a bright inner edge */
-  content: ''; position: absolute; inset: 4px; border-radius: 50%; z-index: -1;
-  background:
-    repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, .045) 0 .35px, rgba(90, 40, 0, .035) .35px .8px),
-    conic-gradient(from -40deg, #e48c3c, #f8c98b 11%, #dc8231 24%, #c76a1c 37%, #f2b56c 50%, #d97f2e 62%, #c4681b 75%, #f0b067 88%, #e48c3c);
-  box-shadow: 0 0 0 1px #7a3d0e, inset 0 0 0 1.5px rgba(255, 222, 176, .55), inset 0 -2px 4px rgba(110, 50, 5, .35);
+.play::before { /* the copper face: smooth and shiny, lit from the top left */
+  content: ''; position: absolute; inset: 4.5px; border-radius: 50%; z-index: -1;
+  background: radial-gradient(circle at 34% 26%, #fff0d8 0, #fbc887 14%, #ec9645 38%, #d2731f 66%, #a9540f 100%);
+  box-shadow: 0 0 0 1px #6e360b, inset 0 0 0 1.5px rgba(255, 226, 184, .6), inset 0 -3px 6px rgba(100, 42, 4, .45);
 }
-.play:hover { background: conic-gradient(from 25deg, #f5f5f7, #8a8c93 11%, #e6e7eb 24%, #6c6e75 37%, #f7f7f9 50%, #8a8c93 61%, #ececf0 74%, #6f7178 87%, #f5f5f7); }
-.play:hover::before { filter: brightness(1.07); }
-.play svg { filter: drop-shadow(0 .8px 0 rgba(255, 228, 190, .7)) drop-shadow(0 -.6px 0 rgba(100, 45, 5, .4)); } /* engraved edge */
-.play .play-defs { position: absolute; width: 0; height: 0; }
-.play .i-play, .play .i-pause { width: 24px; height: 24px; }
-:root[data-theme="light"] .play { box-shadow: 0 0 14px rgba(210, 107, 23, .28), 0 2px 5px rgba(0, 0, 0, .25), inset 0 0 0 1px rgba(255, 255, 255, .7); }
+.play::after { /* glossy reflection over the top half */
+  content: ''; position: absolute; left: 9px; right: 9px; top: 7px; height: 46%; border-radius: 50% 50% 45% 45% / 60% 60% 40% 40%; z-index: -1;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, .55), rgba(255, 255, 255, .08) 85%, rgba(255, 255, 255, 0));
+}
+.play:hover { background: conic-gradient(from 20deg, #ffffff, #9a9ca3 10%, #f1f2f5 22%, #5f6168 36%, #fbfbfc 50%, #8d8f96 62%, #f4f5f7 74%, #64666d 88%, #ffffff); }
+.play:hover::before { filter: brightness(1.06); }
+.play svg { filter: drop-shadow(0 1px 0 rgba(255, 232, 200, .75)); } /* light lower edge: engraved */
+.play .i-play, .play .i-pause { width: 27px; height: 27px; }
+:root[data-theme="light"] .play { box-shadow: 0 0 10px rgba(210, 107, 23, .22), 0 2px 5px rgba(0, 0, 0, .25), inset 0 0 0 1px rgba(255, 255, 255, .75); }
+@media (max-width: 900px) { #playBtn { width: 54px; height: 54px; } #playBtn .i-play, #playBtn .i-pause { width: 24px; height: 24px; } }
