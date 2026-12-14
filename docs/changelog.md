@@ -26,7 +26,7 @@
 - **Menus close when you click anywhere else.** The sources menu, the filters, the editor menu and ⋯ now close as soon as you click outside them, and they open and close with a short, smooth animation.
 - **Tags in the name builder don't run together.** Click a tag and Soundbox puts a separator between it and the text next to it: ` - ` to start with, or pick another under *Between tags*.
 - **See your download folder before you save** (Settings → General): an example shows how *Sort them into* arranges your saved sounds, per library, per category or all in one folder, with the names your naming pattern makes.
-- **Try Soundbox on the website** before you download it: the home page runs the real app from the latest release, with demo sounds made in your browser.
+- **Try Soundbox on the website** before you download it: the home page runs the real app from the latest release. Its Online tab searches the same free libraries as the app; demo sounds stand in for your own folders.
 - **Much smaller downloads.** Macs now get their own download per chip, Apple Silicon (103 MB) or Intel (110 MB), instead of one 192 MB file for both. The website picks the right one when your browser can tell, and the *Update* button downloads the right one straight away. Windows is smaller too (84 MB), and Soundbox no longer carries interface translations for 50+ languages it doesn't use.
 
 ## 1.2.1

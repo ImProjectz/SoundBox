@@ -1,6 +1,8 @@
 /* Soundbox website demo: stands in for the desktop app's main process (src/preload.js → window.api),
    so the real interface (renderer/, loaded from the latest release by demo.js) runs in the page.
-   Every sound is generated here, in the browser; the online search is simulated.
+   The Library holds sounds generated here, in the browser. The Online tab is the real thing: the
+   app's own search (src/online.js, SB_DEMO.online) asks the libraries straight from the browser,
+   and previews play from the libraries themselves. Without it, made-up results stand in.
    Keep the method list in step with src/preload.js. Anything missing answers null. */
 (function () {
   'use strict';
@@ -339,6 +341,37 @@
     return b;
   }
   const bytes = new Map(); // path or blob URL → WAV bytes
+  const remote = new Map(); // a saved online sound's path → where it plays from
+
+  // ---------- the app's own online search, run in the browser ----------
+  const ON = CFG.online && typeof CFG.online.search === 'function' ? CFG.online : null;
+  // Browsers send their own User-Agent: leave the app's out (it would only make requests slower).
+  if (ON && ON.setFetch) ON.setFetch((url, o = {}) => { const h = { ...(o.headers || {}) }; delete h['User-Agent']; delete h['user-agent']; return fetch(url, { ...o, headers: h }); });
+  // Sound files from the libraries, for waveforms, meters and scrubbing, as the app's audio:bytes does.
+  // A library that doesn't allow it from a web page: no file (the sound still plays, with the row's waveform).
+  let playerDownload = null;
+  async function fetchBytes(url, max, player) {
+    const ctrl = new AbortController();
+    if (player) { if (playerDownload) playerDownload.abort(); playerDownload = ctrl; }
+    try {
+      const r = await fetch(url, { signal: ctrl.signal });
+      if (!r.ok) return null;
+      const len = +(r.headers.get('content-length') || 0);
+      if (len > max) { ctrl.abort(); return null; }
+      if (!r.body || !r.body.getReader) { const b = await r.arrayBuffer(); return b.byteLength > max ? null : b; }
+      const reader = r.body.getReader(), parts = []; let got = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        got += value.byteLength;
+        if (got > max) { ctrl.abort(); return null; }
+        parts.push(value);
+      }
+      const out = new Uint8Array(got); let o = 0;
+      for (const p of parts) { out.set(p, o); o += p.byteLength; }
+      return out.buffer;
+    } catch (e) { return null; } finally { if (playerDownload === ctrl) playerDownload = null; }
+  }
   function store(x) { const b = wav(x), url = URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); bytes.set(url, b); return { url, b, duration: x.length / SR }; }
   const tick = () => new Promise((res) => setTimeout(res, 0));
 
@@ -504,6 +537,7 @@
     { id: 'premiere', name: 'Adobe Premiere Pro', short: 'Premiere', initials: 'Pr', import: 'Import', playhead: true, installed: true, note: 'In the app, Import and At Playhead use the Soundbox panel inside Premiere.' },
     { id: 'fcp', name: 'Final Cut Pro', short: 'Final Cut', initials: 'FC', import: 'Import', playhead: false, installed: true, note: 'In the app, Import adds the sounds to an event in Final Cut.' },
   ];
+  const keys = () => ({ freesound: settings.freesoundKey, jamendo: settings.jamendoClientId, europeana: settings.europeanaKey, xenocanto: settings.xenocantoKey });
   const onlineFavList = () => onlineFavorites.map((it) => (downloads[it.id] ? { ...it, localPath: downloads[it.id], localUrl: it.previewUrl } : it));
   const safe = (s) => String(s).replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Sound';
 
@@ -562,14 +596,23 @@
     getLibrary: async () => { await libraryReady; return library.filter((e) => folders.includes(e.root) || e.root === settings.downloadDir); },
     scan: async () => { await libraryReady; return library.filter((e) => folders.includes(e.root) || e.root === settings.downloadDir); },
     toggleFav: async (id) => { favorites = favorites.includes(id) ? favorites.filter((x) => x !== id) : [...favorites, id]; return favorites.slice(); },
-    audioBytes: async (src) => { const b = src && bytes.get(src.path || src.url); return b ? b.slice(0) : null; },
-    cancelAudio: async () => {},
+    audioBytes: async (src) => {
+      if (!src) return null;
+      const b = bytes.get(src.path || src.url);
+      if (b) return b.slice(0);
+      const url = src.url || remote.get(src.path);
+      return url && /^https?:/.test(url) ? fetchBytes(url, src.max || (src.path ? 20e6 : 80e6), src.slot === 'player') : null;
+    },
+    cancelAudio: async () => { if (playerDownload) playerDownload.abort(); playerDownload = null; },
     getThumbs: async (paths) => ({ ready: {}, decode: paths }),
     putThumb: async () => {},
-    imageBytes: async () => null,
+    imageBytes: async (url) => (/^https:\/\/([a-z0-9-]+\.)*(freesound|xeno-canto)\.org\//.test(url) ? fetchBytes(url, 4e6) : null),
     getOnlineThumbs: async () => ({}),
     putOnlineThumb: async () => {},
-    openverseWaveform: async () => ({}),
+    openverseWaveform: async (id) => {
+      if (!ON) return {};
+      try { return { points: await ON.openverseWaveform(id) }; } catch (err) { return { error: err.message, limited: err.status === 429 }; }
+    },
     startDrag: () => say(`In the app, you'd now drop the sound onto your ${HOSTS.find((h) => h.id === settings.host)?.short || 'editor'} timeline.`, 'ok'),
     reveal: async () => { say(`In the app, this shows the file in ${appName()}.`); return true; },
     openDownloads: async () => { say(`In the app, this opens your downloads folder in ${appName()}.`); return null; },
@@ -590,24 +633,38 @@
       const move = (o) => { if (o[p] !== undefined) { o[np] = o[p]; delete o[p]; } };
       move(tags); move(catOverride); move(downloadInfo);
       favorites = favorites.map((x) => (x === p ? np : x));
-      bytes.set(np, bytes.get(p));
+      if (bytes.has(p)) bytes.set(np, bytes.get(p));
+      if (remote.has(p)) remote.set(np, remote.get(p));
       Object.assign(e, { path: np, name: clean });
       return { entry: { ...e }, favorites: favorites.slice(), tags, downloadInfo, catOverride };
     },
     setTags: async (changes) => { for (const [p, l] of Object.entries(changes || {})) { const c = [...new Set((l || []).map((x) => String(x).trim()).filter(Boolean))]; if (c.length) tags[p] = c; else delete tags[p]; } return tags; },
     setCats: async (changes) => { for (const [p, id] of Object.entries(changes || {})) { if (id) catOverride[p] = id; else delete catOverride[p]; } return catOverride; },
-    searchOnline: (q) => search(q),
-    planSources: async (q) => planFor(q),
-    checkSource: async (id, key) => (['openverse', 'internetarchive', 'nasa'].includes(id) ? { state: 'ok', message: 'Connected (demo)' } : key ? { state: 'ok', message: 'Keys aren’t checked in the demo.' } : { state: 'none', message: 'No key set' }),
+    searchOnline: async (q) => {
+      if (!ON) return search(q);
+      try {
+        const res = await ON.search({ ...q, keys: keys() });
+        for (const it of res.items) if (downloads[it.id]) { it.localPath = downloads[it.id]; it.localUrl = it.previewUrl; }
+        return res;
+      } catch (err) { return { items: [], hasMore: false, error: err.message || String(err) }; }
+    },
+    planSources: async (q) => (ON ? ON.plan({ ...q, keys: keys() }) : planFor(q)),
+    checkSource: async (id, key) => (ON ? ON.checkSource(id, key)
+      : ['openverse', 'internetarchive', 'nasa'].includes(id) ? { state: 'ok', message: 'Connected (demo)' } : key ? { state: 'ok', message: 'Keys aren’t checked in the demo.' } : { state: 'none', message: 'No key set' }),
     download: async (item) => {
       await libraryReady;
       const dir = settings.dlFolders === 'none' ? settings.downloadDir : `${settings.downloadDir}/${safe(settings.dlFolders === 'category' ? ((CFG.categories || []).find((c) => c.id === item.sbCat) || { name: 'Other' }).name : item.sourceLabel)}`;
-      const name = safe(item.title);
-      const path = `${dir}/${name}.wav`;
-      const b = bytes.get(item.previewUrl);
-      await new Promise((res) => setTimeout(res, 500));
-      const e = { path, url: item.previewUrl, name, ext: 'wav', dir, root: settings.downloadDir, rel: dir.slice(settings.downloadDir.length + 1), size: b ? b.byteLength : 0, mtime: Date.now(), duration: item.duration, channels: 1, sampleRate: SR, bits: 16 };
-      bytes.set(path, b);
+      // A real result: "saved" in the demo's library, playing from the library it came from.
+      const live = !bytes.has(item.previewUrl);
+      const ext = live ? String(item.ext || '').replace(/[^a-z0-9]/gi, '').toLowerCase() || 'mp3' : 'wav';
+      const name = safe(String(item.title).replace(/\.(wav|mp3|ogg|oga|flac|aiff?|m4a|opus)$/i, ''));
+      const path = `${dir}/${name}.${ext}`;
+      let b = bytes.get(item.previewUrl) || null;
+      if (live) b = await fetchBytes(item.previewUrl, 20e6);
+      else await new Promise((res) => setTimeout(res, 500));
+      const e = { path, url: item.previewUrl, name, ext, dir, root: settings.downloadDir, rel: dir.slice(settings.downloadDir.length + 1), size: b ? b.byteLength : 0, mtime: Date.now(), duration: item.duration ?? null,
+        channels: live ? null : 1, sampleRate: live ? null : SR, bits: live ? undefined : 16 };
+      if (b) bytes.set(path, b); else remote.set(path, item.previewUrl);
       if (!library.some((x) => x.path === path)) library.push(e);
       downloads[item.id] = path;
       return e;

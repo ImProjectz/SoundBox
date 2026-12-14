@@ -1,5 +1,7 @@
 /* Website demo: the real Soundbox interface, taken from the latest release on GitHub, running in
-   the page with mock-api.js standing in for the desktop side. A new release updates it by itself.
+   the page with mock-api.js standing in for the desktop side. The online search is the app's own
+   (src/online.js from the same release, calling the libraries straight from the browser).
+   A new release updates it by itself.
    Anything goes wrong (offline, GitHub busy, a small screen): the screenshot stays.
    Testing: ?demo=local loads the interface from this checkout (serve the repo root),
    ?demo=main or ?demo=v1.2.1 loads that branch or tag. */
@@ -59,9 +61,11 @@ body.os-darwin:not(.fullscreen) .topbar::before { content: ''; position: absolut
     if (frame || starting || shot.clientWidth < MIN_W) return;
     starting = true;
     const b = await base();
-    const [html, css, tile, classify, app, cats, mock] = await Promise.all([
+    const [html, css, tile, classify, app, cats, online, mock] = await Promise.all([
       get(b + 'renderer/index.html'), get(b + 'renderer/styles.css'), get(b + 'renderer/tile-art.js'), get(b + 'renderer/classify.js'),
-      get(b + 'renderer/app.js'), get(b + 'src/categories.js'), get(new URL('mock-api.js', here).href),
+      get(b + 'renderer/app.js'), get(b + 'src/categories.js'),
+      get(b + 'src/online.js').catch(() => ''), // the app's own online search; without it the demo makes its results up
+      get(new URL('mock-api.js', here).href),
     ]);
     const open = html.indexOf('>', html.indexOf('<body')) + 1, close = html.indexOf('<script', open);
     if (open < 1 || close < 0) throw new Error('unexpected index.html');
@@ -72,7 +76,11 @@ body.os-darwin:not(.fullscreen) .topbar::before { content: ''; position: absolut
 <script>${GUARD}</script>
 <script>window.SB_DEMO = ${cfg}; (function () { var module = { exports: {} }, exports = module.exports;
 ${inline(cats)}
-;window.SB_DEMO.categories = module.exports.CATEGORIES; })();</script>
+;window.SB_DEMO.catsModule = module.exports; window.SB_DEMO.categories = module.exports.CATEGORIES; })();</script>
+${online ? `<script>(function () { var module = { exports: {} }, exports = module.exports;
+  var require = function (p) { if (/categories/.test(p)) return window.SB_DEMO.catsModule; throw new Error('no ' + p + ' in the demo'); };
+${inline(online)}
+;window.SB_DEMO.online = module.exports; })();</script>` : ''}
 <script>${inline(mock)}</script>
 <script>${inline(tile)}</script>
 <script>${inline(classify)}</script>
@@ -81,7 +89,7 @@ ${inline(cats)}
 
     frame = document.createElement('iframe');
     frame.className = 'demo-frame';
-    frame.title = 'Soundbox demo: the real app, with sounds made in your browser';
+    frame.title = 'Soundbox demo: the real app, with real online search';
     frame.setAttribute('allow', 'clipboard-write; autoplay');
     frame.setAttribute('tabindex', '0');
     fit();
