@@ -11,6 +11,10 @@
     - One line per change, written for the people using Soundbox.
 -->
 
+## 1.2.3
+
+- **Update from inside Soundbox.** When a new version is out, click *Update to …* in the top bar: Soundbox downloads it (you see how far it is), installs it and opens the new version. Your library, favorites and settings stay as they are. If Soundbox can't update itself where it is, for example when it runs straight from the disk image instead of Applications, the installer opens in your browser as before.
+
 ## 1.2.2
 
 - **Name saved sounds your way** (Settings → General): type the name and click tags to add the title, creator, library, category, licence, length, date or the library's number. An example shows the result as you type, and a tag with nothing in it doesn't leave stray dashes behind.
