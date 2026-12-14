@@ -13,7 +13,7 @@
 
 ## 1.2.2
 
-- **Smaller downloads.** Soundbox no longer carries interface translations for 50+ languages it doesn't use, and the Mac disk image is compressed more tightly.
+- **Much smaller downloads.** Macs now get their own download per chip, Apple Silicon (103 MB) or Intel (110 MB), instead of one 192 MB file for both. The website picks the right one when your browser can tell, and the *Update* button downloads the right one straight away. Windows is smaller too (84 MB), and Soundbox no longer carries interface translations for 50+ languages it doesn't use.
 
 ## 1.2.1
 
