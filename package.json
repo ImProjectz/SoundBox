@@ -27,8 +27,8 @@
     "electronLanguages": ["en", "en-US", "en_US", "en-GB", "en_GB"],
     "files": ["src/**", "renderer/**", "resolve/**", "hosts/**", "package.json"],
     "extraResources": [{ "from": "resolve", "to": "resolve" }, { "from": "hosts", "to": "hosts" }],
-    "mac": { "target": [{ "target": "dmg", "arch": ["universal"] }], "category": "public.app-category.video", "identity": null, "artifactName": "Soundbox-mac.${ext}" },
-    "dmg": { "artifactName": "Soundbox-mac.${ext}", "format": "ULFO" },
+    "mac": { "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }], "category": "public.app-category.video", "identity": null, "artifactName": "Soundbox-mac-${arch}.${ext}" },
+    "dmg": { "artifactName": "Soundbox-mac-${arch}.${ext}", "format": "ULFO" },
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "artifactName": "Soundbox-Windows-Setup.${ext}" },
     "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Soundbox-Windows-Setup.${ext}" },
     "linux": { "target": "AppImage", "executableName": "soundbox", "artifactName": "Soundbox-linux.${ext}" }

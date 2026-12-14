@@ -9,6 +9,10 @@ on:
       version:
         description: 'Version number, like 1.0.1 (higher than the last release)'
         required: true
+      test_only:
+        description: 'Only build the installers (download them from this run); do not publish a release'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -65,39 +69,50 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: npx electron-builder --win --publish never
-      - name: Build the app (Mac)
+      # Mac: one download per chip (each about half the size of a universal app).
+      # Build the app, sign it, check it really is that chip's code, then make its disk image.
+      - name: Build, sign and package the Mac apps (Apple Silicon and Intel)
         if: runner.os == 'macOS'
-        run: npx electron-builder --mac dir --universal --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
-      - name: Sign the app ad-hoc (Mac)
+        run: |
+          set -euo pipefail
+          for arch in arm64 x64; do
+            rm -rf dist/mac dist/mac-arm64 dist/mac-x64
+            npx electron-builder --mac dir --$arch --publish never
+            app=$(ls -d dist/mac*/Soundbox.app | head -n 1)
+            codesign --force --deep --sign - "$app"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            want=$([ "$arch" = arm64 ] && echo arm64 || echo x86_64)
+            got=$(lipo -archs "$app/Contents/MacOS/Soundbox")
+            [ "$got" = "$want" ] || { echo "::error::$arch build contains '$got', expected '$want'"; exit 1; }
+            npx electron-builder --mac dmg --$arch --prepackaged "$app" --publish never
+          done
+          mv dist/Soundbox-mac-arm64.dmg dist/Soundbox-mac-AppleSilicon.dmg
+          mv dist/Soundbox-mac-x64.dmg dist/Soundbox-mac-Intel.dmg
+          ls -la dist/*.dmg
+      - name: Check the apps inside the disk images (Mac)
         if: runner.os == 'macOS'
         run: |
-          codesign --force --deep --sign - dist/mac-universal/Soundbox.app
-          codesign --verify --deep --strict --verbose=2 dist/mac-universal/Soundbox.app
-          lipo -archs dist/mac-universal/Soundbox.app/Contents/MacOS/Soundbox
-      - name: Build the disk image (Mac)
-        if: runner.os == 'macOS'
-        run: npx electron-builder --mac dmg --universal --prepackaged dist/mac-universal/Soundbox.app --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false
-      - name: Check the app inside the disk image (Mac)
-        if: runner.os == 'macOS'
-        run: |
-          hdiutil attach dist/Soundbox-mac.dmg -mountpoint /tmp/sb -nobrowse -quiet
-          codesign --verify --deep --strict --verbose=2 /tmp/sb/Soundbox.app
-          ls /tmp/sb
-          hdiutil detach /tmp/sb -quiet
+          for d in AppleSilicon Intel; do
+            hdiutil attach "dist/Soundbox-mac-$d.dmg" -mountpoint /tmp/sb -nobrowse -quiet
+            codesign --verify --deep --strict --verbose=2 /tmp/sb/Soundbox.app
+            lipo -archs /tmp/sb/Soundbox.app/Contents/MacOS/Soundbox
+            ls /tmp/sb
+            hdiutil detach /tmp/sb -quiet
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.os }}
           path: |
-            dist/Soundbox-mac.dmg
+            dist/Soundbox-mac-AppleSilicon.dmg
+            dist/Soundbox-mac-Intel.dmg
             dist/Soundbox-Windows-Setup.exe
           if-no-files-found: error
 
   release:
     needs: build
+    if: ${{ !inputs.test_only }}
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ inputs.version }}
@@ -109,6 +124,6 @@ jobs:
           merge-multiple: true
       - name: Publish the release
         run: |
-          gh release create "v$VERSION" out/Soundbox-mac.dmg out/Soundbox-Windows-Setup.exe \
+          gh release create "v$VERSION" out/Soundbox-mac-AppleSilicon.dmg out/Soundbox-mac-Intel.dmg out/Soundbox-Windows-Setup.exe \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Soundbox $VERSION" --notes-file out/notes.md
