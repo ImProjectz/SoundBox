@@ -60,6 +60,8 @@ header nav a:hover { color: var(--text); }
 section { padding: 72px 0; border-top: 1px solid var(--line); }
 h2 { margin: 0 0 10px; font-size: clamp(26px, 3.4vw, 36px); font-weight: 720; font-stretch: var(--w-cond); letter-spacing: -0.01em; line-height: 1.1; }
 .sub { margin: 0 0 36px; color: var(--muted); max-width: 640px; }
+.sub b { color: var(--text); font-weight: 600; }
+#filters .shot { margin-top: 0; }
 .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .card { padding: 22px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
 .card h3 { margin: 12px 0 6px; font-size: 16.5px; font-weight: 650; }
@@ -143,6 +145,7 @@ footer a { color: var(--muted); }
     <a class="logo" href="#"><img src="img/icon.svg" alt="">Soundbox</a>
     <nav>
       <a href="#features">Features</a>
+      <a href="#filters">Filters</a>
       <a href="#categories">Categories</a>
       <a href="#editors">Editors</a>
       <a href="#install">Install</a>
@@ -175,13 +178,21 @@ footer a { color: var(--muted); }
       <h2>Built for the way editors search</h2>
       <p class="sub">Type, listen, scrub, drag. Everything else stays out of the way.</p>
       <div class="grid">
-        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8M8 16h5"/></svg></span><h3>Your folders, sorted for you</h3><p>Add the folders you keep sounds in. Soundbox tells sound effects from music and files each sound into its category, from folder names, file names and genre tags. Files from pro libraries named with UCS codes land in the right place straight away.</p></div>
+        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8M8 16h5"/></svg></span><h3>Your folders, sorted for you</h3><p>Add the folders you keep sounds in. Soundbox tells sound effects from music and files each sound into its category, from folder names, file names and genre tags. Files from pro libraries named with UCS codes land in the right place straight away. Disagree with a sort? Right-click the sound and pick its category.</p></div>
         <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h2M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0"/></svg></span><h3>A waveform on every sound</h3><p>See a sound before you hear it. Click or drag anywhere in a waveform to play from there. The player shows the time to the millisecond and timecode at your timeline's frame rate.</p></div>
-        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></span><h3>Seven free libraries at once</h3><p>Openverse, Freesound, Jamendo, Internet Archive, NASA, Europeana and xeno-canto. Every result shows its licence, Commercial-safe hides what you can't use in paid work, and saved sounds come with a credits file.</p></div>
+        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></span><h3>Seven free libraries at once</h3><p>Freesound, Jamendo, Wikimedia Commons, Internet Archive, NASA, Europeana and xeno-canto, searched together. Every result shows its licence, Commercial-safe hides what you can't use in paid work, and saved sounds come with a credits file.</p></div>
         <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></span><h3>Rename, tag, favorite</h3><p>Rename a file without leaving Soundbox (F2), add your own tags (T) and find them again in the sidebar, and star sounds in your library and online.</p></div>
         <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span><h3>Starts playing straight away</h3><p>Online previews stream instantly, even when you click through long recordings, and the sounds you go back to are ready the moment you select them.</p></div>
-        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9.5 4.5v15"/></svg></span><h3>Fits around your edit</h3><p>Resize the sidebar or fold it down to icons, keep the window small next to your timeline or on top of it, in dark or light.</p></div>
+        <div class="card"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9.5 4.5v15"/></svg></span><h3>Fits around your edit</h3><p>Resize the sidebar or fold it down to icons, keep the window small next to your timeline or on top of it, in dark or light. Anything you do from the keyboard happens instantly.</p></div>
       </div>
+    </div>
+  </section>
+
+  <section id="filters">
+    <div class="wrap">
+      <h2>Music that fits under a voice-over</h2>
+      <p class="sub">Filter music by <b>mood</b>, <b>genre</b>, <b>vocals</b> and <b>tempo</b>, and any sound by <b>length</b>. Sort by most popular, newest, shortest or longest. Want instrumental tracks between 30 seconds and 2 minutes? Two clicks, and the results reload as you go.</p>
+      <div class="shot"><img src="img/filters.jpg" width="1440" height="860" loading="lazy" alt="The Online tab showing calm instrumental music between 30 seconds and 2 minutes: the filter row with Mood, Genre, Vocals, Tempo, Length and Sort, and a list of tracks with waveforms and licences"></div>
     </div>
   </section>
 
