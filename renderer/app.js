@@ -2031,8 +2031,11 @@ function categoryMenu(it) {
   return [
     { id: 'cat:auto', label: `Automatic (${auto})`, checked: !it.catSet },
     { type: 'separator' },
-    { label: 'Sound effects', submenu: S.categories.filter((c) => c.kind === 'sfx').map(opt) },
-    { label: 'Music', submenu: S.categories.filter((c) => c.kind === 'music').map(opt) },
+    { id: 'cat:none', label: 'Sound effects', enabled: false }, // a heading, not a choice
+    ...S.categories.filter((c) => c.kind === 'sfx').map(opt),
+    { type: 'separator' },
+    { id: 'cat:none', label: 'Music', enabled: false },
+    ...S.categories.filter((c) => c.kind === 'music').map(opt),
   ];
 }
 async function setCategory(id) {
