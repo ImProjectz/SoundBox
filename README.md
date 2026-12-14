@@ -152,6 +152,8 @@ Tip: turn on **Keep window on top** in Settings → General to float the browser
 
 **Settings → Credits** explains how to credit the sounds you use, per library, with links to support each one.
 
+In **Settings → General** you can also have Soundbox follow your computer's light / dark mode, open on the Online tab, watch your folders for new sounds, choose how saved sounds are sorted and named, and export or import your settings (API keys and shortcuts included) to set up another computer.
+
 ## Keyboard
 
 These are the defaults. Change any of them in **Settings → Shortcuts**, along with how far the arrow keys move through a sound and how much `-` / `=` change the volume.

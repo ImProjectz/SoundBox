@@ -36,8 +36,10 @@ contextBridge.exposeInMainWorld('api', {
   sendToHost: (payload) => ipcRenderer.invoke('host:send', payload),
   installPremierePanel: () => ipcRenderer.invoke('premiere:install'),
   premiereStatus: () => ipcRenderer.invoke('premiere:status'),
+  exportSettings: () => ipcRenderer.invoke('settings:export'),
+  importSettings: () => ipcRenderer.invoke('settings:import'),
   on: (channel, fn) => {
-    const allowed = ['library:progress', 'library:meta', 'thumbs:ready', 'window:fullscreen'];
+    const allowed = ['library:progress', 'library:meta', 'thumbs:ready', 'window:fullscreen', 'library:changed'];
     if (!allowed.includes(channel)) return;
     ipcRenderer.on(channel, (_e, data) => fn(data));
   },

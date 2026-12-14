@@ -367,6 +367,7 @@ app.whenReady().then(() => {
   step('online sources', () => online.setFetch(process.env.SB_TEST_FETCH ? require(process.env.SB_TEST_FETCH) : (url, opts) => net.fetch(url, opts)));
   if (store.get().settings.host === 'premiere') step('Premiere connection', startPremiereBridge);
   createWindow();
+  startWatchers();
   log('Window opened.');
   // In the background: a downloads folder on a disconnected drive mustn't hold up the window.
   fsp.mkdir(store.get().settings.downloadDir, { recursive: true }).catch((e) => log('Could not create the downloads folder:', e.message));
@@ -386,11 +387,61 @@ ipcMain.handle('settings:set', async (_e, patch) => {
   const settings = { ...s.settings, ...patch };
   store.update({ settings });
   if ('alwaysOnTop' in patch && win) win.setAlwaysOnTop(!!patch.alwaysOnTop);
+  if ('watchFolders' in patch) startWatchers();
   if (patch.host === 'premiere') { try { startPremiereBridge(); } catch (e) { log('Premiere connection failed:', e); } }
   if (patch.downloadDir && patch.downloadDir !== s.settings.downloadDir) {
     try { await fsp.mkdir(patch.downloadDir, { recursive: true }); } catch {}
   }
   return settings;
+});
+
+// Watch the library folders (Settings → General): when audio files appear, change or go, the
+// window is told once things have settled, and rescans (which only reads what changed).
+let watchers = [], watchTimer = null;
+function startWatchers() {
+  for (const w of watchers) { try { w.close(); } catch {} }
+  watchers = [];
+  const s = store.get();
+  if (s.settings.watchFolders === false) return;
+  for (const dir of s.folders || []) {
+    try {
+      const w = fs.watch(dir, { recursive: true }, (_ev, name) => {
+        if (name && !AUDIO_EXT.has(path.extname(String(name)).toLowerCase()) && path.extname(String(name))) return; // other files (a folder change has no extension)
+        clearTimeout(watchTimer);
+        watchTimer = setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.send('library:changed'); }, 1500);
+      });
+      w.on('error', () => {});
+      watchers.push(w);
+    } catch (e) { log('Could not watch', dir, e.message); }
+  }
+}
+
+// Settings → General → Back up: a JSON file with the settings (API keys and shortcuts included) and
+// the online favorites. Paths that only make sense on this computer are not carried over on import.
+ipcMain.handle('settings:export', async () => {
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), 'Soundbox settings.json'), filters: [{ name: 'Soundbox settings', extensions: ['json'] }] });
+  if (r.canceled || !r.filePath) return null;
+  const s = store.get();
+  const data = { app: 'Soundbox', version: app.getVersion(), exported: new Date().toISOString(), settings: s.settings, onlineFavorites: s.onlineFavorites || [] };
+  await fsp.writeFile(r.filePath, JSON.stringify(data, null, 2), 'utf8');
+  return r.filePath;
+});
+ipcMain.handle('settings:import', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Soundbox settings', extensions: ['json'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  let data;
+  try { data = JSON.parse(await fsp.readFile(r.filePaths[0], 'utf8')); } catch { return { error: "That file isn't a Soundbox settings file." }; }
+  if (!data || data.app !== 'Soundbox' || typeof data.settings !== 'object') return { error: "That file isn't a Soundbox settings file." };
+  const s = store.get(), cur = s.settings, inc = { ...data.settings };
+  if (!inc.downloadDir || !fs.existsSync(inc.downloadDir)) delete inc.downloadDir; // a folder from another computer
+  if (inc.pythonPath && !fs.existsSync(inc.pythonPath) && /[\\/]/.test(inc.pythonPath)) delete inc.pythonPath;
+  const settings = { ...cur, ...Object.fromEntries(Object.entries(inc).filter(([k]) => k in cur || ['shortcuts', 'nudge', 'nudgeBig', 'volStep'].includes(k))) };
+  const favs = s.onlineFavorites || [], ids = new Set(favs.map((f) => f.id));
+  const onlineFavorites = [...favs, ...(Array.isArray(data.onlineFavorites) ? data.onlineFavorites.filter((f) => f && typeof f.id === 'string' && !ids.has(f.id)) : [])];
+  store.update({ settings, onlineFavorites });
+  if (win) win.setAlwaysOnTop(!!settings.alwaysOnTop);
+  startWatchers();
+  return { settings, onlineFavorites: onlineFavs() };
 });
 
 ipcMain.handle('dialog:pickFolder', async () => {
@@ -408,12 +459,14 @@ ipcMain.handle('folders:add', async (_e, dir) => {
   const list = Array.isArray(p) ? p : [p];
   const folders = [...new Set([...store.get().folders, ...list])];
   store.update({ folders });
+  startWatchers();
   return folders;
 });
 
 ipcMain.handle('folders:remove', (_e, dir) => {
   const folders = store.get().folders.filter((f) => f !== dir);
   store.update({ folders });
+  startWatchers();
   return folders;
 });
 
@@ -665,7 +718,11 @@ function safeName(s) {
 
 ipcMain.handle('online:download', async (_e, item) => {
   const s = store.get();
-  const dir = path.join(s.settings.downloadDir, safeName((item.sourceLabel || item.source).replace(/^Openverse · /, '')));
+  // Settings → General: a folder per library (the default), per category, or everything in one folder.
+  const lib = safeName((item.sourceLabel || item.source).replace(/^Openverse · /, ''));
+  const catName = item.sbCat && CATEGORIES.find((c) => c.id === item.sbCat);
+  const sub = s.settings.dlFolders === 'none' ? '' : s.settings.dlFolders === 'category' ? safeName(catName ? catName.name : 'Other') : lib;
+  const dir = path.join(s.settings.downloadDir, sub);
   await fsp.mkdir(dir, { recursive: true });
   const url = item.downloadUrl || item.previewUrl;
   if (!/^https?:/.test(url)) throw new Error('No downloadable file for this result.');
@@ -676,8 +733,12 @@ ipcMain.handle('online:download', async (_e, item) => {
     const ct = r.headers.get('content-type') || '';
     ext = ct.includes('wav') ? 'wav' : ct.includes('ogg') ? 'ogg' : ct.includes('flac') ? 'flac' : 'mp3';
   }
-  const base = safeName(`${item.title}${item.creator ? ' - ' + item.creator : ''}`);
-  const file = path.join(dir, `${base} [${item.id.replace(/[^a-z0-9_-]/gi, '_')}].${ext}`);
+  // File name (Settings → General). Without the library's id, a second sound with the same name gets " (2)".
+  const by = item.creator ? item.creator : '';
+  const naming = s.settings.fileNaming || 'title-creator-id';
+  const base = safeName(naming === 'title' ? item.title : naming === 'creator-title' ? `${by ? by + ' - ' : ''}${item.title}` : `${item.title}${by ? ' - ' + by : ''}`);
+  let file = path.join(dir, naming === 'title-creator-id' ? `${base} [${item.id.replace(/[^a-z0-9_-]/gi, '_')}].${ext}` : `${base}.${ext}`);
+  for (let n = 2; naming !== 'title-creator-id' && fs.existsSync(file); n++) file = path.join(dir, `${base} (${n}).${ext}`);
   const buf = Buffer.from(await r.arrayBuffer());
   await fsp.writeFile(file, buf);
   // License sidecar so attribution is never lost.

@@ -27,6 +27,11 @@ const defaults = (docs) => ({
     showTimecode: true,
     host: 'resolve',
     sources: 'all',
+    startTab: 'library',      // which tab Soundbox opens on
+    commercialDefault: false, // Commercial-safe switched on at start
+    fileNaming: 'title-creator-id',
+    dlFolders: 'library',     // saved sounds: a folder per library, per category, or one folder
+    watchFolders: true,       // pick up new sounds in your folders by themselves
   },
 });
 

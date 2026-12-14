@@ -1117,3 +1117,6 @@ dialog .set-row input[type=number] { width: 84px; text-align: right; }
 .src-acts .btn.give svg { color: #e5484d; }
 @media (prefers-reduced-motion: reduce) { .kchip.rec { animation: none; } }
 .keys-pop .keys-edit { display: block; margin-top: 10px; font-size: 12px; }
+
+.set-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 700px) { .set-pair { grid-template-columns: 1fr; } }

@@ -204,11 +204,36 @@
     <div class="set-body" id="setBody">
       <section class="set-pane" id="pane-general" data-pane="general" role="tabpanel" aria-labelledby="tab-general">
         <fieldset>
-          <legend>Files</legend>
+          <legend>Look and start</legend>
+          <div class="set-pair">
+            <label>Appearance
+              <select name="theme"><option value="system">Match my computer</option><option value="dark">Dark</option><option value="light">Light</option></select>
+            </label>
+            <label>Open Soundbox on
+              <select name="startTab"><option value="library">Library</option><option value="online">Online</option></select>
+            </label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Your folders</legend>
+          <label class="check"><input type="checkbox" name="watchFolders" /> Watch my folders, so new sounds show up by themselves</label>
+          <small>Without it, use the Rescan button next to Folders in the sidebar.</small>
+        </fieldset>
+        <fieldset>
+          <legend>Saved sounds</legend>
           <label>Download folder
             <div class="inrow"><input name="downloadDir" readonly /><button type="button" class="btn" id="pickDl">Browse…</button></div>
             <small>Online sounds you save go here, each with a <code>.license.txt</code>, and a <code>CREDITS.txt</code> lists them all.</small>
           </label>
+          <div class="set-pair">
+            <label>Sort them into
+              <select name="dlFolders"><option value="library">A folder per library</option><option value="category">A folder per category</option><option value="none">One folder</option></select>
+            </label>
+            <label>Name the files
+              <select name="fileNaming"><option value="title-creator-id">Title - Creator [library number]</option><option value="title-creator">Title - Creator</option><option value="creator-title">Creator - Title</option><option value="title">Title</option></select>
+            </label>
+          </div>
+          <small>Sounds are saved in the library's own format, the best quality it offers. Only new downloads follow these choices.</small>
         </fieldset>
         <fieldset>
           <legend>Player</legend>
@@ -232,6 +257,11 @@
         <fieldset>
           <legend>Window</legend>
           <label class="check"><input type="checkbox" name="alwaysOnTop" /> Keep window on top of your editor</label>
+        </fieldset>
+        <fieldset>
+          <legend>Back up</legend>
+          <div class="inrow"><button type="button" class="btn" id="exportSettings">Export settings…</button><button type="button" class="btn" id="importSettings">Import settings…</button></div>
+          <small>Moves your settings, API keys, shortcuts and online favorites to another computer. The file holds your API keys, so keep it to yourself.</small>
         </fieldset>
       </section>
 
@@ -257,6 +287,11 @@
             <input name="xenocantoKey" type="password" autocomplete="off" placeholder="Paste key" />
             <small>Free — sign up at <a href="#" data-url="https://xeno-canto.org/account">xeno-canto.org</a>, your key is on the Account page. Wildlife recordings; most are <b>non-commercial</b>.</small>
           </label>
+        </fieldset>
+        <fieldset>
+          <legend>When Soundbox starts</legend>
+          <label class="check"><input type="checkbox" name="commercialDefault" /> Turn on Commercial-safe (hide sounds you can't use in paid work)</label>
+          <small>The sources you pick in the menu next to the search box are remembered as they are.</small>
         </fieldset>
         <p class="set-note">Keys are stored only on this computer and sent only to the library they belong to.</p>
       </section>

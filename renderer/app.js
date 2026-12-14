@@ -948,10 +948,15 @@ function readThemeColors() {
   const v = (n) => cs.getPropertyValue(n).trim();
   C = { accent: v('--accent'), accent2: v('--accent-2'), bar: v('--wave-bar'), empty: v('--wave-empty'), hover: v('--wave-hover'), text: v('--text'), meterBg: v('--meter-bg') };
 }
-function applyTheme(theme) {
+// Appearance (Settings → General): dark, light, or the computer's own setting (and following it when it changes).
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+const resolveTheme = (t) => (t === 'system' ? (systemDark.matches ? 'dark' : 'light') : t === 'light' ? 'light' : 'dark');
+systemDark.addEventListener('change', () => { if (S.settings && S.settings.theme === 'system') applyTheme('system'); });
+function applyTheme(setting) {
+  const theme = resolveTheme(setting);
   const root = document.documentElement;
   root.classList.add('theme-switching'); // every colour changes at once, nothing fades on its own
-  root.dataset.theme = theme === 'light' ? 'light' : 'dark';
+  root.dataset.theme = theme;
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-switching')));
   $('#themeBtn').title = theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode';
   readThemeColors();
@@ -1554,17 +1559,26 @@ $('#installPremiere').addEventListener('click', async () => {
   const r = await api.installPremierePanel();
   toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
 });
-const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin', 'fps'];
+const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin', 'fps', 'theme', 'startTab', 'dlFolders', 'fileNaming'];
+const FIELD_DEFAULTS = { fps: '24', theme: 'dark', startTab: 'library', dlFolders: 'library', fileNaming: 'title-creator-id' };
+const SETTING_CHECKS = { alwaysOnTop: false, showTimecode: true, watchFolders: true, commercialDefault: false }; // checkbox → its default
+function fillSettingsForm() {
+  const f = $('#settingsForm');
+  for (const k of SETTING_FIELDS) f.elements[k].value = S.settings[k] || FIELD_DEFAULTS[k] || '';
+  for (const [k, d] of Object.entries(SETTING_CHECKS)) f.elements[k].checked = S.settings[k] === undefined ? d : !!S.settings[k];
+  f.elements.nudge.value = String(stepSmall());
+  f.elements.nudgeBig.value = String(stepBig());
+  f.elements.volStep.value = String(clampNum(S.settings.volStep, 1, 50, 10));
+  draftKeys = { ...KEYS }; recording = null; renderKeyList(); kmsg(KMSG_DEFAULT);
+}
 function openSettings({ instant = false, tab } = {}) {
   const f = $('#settingsForm');
-  for (const k of SETTING_FIELDS) f.elements[k].value = S.settings[k] || (k === 'fps' ? '24' : '');
+  fillSettingsForm();
   f.elements.nudge.value = String(stepSmall());
   f.elements.nudgeBig.value = String(stepBig());
   f.elements.volStep.value = String(clampNum(S.settings.volStep, 1, 50, 10));
   draftKeys = { ...KEYS }; recording = null; renderKeyList(); kmsg(KMSG_DEFAULT);
   showSetTab(tab || settingsTab);
-  f.elements.alwaysOnTop.checked = !!S.settings.alwaysOnTop;
-  f.elements.showTimecode.checked = S.settings.showTimecode !== false;
   settingsAtOpen = settingsState();
   $('#unsaved').hidden = true;
   const dlg = $('#settings');
@@ -1691,8 +1705,7 @@ $('#settings').addEventListener('close', async () => {
   const f = $('#settingsForm');
   const patch = {};
   for (const k of SETTING_FIELDS) patch[k] = f.elements[k].value.trim();
-  patch.alwaysOnTop = f.elements.alwaysOnTop.checked;
-  patch.showTimecode = f.elements.showTimecode.checked;
+  for (const k of Object.keys(SETTING_CHECKS)) patch[k] = f.elements[k].checked;
   patch.nudge = clampNum(f.elements.nudge.value, 0.05, 60, 1);
   patch.nudgeBig = clampNum(f.elements.nudgeBig.value, 0.1, 300, 5);
   patch.volStep = clampNum(f.elements.volStep.value, 1, 50, 10);
@@ -1700,6 +1713,7 @@ $('#settings').addEventListener('close', async () => {
   const dlChanged = patch.downloadDir !== S.settings.downloadDir;
   S.settings = await api.setSettings(patch);
   loadKeys(); refreshKeyHints();
+  applyTheme(S.settings.theme);
   applyTimecode();
   applyHost(); // the bin name is in the buttons' hover text
   drawWave(); // timecode in the new frame rate
@@ -1716,6 +1730,7 @@ const SETTING_LABELS = {
   downloadDir: 'downloads folder', pythonPath: 'Python', resolveBin: 'bin / event name', fps: 'timecode frame rate',
   alwaysOnTop: 'keep-on-top switch', showTimecode: 'timecode switch',
   nudge: 'small step', nudgeBig: 'big step', volStep: 'volume step', shortcuts: 'keyboard shortcuts',
+  theme: 'appearance', startTab: 'start tab', dlFolders: 'download folders', fileNaming: 'file names', watchFolders: 'folder watching', commercialDefault: 'Commercial-safe at start',
 };
 const KEY_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey'];
 function settingsState() {
@@ -1753,6 +1768,19 @@ $('#settings').addEventListener('cancel', (e) => { // Esc
 $('#unsavedKeep').addEventListener('click', () => showEl($('#unsaved'), false));
 $('#unsavedDiscard').addEventListener('click', () => { $('#unsaved').hidden = true; $('#settings').close('cancel'); });
 $('#unsavedSave').addEventListener('click', () => { $('#unsaved').hidden = true; $('#settings').close('save'); });
+$('#exportSettings').addEventListener('click', async () => {
+  const p = await api.exportSettings();
+  if (p) toast(`Settings exported to ${baseName(p)}. It holds your API keys: keep it to yourself.`, 'ok');
+});
+$('#importSettings').addEventListener('click', async () => {
+  const r = await api.importSettings();
+  if (!r) return;
+  if (r.error) { toast(r.error, 'err'); return; }
+  S.settings = r.settings; setOnlineFavs(r.onlineFavorites);
+  loadKeys(); refreshKeyHints(); applyTheme(S.settings.theme); applyTimecode(); applyHost(); renderSources(); renderTree();
+  fillSettingsForm(); settingsAtOpen = settingsState(); // the form now shows what was imported (already saved)
+  toast('Settings imported', 'ok');
+});
 $('#pickDl').addEventListener('click', async () => { const p = await api.pickFolder(); if (p) $('#settingsForm').elements.downloadDir.value = p; });
 $('#settingsForm').addEventListener('click', (e) => { const a = e.target.closest('a[data-url]'); if (a) { e.preventDefault(); api.openUrl(a.dataset.url); } });
 
@@ -2480,6 +2508,13 @@ function renderKeysPop() {
 $('#keysPop').addEventListener('click', (e) => { if (e.target.closest('[data-open-shortcuts]')) { toggleKeys(false, true); openSettings({ tab: 'shortcuts' }); } });
 
 // Background updates from main
+// Watched folders changed (Settings → General): rescan, which only reads what's new or changed.
+let rescanAgain = false;
+api.on('library:changed', async () => {
+  if (S.scanning) { rescanAgain = true; return; }
+  await rescan();
+  if (rescanAgain) { rescanAgain = false; rescan(); }
+});
 api.on('window:fullscreen', (on) => document.body.classList.toggle('fullscreen', !!on));
 api.on('library:progress', (p) => { S.scanning = p; renderStatus(); if (!S.list.length) renderEmpty(); });
 api.on('library:meta', (batch) => {
@@ -2533,7 +2568,8 @@ async function startApp() {
   S.folders.forEach((f) => S.expanded.add(f + '|'));
   setFiles(await api.getLibrary());
   renderTree();
-  setTab('library');
+  S.online.commercial = !!S.settings.commercialDefault;
+  setTab(S.settings.startTab === 'online' ? 'online' : 'library');
   updatePlayerButtons();
   refreshKeyHints();
   rescan(); // pick up changes since last launch

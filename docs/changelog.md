@@ -13,6 +13,9 @@
 
 ## 1.2.2
 
+- **More choices in Settings → General:** *Appearance* can follow your computer's light or dark mode; choose whether Soundbox opens on the Library or Online tab; Soundbox can **watch your folders** so new sounds show up by themselves; and saved sounds can go into a folder per library, per category or one folder, with the file names you prefer.
+- **Commercial-safe can be on from the start** (Settings → Sources & keys).
+- **Export and import your settings**, API keys, shortcuts and online favorites, to set up another computer in one go.
 - **Settings has tabs:** General, Sources & keys, Editors, Shortcuts and Credits. Cancel and Save stay at the bottom while you scroll.
 - **Change any keyboard shortcut** in Settings → Shortcuts: click it and press the new key. Soundbox tells you when a key is already taken, and *Reset all* brings the defaults back. You can also set how far the arrow keys move through a sound (1 s and 5 s to start with), and there are new **Volume down / up** keys (`-` and `=`).
 - **A guide to crediting sounds** (Settings → Credits, or ⋯ → How to credit sounds): what each licence asks, what a good credit line looks like, and each library's own rules, with links to donate to the ones that accept donations.
