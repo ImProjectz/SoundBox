@@ -10,8 +10,11 @@ A fast desktop sound browser that sits next to your editing software: DaVinci Re
 
 | | |
 |---|---|
-| **Mac** (Apple Silicon & Intel, macOS 12+) | [Soundbox-mac.dmg](https://github.com/ImProjectz/SoundBox/releases/latest/download/Soundbox-mac.dmg) |
+| **Mac with Apple Silicon** (M1 and newer, macOS 12+) | [Soundbox-mac-AppleSilicon.dmg](https://github.com/ImProjectz/SoundBox/releases/latest/download/Soundbox-mac-AppleSilicon.dmg) |
+| **Mac with Intel** (macOS 12+) | [Soundbox-mac-Intel.dmg](https://github.com/ImProjectz/SoundBox/releases/latest/download/Soundbox-mac-Intel.dmg) |
 | **Windows** (10 & 11, 64-bit) | [Soundbox-Windows-Setup.exe](https://github.com/ImProjectz/SoundBox/releases/latest/download/Soundbox-Windows-Setup.exe) |
+
+Not sure which Mac you have? Apple menu → **About This Mac**: *Chip: Apple M…* is Apple Silicon, *Processor: Intel* is Intel.
 
 Soundbox isn't signed with a paid certificate yet, so the first launch needs one confirmation:
 

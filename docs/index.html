@@ -58,6 +58,14 @@ header nav a:hover { color: var(--text); }
 .meta a { color: var(--muted); }
 .shot { margin: 48px auto 0; max-width: 1120px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line-2); box-shadow: 0 30px 80px rgba(0,0,0,.45); background: var(--bg-2); }
 .shot img { display: block; width: 100%; height: auto; }
+/* the live demo (demo/demo.js): the app's own window, scaled to fit, over the screenshot */
+.hero-shot { position: relative; isolation: isolate; }
+.demo-frame { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; opacity: 0; transition: opacity .35s ease-out; background: var(--bg-2); }
+.hero-shot.live .demo-frame { opacity: 1; }
+.hero-shot.live img { visibility: hidden; transition: visibility 0s .35s; }
+.demo-note { margin: 14px auto 0; max-width: 640px; color: var(--dim); font-size: 13.5px; }
+.demo-note b { color: var(--muted); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .demo-frame { transition: none; } .hero-shot.live img { transition: none; } }
 
 /* sections */
 section { padding: 72px 0; border-top: 1px solid var(--line); }
@@ -160,21 +168,22 @@ footer a { color: var(--muted); }
 
 <main>
   <div class="hero wrap">
-    <h1>Find the right sound <em>before</em> the edit goes cold.</h1>
+    <h1>Not everything needs to be a <em>F*cking</em> subscription</h1>
     <p class="lead">Soundbox is a free, open-source sound browser for video editors. Your own sound folders, sorted into sound effects and music, and seven free online libraries in one fast window, with a waveform on every sound and drag and drop straight into your timeline.</p>
     <div class="dl" id="download">
-      <a class="btn" data-os="mac" href="https://github.com/ImProjectz/SoundBox/releases/latest/download/Soundbox-mac.dmg">
+      <a class="btn" data-os="mac" href="https://github.com/ImProjectz/SoundBox/releases/latest/download/Soundbox-mac-AppleSilicon.dmg">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.4.8c1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM13.9 5c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.5z"/></svg>
-        <span class="two">Download for Mac<small>Apple Silicon &amp; Intel · macOS 12+</small></span>
+        <span class="two">Download for Mac<small>Apple Silicon (M1 and newer) · macOS 12+</small></span>
       </a>
       <a class="btn" data-os="win" href="https://github.com/ImProjectz/SoundBox/releases/latest/download/Soundbox-Windows-Setup.exe">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5l7.4-1v7H3zM11.3 4.3L21 3v8.5h-9.7zM3 12.5h7.4v7L3 18.5zM11.3 12.5H21V21l-9.7-1.3z"/></svg>
         <span class="two">Download for Windows<small>Windows 10 &amp; 11 · 64-bit</small></span>
       </a>
     </div>
-    <p class="mac-alt" id="macAlt" hidden>Intel Mac? <a id="macIntel" href="https://github.com/ImProjectz/SoundBox/releases/latest/download/Soundbox-mac-Intel.dmg">Download the Intel version</a>. Not sure which Mac you have? Apple menu → About This Mac: <i>Chip: Apple M…</i> is Apple Silicon, <i>Processor: Intel</i> is Intel.</p>
+    <p class="mac-alt" id="macAlt">Intel Mac? <a id="macIntel" href="https://github.com/ImProjectz/SoundBox/releases/latest/download/Soundbox-mac-Intel.dmg">Download the Intel version</a>. Not sure which Mac you have? Apple menu → About This Mac: <i>Chip: Apple M…</i> is Apple Silicon, <i>Processor: Intel</i> is Intel.</p>
     <p class="meta"><span id="version">Free and open source (MIT)</span> · <a href="https://github.com/ImProjectz/SoundBox/releases">All releases</a> · <a href="#install">First launch</a></p>
-    <div class="shot"><img src="img/library.jpg" width="1440" height="860" alt="Soundbox playing a city ambience: the library with a waveform on every row, sound effects and music categories in the sidebar, and the player with timecode at the bottom"></div>
+    <div class="shot hero-shot" id="demoShot"><img src="img/library.jpg" width="1440" height="860" alt="Soundbox playing a city ambience: the library with a waveform on every row, sound effects and music categories in the sidebar, and the player with timecode at the bottom"></div>
+    <p class="demo-note" id="demoNote" hidden><b>Try it right here.</b> This is the real Soundbox from the latest release, running in your browser. Click a sound to hear it, search the Online tab, right-click a row. The sounds are made on the spot and the online search is pretend.</p>
   </div>
 
   <section id="features">
@@ -264,6 +273,11 @@ footer a { color: var(--muted); }
   </div>
 </footer>
 
+<script>
+// The latest release, asked for once: the download buttons and the live demo both use it.
+window.SB_LATEST = fetch('https://api.github.com/repos/ImProjectz/SoundBox/releases/latest').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+</script>
+<script src="demo/demo.js"></script>
 <script src="tile-art.js"></script>
 <script>
 // Categories: the spectrogram tiles from the app (tile-art.js is a copy of renderer/tile-art.js).
@@ -349,19 +363,22 @@ async function macChip() {
   return null;
 }
 // Latest release from GitHub: its version number, and whether it has a Mac download per chip.
-// Sure which Mac this is: only that download. Not sure: Apple Silicon, with a small link for Intel.
-// (Older releases have one download for every Mac: then the page stays as it is.)
+// Sure which Mac this is: only that download. Not sure: Apple Silicon, with a small link for Intel
+// (also what the page shows when GitHub doesn't answer). An older release with one download for
+// every Mac: that one.
 (async function () {
-  let rel = null;
-  try { const r = await fetch('https://api.github.com/repos/ImProjectz/SoundBox/releases/latest'); rel = r.ok ? await r.json() : null; } catch (e) {}
+  const rel = await window.SB_LATEST;
   if (!rel) return;
   if (rel.tag_name) document.getElementById('version').textContent = `Version ${rel.tag_name.replace(/^v/, '')} · free and open source (MIT)`;
-  const names = new Set((rel.assets || []).map((a) => a.name));
-  if (!names.has('Soundbox-mac-AppleSilicon.dmg') || !names.has('Soundbox-mac-Intel.dmg')) return;
-  const ua = navigator.userAgent, mac = /Mac/i.test(ua) && !/iPhone|iPad/i.test(ua);
-  const chip = mac ? await macChip() : null;
   const base = 'https://github.com/ImProjectz/SoundBox/releases/latest/download/';
   const btn = document.querySelector('[data-os="mac"]'), sub = btn.querySelector('small');
+  const names = new Set((rel.assets || []).map((a) => a.name));
+  if (!names.has('Soundbox-mac-AppleSilicon.dmg') || !names.has('Soundbox-mac-Intel.dmg')) {
+    if (names.has('Soundbox-mac.dmg')) { btn.href = base + 'Soundbox-mac.dmg'; sub.textContent = 'Apple Silicon & Intel · macOS 12+'; document.getElementById('macAlt').hidden = true; }
+    return;
+  }
+  const ua = navigator.userAgent, mac = /Mac/i.test(ua) && !/iPhone|iPad/i.test(ua);
+  const chip = mac ? await macChip() : null;
   if (chip === 'intel') { btn.href = base + 'Soundbox-mac-Intel.dmg'; sub.textContent = 'For your Intel Mac · macOS 12+'; }
   else { btn.href = base + 'Soundbox-mac-AppleSilicon.dmg'; sub.textContent = chip === 'arm' ? 'For your Apple Silicon Mac · macOS 12+' : 'Apple Silicon (M1 and newer) · macOS 12+'; }
   document.getElementById('macAlt').hidden = !!chip;
