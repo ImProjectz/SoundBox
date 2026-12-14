@@ -363,7 +363,7 @@ function renderEmpty() {
 const CODES = new Set(['impt', 'risr', 'stng', 'crwd', 'toon', 'expl', 'whsh', 'swsh', 'brahm', 'bram', 'atmo', 'atmos', 'drn', 'fol', 'amb', 'ui', '808', 'tech', 'human', 'nature', 'animal']);
 const tileHint = (c) => c.terms.filter((t) => !CODES.has(t) && t.length > 2).slice(0, 3).join(', ');
 function tilesHtml() {
-  const group = (kind, title) => `<div class="tile-group"><h4>${title}</h4><div class="tile-grid">${
+  const group = (kind, title) => `<div class="tile-group"><h4 class="tile-head ${kind}">${catIcon(kind === 'music' ? 'all-music' : 'all-sfx', 18)}<span>${title}</span><em>${S.categories.filter((c) => c.kind === kind).length} categories</em></h4><div class="tile-grid">${
     S.categories.filter((c) => c.kind === kind).map((c) => `<button class="tile art ${kind}" data-cat="${c.id}" style="--clip:${CAT_COLORS[c.id]}">${tileArt(c.id)}<span class="tile-txt"><b>${esc(c.name)}</b><small>${esc(tileHint(c))}…</small></span></button>`).join('')
   }</div></div>`;
   return `<h3 class="tiles-title">Browse free sounds by category</h3>

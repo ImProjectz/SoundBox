@@ -983,3 +983,15 @@ body.os-darwin.fullscreen .topbar { padding-left: 12px; }
 .vt-side::view-transition-new(content) { animation: none; }
 .vt-theme::view-transition-old(root), .vt-theme::view-transition-new(root) { animation-duration: .2s; animation-timing-function: ease; }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; } }
+
+/* Online start page: "Sound effects" and "Music" headings stand out: bigger, in the text colour,
+   with the section's icon, a count and a rule running to the right. */
+.tile-group h4.tile-head {
+  display: flex; align-items: center; gap: 9px; margin: 26px 0 12px;
+  font-size: 17px; font-weight: 650; font-stretch: var(--w-wide); color: var(--text); letter-spacing: .005em;
+}
+.tile-group:first-of-type h4.tile-head { margin-top: 18px; }
+.tile-head .ni { flex: none; color: var(--accent); }
+.tile-head.music .ni { color: var(--blue); }
+.tile-head em { font-style: normal; font-size: 12px; font-weight: 500; font-stretch: normal; color: var(--dim); }
+.tile-head::after { content: ''; flex: 1; height: 1px; margin-left: 6px; background: var(--line); }
