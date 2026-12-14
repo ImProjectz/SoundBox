@@ -13,6 +13,7 @@
 
 ## 1.2.1
 
+- **Small, quick animations where they help.** Menus and popovers grow out of the button that opened them. Settings fades in. Confirmations rise into view. Buttons press in. A star pops when you favorite with the mouse, and the tick draws itself when a sound is saved. Anything you do from the keyboard stays instant, and nothing moves when your system is set to reduce motion.
 - **All sound effects and All music now show results** on the Online tab: a broad browse of each kind, instead of the category start page.
 - **A home button** (the house icon next to Online) takes you back to the category start page from anywhere.
 - **New category tiles on the Online tab.** Each one now shows its sound the way a spectrogram does: whooshes as a swelling arc, hits as a bright flash that rings out, voices as stacked overtones, piano as notes that fade. Time runs left to right, pitch goes up. In dark mode they glow like a screen; in light mode they are drawn in ink on white.

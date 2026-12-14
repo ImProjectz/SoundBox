@@ -889,3 +889,80 @@ body.os-darwin.fullscreen .topbar { padding-left: 12px; }
 /* sources dropdown: libraries reached through Openverse when they have no key */
 .src-via { flex: none; font-size: 10.5px; color: var(--dim); border: 1px solid var(--line-2); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
 .src-foot i { font-style: normal; color: var(--muted); }
+
+/* ---------- motion ----------
+   Emil Kowalski's rules for product UI: animate only what helps (feedback, where something came
+   from, a state change), never what people do hundreds of times a day or start from the keyboard
+   (.instant), ease-out, 100–250 ms, closing quicker than opening, only transform and opacity. */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1); /* ease-out-quint: answers at once, then settles */
+}
+/* While the theme changes, colours switch at once instead of fading element by element. */
+.theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }
+
+/* Buttons answer the press. */
+.btn, .icon-btn, .play, .host-btn, .src-dd-btn, .update-btn, .tab-home, .dl, .star { transition: transform .12s var(--ease-out); }
+.btn:active:not(:disabled), .src-dd-btn:active, .update-btn:active { transform: scale(.97); }
+.icon-btn:active:not(:disabled), .host-btn:active, .tab-home:active, .dl:active, .star:active { transform: scale(.92); }
+.play:active { transform: scale(.95); }
+.tile.art:active { transform: scale(.985); }
+
+/* Menus and popovers grow out of the button that opened them, and close a little faster. */
+.src-menu, .host-menu, .menu, .keys-pop {
+  transition: opacity .15s var(--ease-out), scale .15s var(--ease-out), display .15s allow-discrete;
+}
+.src-menu { transform-origin: 36% top; }
+.host-menu { transform-origin: 16% bottom; }
+.menu, .keys-pop { transform-origin: 92% bottom; }
+@starting-style { .src-menu, .host-menu, .menu, .keys-pop { opacity: 0; scale: .96; } }
+.src-menu[hidden], .host-menu[hidden], .menu[hidden], .keys-pop[hidden] { opacity: 0; scale: .98; transition-duration: .1s; pointer-events: none; }
+.src-dd-btn .caret, .host-btn .caret { transition: rotate .15s var(--ease-out); }
+.src-dd-btn[aria-expanded="true"] .caret, .host-btn[aria-expanded="true"] .caret { rotate: 180deg; }
+
+/* Settings: the window and its dimmed background fade in together. */
+#settings { transition: opacity .2s var(--ease-out), scale .2s var(--ease-out), overlay .2s allow-discrete, display .2s allow-discrete; }
+#settings:not([open]) { opacity: 0; scale: .97; transition-duration: .15s; }
+@starting-style { #settings[open] { opacity: 0; scale: .97; } }
+#settings::backdrop { transition: opacity .2s var(--ease-out), overlay .2s allow-discrete, display .2s allow-discrete; }
+#settings:not([open])::backdrop { opacity: 0; transition-duration: .15s; }
+@starting-style { #settings[open]::backdrop { opacity: 0; } }
+/* "Close without saving?" */
+.unsaved { transition: opacity .15s var(--ease-out), display .15s allow-discrete; }
+.unsaved-box { transition: opacity .15s var(--ease-out), scale .15s var(--ease-out); }
+@starting-style { .unsaved { opacity: 0; } .unsaved-box { opacity: 0; scale: .96; } }
+.unsaved[hidden] { opacity: 0; transition-duration: .1s; pointer-events: none; }
+
+/* Confirmations rise into view, then fade. */
+.toast { transition: opacity .2s var(--ease-out), translate .2s var(--ease-out), display .2s allow-discrete; }
+@starting-style { .toast { opacity: 0; translate: 0 8px; } }
+.toast[hidden] { opacity: 0; translate: 0 4px; transition-duration: .15s; }
+
+/* "Update to …" appears on its own: fade it in instead of popping. */
+.update-btn { transition: transform .12s var(--ease-out), opacity .25s var(--ease-out), translate .25s var(--ease-out), display .25s allow-discrete; }
+@starting-style { .update-btn { opacity: 0; translate: 0 -4px; } }
+
+/* Favoriting with the mouse: the star pops. Saving finishes: the tick draws itself. */
+.star.pop { animation: starPop .28s var(--ease-out); }
+@keyframes starPop { 0% { scale: .7; } 50% { scale: 1.2; } 100% { scale: 1; } }
+.dl.just-done svg path { stroke-dasharray: 20; animation: drawTick .35s var(--ease-out) .05s both; }
+@keyframes drawTick { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
+/* Light / dark: the new icon turns in. */
+#themeBtn.flip svg { animation: themeFlip .25s var(--ease-out); }
+@keyframes themeFlip { from { opacity: 0; rotate: -90deg; scale: .6; } }
+/* Collapsed sidebar labels: fade in once; moving to the next icon just moves the label. */
+.side-tip-pop { animation-duration: .1s; animation-timing-function: var(--ease-out); }
+
+/* Opened or closed from the keyboard: no animation. */
+.src-menu.instant, .host-menu.instant, .menu.instant, .keys-pop.instant, .unsaved.instant, .unsaved.instant .unsaved-box,
+#settings.instant, #settings.instant::backdrop, .instant .caret { transition: none; }
+.side-tip-pop.instant { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .icon-btn, .play, .host-btn, .src-dd-btn, .update-btn, .tab-home, .dl, .star,
+  .src-menu, .host-menu, .menu, .keys-pop, .src-dd-btn .caret, .host-btn .caret,
+  #settings, #settings::backdrop, .unsaved, .unsaved-box, .toast,
+  .sec-toggle .chev, .tnode .tw svg, .side-check input, .side-check input::after { transition: none; }
+  .btn:active, .src-dd-btn:active, .update-btn:active, .icon-btn:active, .host-btn:active, .tab-home:active,
+  .dl:active, .star:active, .play:active, .tile.art:active { transform: none; }
+  .star.pop, .dl.just-done svg path, #themeBtn.flip svg, .side-tip-pop { animation: none; }
+}

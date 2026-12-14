@@ -72,6 +72,13 @@ function toast(msg, kind = '') {
   clearTimeout(toastT);
   toastT = setTimeout(() => (t.hidden = true), kind === 'err' ? 6500 : 2600);
 }
+// Show or hide a menu, popover or overlay. Opened or closed from the keyboard it switches at once;
+// with the mouse it animates (see "motion" in styles.css).
+function showEl(el, show, instant = false) {
+  el.classList.toggle('instant', !!instant);
+  el.hidden = !show;
+  if (instant && show) { getComputedStyle(el).opacity; el.classList.remove('instant'); } // style applied without animation; closing it later with the mouse animates again
+}
 function debounce(fn, ms) { let t; const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; d.cancel = () => clearTimeout(t); return d; }
 function licClass(it) {
   if (!it.flags) return 'key';
@@ -573,7 +580,12 @@ function pickSource(id) {
   api.setSettings({ sources: o.sources });
   researchSources();
 }
-function closeSrcMenu() { $('#srcMenu').hidden = true; $('#srcDdBtn').setAttribute('aria-expanded', 'false'); }
+function closeSrcMenu(instant) {
+  instant = instant === true; // also used as a click handler
+  $('#srcDdBtn').classList.toggle('instant', instant);
+  showEl($('#srcMenu'), false, instant);
+  $('#srcDdBtn').setAttribute('aria-expanded', 'false');
+}
 
 // ---------- online ----------
 // Each source is asked separately and its results are shown as soon as they arrive,
@@ -652,6 +664,7 @@ async function downloadItem(it, { quiet = false } = {}) {
   } finally {
     S.downloading.delete(it.id);
     renderRows();
+    if (it.localPath) { const d = rowStar(it, '.dl.done'); if (d) d.classList.add('just-done'); } // the tick draws itself
     updatePlayerButtons();
   }
 }
@@ -813,7 +826,10 @@ function readThemeColors() {
   C = { accent: v('--accent'), accent2: v('--accent-2'), bar: v('--wave-bar'), empty: v('--wave-empty'), hover: v('--wave-hover'), text: v('--text'), meterBg: v('--meter-bg') };
 }
 function applyTheme(theme) {
-  document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+  const root = document.documentElement;
+  root.classList.add('theme-switching'); // every colour changes at once, nothing fades on its own
+  root.dataset.theme = theme === 'light' ? 'light' : 'dark';
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-switching')));
   $('#themeBtn').title = theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode';
   readThemeColors();
   drawWave();
@@ -1339,19 +1355,32 @@ async function copyCredit(it) {
   toast('Attribution copied to clipboard', 'ok');
 }
 
-async function toggleFav(it) {
+async function toggleFav(it, { animate = false } = {}) {
   if (!it) return;
+  const pop = animate && !(it.kind === 'online' ? S.onlineFavs.has(it.id) : S.favorites.has(it.path)); // only when it becomes a favorite
   if (it.kind === 'online') {
     // Keep the result itself (not what this window added to it), so it can be listed and played later.
     const { kind, cats, isMusic, localPath, localUrl, waveformPeaks, ...keep } = it;
     setOnlineFavs(await api.toggleOnlineFav(keep));
     if (S.tab === 'online' && S.online.favs) refresh({ keepSel: false }); else { renderRows(); renderStatus(); }
     renderOnlineCats();
+    if (pop) popStar(it);
     return;
   }
   if (it.kind !== 'local') return;
   S.favorites = new Set(await api.toggleFav(it.path));
   if (S.view.type === 'fav') refresh({ keepSel: false }); else { renderRows(); renderStatus(); }
+  if (pop) popStar(it);
+}
+
+// Favorited with the mouse: the row's star pops (from the keyboard it just turns on).
+function popStar(it) {
+  const st = rowStar(it, '.star.on'); if (!st) return;
+  st.classList.remove('pop'); void st.offsetWidth; st.classList.add('pop');
+}
+function rowStar(it, sel) {
+  const i = S.list.indexOf(it);
+  return i < 0 ? null : document.querySelector(`#rows .row[data-i="${i}"] ${sel}`);
 }
 
 // ---------- tabs / views ----------
@@ -1403,14 +1432,17 @@ $('#installPremiere').addEventListener('click', async () => {
   toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
 });
 const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin', 'fps'];
-function openSettings() {
+function openSettings({ instant = false } = {}) {
   const f = $('#settingsForm');
   for (const k of SETTING_FIELDS) f.elements[k].value = S.settings[k] || (k === 'fps' ? '24' : '');
   f.elements.alwaysOnTop.checked = !!S.settings.alwaysOnTop;
   f.elements.showTimecode.checked = S.settings.showTimecode !== false;
   settingsAtOpen = settingsState();
   $('#unsaved').hidden = true;
-  $('#settings').showModal();
+  const dlg = $('#settings');
+  dlg.classList.toggle('instant', instant === true); // from the keyboard (⌘,): at once
+  dlg.showModal();
+  if (instant === true) { getComputedStyle(dlg).opacity; getComputedStyle(dlg, '::backdrop').opacity; dlg.classList.remove('instant'); }
   refreshPremiereStatus();
   checkSourceStatus('openverse');
   checkSourceStatus('internetarchive');
@@ -1483,31 +1515,31 @@ function settingsState() {
   return out;
 }
 function changedSettings() { const now = settingsState(); return Object.keys(now).filter((k) => now[k] !== settingsAtOpen[k]); }
-function requestCloseSettings() {
+function requestCloseSettings(instant = false) {
   const dlg = $('#settings');
   if (!$('#unsaved').hidden) return; // already asking
   const changed = changedSettings();
-  if (!changed.length) { dlg.close('cancel'); return; }
+  if (!changed.length) { dlg.classList.toggle('instant', instant); dlg.close('cancel'); return; }
   const keys = changed.filter((k) => KEY_FIELDS.includes(k) && settingsState()[k]);
   const list = changed.map((k) => SETTING_LABELS[k]);
   const listText = list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] : list[0];
   $('#unsavedText').textContent = keys.length
     ? `You entered ${keys.length > 1 ? 'API keys' : 'an API key'} that ${keys.length > 1 ? "aren't" : "isn't"} saved yet. Changed: ${listText}.`
     : `You changed the ${listText}.`;
-  $('#unsaved').hidden = false;
+  showEl($('#unsaved'), true, instant);
   $('#unsavedKeep').focus();
 }
 $('#settings').addEventListener('mousedown', (e) => { settingsDownOutside = e.target === e.currentTarget; });
 let settingsDownOutside = false;
 $('#settings').addEventListener('click', (e) => { // the dialog element itself is only hit outside its box (the backdrop)
-  if (e.target === e.currentTarget && settingsDownOutside) requestCloseSettings();
+  if (e.target === e.currentTarget && settingsDownOutside) requestCloseSettings(false);
 });
 $('#settings').addEventListener('cancel', (e) => { // Esc
   e.preventDefault();
-  if (!$('#unsaved').hidden) { $('#unsaved').hidden = true; return; } // Esc on the question: back to editing
-  requestCloseSettings();
+  if (!$('#unsaved').hidden) { showEl($('#unsaved'), false, true); return; } // Esc on the question: back to editing
+  requestCloseSettings(true);
 });
-$('#unsavedKeep').addEventListener('click', () => { $('#unsaved').hidden = true; });
+$('#unsavedKeep').addEventListener('click', () => showEl($('#unsaved'), false));
 $('#unsavedDiscard').addEventListener('click', () => { $('#unsaved').hidden = true; $('#settings').close('cancel'); });
 $('#unsavedSave').addEventListener('click', () => { $('#unsaved').hidden = true; $('#settings').close('save'); });
 $('#pickDl').addEventListener('click', async () => { const p = await api.pickFolder(); if (p) $('#settingsForm').elements.downloadDir.value = p; });
@@ -1563,7 +1595,8 @@ $('#srcDdBtn').addEventListener('click', (e) => {
   e.stopPropagation();
   const open = $('#srcMenu').hidden;
   renderSources();
-  $('#srcMenu').hidden = !open;
+  $('#srcDdBtn').classList.remove('instant');
+  showEl($('#srcMenu'), open);
   $('#srcDdBtn').setAttribute('aria-expanded', String(open));
 });
 $('#srcMenu').addEventListener('click', (e) => {
@@ -1571,7 +1604,7 @@ $('#srcMenu').addEventListener('click', (e) => {
   const b = e.target.closest('[data-pick]'); if (b) pickSource(b.dataset.pick);
 });
 document.addEventListener('click', closeSrcMenu);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#srcMenu').hidden) { closeSrcMenu(); e.stopPropagation(); } }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#srcMenu').hidden) { closeSrcMenu(true); e.stopPropagation(); } }, true);
 
 $$('.nav-item[data-view]').forEach((b) => b.addEventListener('click', () => {
   S.view = { type: b.dataset.view };
@@ -1658,10 +1691,12 @@ $('#status').addEventListener('click', (e) => { const b = e.target.closest('[dat
 
 $('#addFolderBtn').addEventListener('click', addFolder);
 $('#rescanBtn').addEventListener('click', () => rescan().then(() => toast(`Indexed ${S.files.length.toLocaleString()} sounds`, 'ok')));
-$('#settingsBtn').addEventListener('click', openSettings);
+$('#settingsBtn').addEventListener('click', () => openSettings());
+$('#themeBtn').addEventListener('animationend', (e) => e.currentTarget.classList.remove('flip'));
 $('#themeBtn').addEventListener('click', async () => {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
   applyTheme(next);
+  const b = $('#themeBtn'); b.classList.remove('flip'); void b.offsetWidth; b.classList.add('flip'); // the new icon turns in
   S.settings = await api.setSettings({ theme: next });
 });
 
@@ -1696,7 +1731,7 @@ $('#rows').addEventListener('click', async (e) => {
   if (act) {
     const row = e.target.closest('.row');
     const it = row && S.list[+row.dataset.i];
-    if (it && act.dataset.act === 'fav') return toggleFav(it);
+    if (it && act.dataset.act === 'fav') return toggleFav(it, { animate: true });
     if (it && act.dataset.act === 'download') return it.localPath ? revealItem(it) : downloadItem(it);
     if (it && act.dataset.act === 'rowplay') return rowPlay(+row.dataset.i);
     if (it && act.dataset.act === 'reveal') return revealItem(it);
@@ -1739,7 +1774,7 @@ $('#empty').addEventListener('click', (e) => {
 
 // Player
 $('#playBtn').addEventListener('click', togglePlay);
-const toggleKeys = (show) => { const p = $('#keysPop'); p.hidden = show === undefined ? !p.hidden : !show; };
+const toggleKeys = (show, instant = false) => { const p = $('#keysPop'); const open = show === undefined ? p.hidden : show; if (open === p.hidden) showEl(p, open, instant); };
 $('#keysBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleKeys(); });
 document.addEventListener('click', (e) => { if (!e.target.closest('#keysPop')) toggleKeys(false); });
 function restart() { if (!S.current) return; seekTo(0); audio.play().catch(() => {}); drawWave(); }
@@ -1818,7 +1853,7 @@ $('#moreMenu').addEventListener('click', (e) => {
     reveal: () => revealItem(it),
     credit: () => copyCredit(it),
     page: () => api.openUrl(it.pageUrl),
-    fav: () => toggleFav(it),
+    fav: () => toggleFav(it, { animate: true }),
   })[b.dataset.act]?.();
 });
 
@@ -1846,8 +1881,9 @@ var sideTip = document.createElement('div'); // var: toggleSidebar can run (at s
 sideTip.className = 'side-tip-pop'; sideTip.hidden = true; sideTip.setAttribute('role', 'tooltip');
 document.body.append(sideTip);
 var tipItem = null, tipMouse = null;
-function showSideTip(item) {
+function showSideTip(item, { instant = false } = {}) {
   if (item === tipItem) return;
+  instant = instant || !!tipItem; // moving from one icon to the next: the label just moves
   hideSideTip();
   if (!item || !document.body.classList.contains('side-hidden')) return;
   tipItem = item;
@@ -1858,6 +1894,7 @@ function showSideTip(item) {
   sideTip.innerHTML = `${clip ? `<i style="background:${clip}"></i>` : ''}<b>${esc(name)}</b>${count ? `<em>${esc(count)}</em>` : ''}` +
     (item.classList.contains('zero') ? '<small>none in your folders yet</small>' : '');
   sideTip.classList.toggle('on', item.classList.contains('active'));
+  sideTip.classList.toggle('instant', instant);
   sideTip.hidden = false;
   const r = item.getBoundingClientRect(), side = $('#sidebar').getBoundingClientRect();
   sideTip.style.left = `${side.right + 8}px`;
@@ -1874,7 +1911,7 @@ $('#sidebar').addEventListener('scroll', () => { // follow the icon under the mo
   const el = document.elementFromPoint(tipMouse.x, tipMouse.y);
   showSideTip(el && el.closest('#sidebar .nav-item'));
 }, { passive: true });
-$('#sidebar').addEventListener('mousedown', () => requestAnimationFrame(() => { const it = tipItem; hideSideTip(); showSideTip(it); })); // refresh after a click (active state)
+$('#sidebar').addEventListener('mousedown', () => requestAnimationFrame(() => { const it = tipItem; hideSideTip(); showSideTip(it, { instant: true }); })); // refresh after a click (active state)
 
 const SIDE_W_KEY = 'soundbox.sidebarWidth', SIDE_MIN = 180, SIDE_MAX = 420, SIDE_DEFAULT = 256;
 function setSideWidth(px, save = true) {
@@ -2044,7 +2081,7 @@ $('#rows').addEventListener('contextmenu', async (e) => {
   ({
     reveal: () => revealItem(it),
     play: () => { if (S.current && S.current.id === it.id) togglePlay(); else load(it, true).then(renderRows); },
-    fav: () => toggleFav(it),
+    fav: () => toggleFav(it, { animate: true }),
     rename: () => renameItem(it),
     tags: () => editTags(),
     download: () => downloadItem(it),
@@ -2069,7 +2106,7 @@ document.addEventListener('keydown', (e) => {
   const k = e.key;
   if (k === '/' || (mod && k.toLowerCase() === 'f')) { e.preventDefault(); $('#q').focus(); $('#q').select(); return; }
   if (mod && k.toLowerCase() === 'a') { e.preventDefault(); S.sel = new Set(S.list.map((_, i) => i)); renderRows(); renderStatus(); return; }
-  if (mod && k === ',') { e.preventDefault(); openSettings(); return; }
+  if (mod && k === ',') { e.preventDefault(); openSettings({ instant: true }); return; }
   if (mod && k === '\\') { e.preventDefault(); toggleSidebar(); return; }
   if (mod && k === '1') { e.preventDefault(); setTab('library'); return; }
   if (mod && k === '2') { e.preventDefault(); setTab('online'); return; }
@@ -2092,8 +2129,8 @@ document.addEventListener('keydown', (e) => {
     case 'i': case 'I': sendToHost('import'); break;
     case 'p': case 'P': sendToHost('playhead'); break;
     case 'd': case 'D': if (S.current && S.current.kind === 'online') downloadItem(S.current); break;
-    case 'Escape': if (!$('#keysPop').hidden) toggleKeys(false); else audio.pause(); break;
-    case '?': toggleKeys(); break;
+    case 'Escape': if (!$('#keysPop').hidden) toggleKeys(false, true); else audio.pause(); break;
+    case '?': toggleKeys(undefined, true); break;
   }
 });
 
