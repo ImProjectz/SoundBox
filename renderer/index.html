@@ -234,9 +234,16 @@
             <label>Sort them into
               <select name="dlFolders"><option value="library">A folder per library</option><option value="category">A folder per category</option><option value="none">One folder</option></select>
             </label>
-            <label>Name the files
-              <select name="fileNaming"><option value="title-creator-id">Title - Creator [library number]</option><option value="title-creator">Title - Creator</option><option value="creator-title">Creator - Title</option><option value="title">Title</option></select>
-            </label>
+          </div>
+          <div class="name-build">
+            <span class="nb-label" id="nbLabel">Name the files</span>
+            <div class="name-editor" id="nameEditor" contenteditable="true" role="textbox" aria-labelledby="nbLabel" aria-describedby="namePreview" spellcheck="false"></div>
+            <input type="hidden" name="fileTemplate" />
+            <div class="nb-tags"><span>Click to add:</span>
+              <button type="button" class="ntag" data-tok="title">Title</button><button type="button" class="ntag" data-tok="creator">Creator</button><button type="button" class="ntag" data-tok="library">Library</button><button type="button" class="ntag" data-tok="category">Category</button><button type="button" class="ntag" data-tok="licence">Licence</button><button type="button" class="ntag" data-tok="length">Length</button><button type="button" class="ntag" data-tok="date">Date</button><button type="button" class="ntag" data-tok="number">Number</button>
+              <button type="button" class="linkish nb-reset" id="nameReset">Reset</button>
+            </div>
+            <small class="nb-preview" id="namePreview"></small>
           </div>
           <small>Sounds are saved in the library's own format, the best quality it offers. Only new downloads follow these choices.</small>
         </fieldset>

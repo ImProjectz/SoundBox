@@ -13,8 +13,9 @@
 
 ## 1.2.2
 
+- **Name saved sounds your way** (Settings → General): type the name and click tags to add the title, creator, library, category, licence, length, date or the library's number. An example shows the result as you type, and a tag with nothing in it doesn't leave stray dashes behind.
 - **Interface size** (Settings → General): make text, icons and buttons bigger, from 90% up to 160%. You see the change straight away.
-- **More choices in Settings → General:** *Appearance* can follow your computer's light or dark mode; choose whether Soundbox opens on the Library or Online tab; Soundbox can **watch your folders** so new sounds show up by themselves; and saved sounds can go into a folder per library, per category or one folder, with the file names you prefer.
+- **More choices in Settings → General:** *Appearance* can follow your computer's light or dark mode; choose whether Soundbox opens on the Library or Online tab; Soundbox can **watch your folders** so new sounds show up by themselves; and saved sounds can go into a folder per library, per category or one folder.
 - **Commercial-safe can be on from the start** (Settings → Sources & keys).
 - **Export and import your settings**, API keys, shortcuts and online favorites, to set up another computer in one go.
 - **Settings has tabs:** General, Sources & keys, Editors, Shortcuts and Credits. Cancel and Save stay at the bottom while you scroll.

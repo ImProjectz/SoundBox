@@ -723,6 +723,25 @@ function safeName(s) {
   return String(s || 'sound').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'sound';
 }
 
+// File names for saved sounds: a template of text and {tags} (Settings → General).
+const NAME_PRESETS = { 'title-creator-id': '{title} - {creator} [{number}]', 'title-creator': '{title} - {creator}', 'creator-title': '{creator} - {title}', title: '{title}' };
+const fileTemplate = (settings) => (settings.fileTemplate && settings.fileTemplate.trim()) || NAME_PRESETS[settings.fileNaming] || NAME_PRESETS['title-creator-id'];
+function fileNameFrom(tpl, item) {
+  const d = item.duration, cat = item.sbCat && CATEGORIES.find((c) => c.id === item.sbCat);
+  const len = d == null ? '' : d >= 60 ? `${Math.floor(d / 60)}m${String(Math.round(d % 60)).padStart(2, '0')}s` : `${Math.round(d)}s`;
+  const v = {
+    title: item.title || '', creator: item.creator || '', library: (item.sourceLabel || item.source || '').replace(/^Openverse · /, ''),
+    category: cat ? cat.name : '', licence: item.license || '', length: len, date: new Date().toISOString().slice(0, 10),
+    number: String(item.id || '').replace(/[^a-z0-9_-]/gi, '_'),
+  };
+  // An empty tag takes one separator with it (the one before it, or else the one after), and empty
+  // brackets go, so a missing creator doesn't leave "Title - " or "[]" behind.
+  let out = tpl.replace(/\{(\w+)\}/g, (m, k) => (k in v ? (v[k] || '\u0000') : m));
+  out = out.replace(/(\s*[-_–·,]\s*)\u0000|\u0000(\s*[-_–·,]\s*)/g, '\u0000').replace(/\u0000/g, '');
+  out = out.replace(/\(\s*\)|\[\s*\]/g, '');
+  return out.replace(/^[\s\-_–·,]+|[\s\-_–·,]+$/g, '').replace(/\s{2,}/g, ' ');
+}
+
 ipcMain.handle('online:download', async (_e, item) => {
   const s = store.get();
   // Settings → General: a folder per library (the default), per category, or everything in one folder.
@@ -740,12 +759,10 @@ ipcMain.handle('online:download', async (_e, item) => {
     const ct = r.headers.get('content-type') || '';
     ext = ct.includes('wav') ? 'wav' : ct.includes('ogg') ? 'ogg' : ct.includes('flac') ? 'flac' : 'mp3';
   }
-  // File name (Settings → General). Without the library's id, a second sound with the same name gets " (2)".
-  const by = item.creator ? item.creator : '';
-  const naming = s.settings.fileNaming || 'title-creator-id';
-  const base = safeName(naming === 'title' ? item.title : naming === 'creator-title' ? `${by ? by + ' - ' : ''}${item.title}` : `${item.title}${by ? ' - ' + by : ''}`);
-  let file = path.join(dir, naming === 'title-creator-id' ? `${base} [${item.id.replace(/[^a-z0-9_-]/gi, '_')}].${ext}` : `${base}.${ext}`);
-  for (let n = 2; naming !== 'title-creator-id' && fs.existsSync(file); n++) file = path.join(dir, `${base} (${n}).${ext}`);
+  // File name from the template in Settings → General. A taken name gets " (2)", " (3)"…
+  const base = safeName(fileNameFrom(fileTemplate(s.settings), item)) || safeName(item.title) || 'Sound';
+  let file = path.join(dir, `${base}.${ext}`);
+  for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${base} (${n}).${ext}`);
   const buf = Buffer.from(await r.arrayBuffer());
   await fsp.writeFile(file, buf);
   // License sidecar so attribution is never lost.

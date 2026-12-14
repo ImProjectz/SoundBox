@@ -31,6 +31,7 @@ const defaults = (docs) => ({
     uiScale: 1,               // interface size (zoom of the whole window)
     commercialDefault: false, // Commercial-safe switched on at start
     fileNaming: 'title-creator-id',
+    fileTemplate: '',         // file name template for saved sounds, e.g. "{title} - {creator}" (empty: from fileNaming)
     dlFolders: 'library',     // saved sounds: a folder per library, per category, or one folder
     watchFolders: true,       // pick up new sounds in your folders by themselves
   },

@@ -1563,13 +1563,14 @@ $('#installPremiere').addEventListener('click', async () => {
   const r = await api.installPremierePanel();
   toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
 });
-const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin', 'fps', 'theme', 'startTab', 'dlFolders', 'fileNaming', 'uiScale'];
-const FIELD_DEFAULTS = { uiScale: '1', fps: '24', theme: 'dark', startTab: 'library', dlFolders: 'library', fileNaming: 'title-creator-id' };
+const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin', 'fps', 'theme', 'startTab', 'dlFolders', 'fileTemplate', 'uiScale'];
+const FIELD_DEFAULTS = { uiScale: '1', fps: '24', theme: 'dark', startTab: 'library', dlFolders: 'library', fileTemplate: '{title} - {creator} [{number}]' };
 const SETTING_CHECKS = { alwaysOnTop: false, showTimecode: true, watchFolders: true, commercialDefault: false }; // checkbox → its default
 function fillSettingsForm() {
   const f = $('#settingsForm');
   for (const k of SETTING_FIELDS) f.elements[k].value = S.settings[k] != null && S.settings[k] !== '' ? String(S.settings[k]) : FIELD_DEFAULTS[k] || '';
   for (const [k, d] of Object.entries(SETTING_CHECKS)) f.elements[k].checked = S.settings[k] === undefined ? d : !!S.settings[k];
+  setNameTemplate(S.settings.fileTemplate || NAME_PRESETS[S.settings.fileNaming] || FIELD_DEFAULTS.fileTemplate);
   f.elements.nudge.value = String(stepSmall());
   f.elements.nudgeBig.value = String(stepBig());
   f.elements.volStep.value = String(clampNum(S.settings.volStep, 1, 50, 10));
@@ -1598,6 +1599,49 @@ function openSettings({ instant = false, tab } = {}) {
   checkSourceStatus('europeana', f.elements.europeanaKey.value);
   checkSourceStatus('xenocanto', f.elements.xenocantoKey.value);
 }
+
+// ---------- Settings → General: name the saved files ----------
+// Typed text plus tags (chips); stored as a template like "{title} - {creator}". Same rules as src/main.js.
+const NAME_TOKENS = { title: 'Title', creator: 'Creator', library: 'Library', category: 'Category', licence: 'Licence', length: 'Length', date: 'Date', number: 'Number' };
+const NAME_PRESETS = { 'title-creator-id': '{title} - {creator} [{number}]', 'title-creator': '{title} - {creator}', 'creator-title': '{creator} - {title}', title: '{title}' };
+const NAME_EXAMPLE = { title: 'Rain on Window', creator: 'klankbeeld', library: 'Freesound', category: 'Ambience & Room Tone', licence: 'CC BY 4.0', length: '24s', date: new Date().toISOString().slice(0, 10), number: 'freesound_123456' };
+const tokChip = (k) => `<span class="ntok" contenteditable="false" data-tok="${k}">${NAME_TOKENS[k]}</span>`;
+function nameFromTemplate(tpl, v) {
+  let out = tpl.replace(/\{(\w+)\}/g, (m, k) => (k in v ? (v[k] || '\u0000') : m));
+  out = out.replace(/(\s*[-_–·,]\s*)\u0000|\u0000(\s*[-_–·,]\s*)/g, '\u0000').replace(/\u0000/g, '').replace(/\(\s*\)|\[\s*\]/g, '');
+  return out.replace(/^[\s\-_–·,]+|[\s\-_–·,]+$/g, '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+}
+function editorTemplate() {
+  let t = '';
+  for (const n of $('#nameEditor').childNodes) t += n.nodeType === 3 ? n.textContent : n.dataset && n.dataset.tok ? `{${n.dataset.tok}}` : n.textContent;
+  return t.replace(/ /g, ' ').replace(/[\r\n]+/g, ' ');
+}
+function syncName() {
+  const t = editorTemplate();
+  $('#settingsForm').elements.fileTemplate.value = t.trim();
+  const name = nameFromTemplate(t, NAME_EXAMPLE);
+  $('#namePreview').innerHTML = name ? `Example: <b>${esc(name)}.mp3</b>` : 'Example: <b>Rain on Window.mp3</b> (an empty name uses the title)';
+}
+function setNameTemplate(tpl) { $('#nameEditor').innerHTML = esc(tpl).replace(/\{(\w+)\}/g, (m, k) => (NAME_TOKENS[k] ? tokChip(k) : m)); syncName(); }
+$('#nameEditor').addEventListener('input', syncName);
+$('#nameEditor').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+$('#nameEditor').addEventListener('paste', (e) => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/[\r\n]+/g, ' ')); });
+$('#nameEditor').addEventListener('blur', () => setNameTemplate(editorTemplate())); // typed {title} becomes a chip too
+$$('.ntag').forEach((b) => {
+  b.addEventListener('mousedown', (e) => e.preventDefault()); // keep the caret in the name
+  b.addEventListener('click', () => {
+    const ed = $('#nameEditor'), sel = getSelection();
+    ed.focus();
+    let r = sel.rangeCount && ed.contains(sel.anchorNode) ? sel.getRangeAt(0) : null;
+    if (!r) { r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); }
+    r.deleteContents();
+    const tmp = document.createElement('span'); tmp.innerHTML = tokChip(b.dataset.tok);
+    const chip = tmp.firstChild; r.insertNode(chip);
+    r.setStartAfter(chip); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
+    syncName();
+  });
+});
+$('#nameReset').addEventListener('click', () => setNameTemplate(FIELD_DEFAULTS.fileTemplate));
 
 // ---------- Settings tabs ----------
 let settingsTab = 'general';
@@ -1738,7 +1782,7 @@ const SETTING_LABELS = {
   downloadDir: 'downloads folder', pythonPath: 'Python', resolveBin: 'bin / event name', fps: 'timecode frame rate',
   alwaysOnTop: 'keep-on-top switch', showTimecode: 'timecode switch',
   nudge: 'small step', nudgeBig: 'big step', volStep: 'volume step', shortcuts: 'keyboard shortcuts',
-  theme: 'appearance', startTab: 'start tab', uiScale: 'interface size', dlFolders: 'download folders', fileNaming: 'file names', watchFolders: 'folder watching', commercialDefault: 'Commercial-safe at start',
+  theme: 'appearance', startTab: 'start tab', uiScale: 'interface size', dlFolders: 'download folders', fileTemplate: 'file names', watchFolders: 'folder watching', commercialDefault: 'Commercial-safe at start',
 };
 const KEY_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey'];
 function settingsState() {
