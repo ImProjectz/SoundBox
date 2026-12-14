@@ -1713,7 +1713,7 @@ $('#settingsBtn').addEventListener('click', () => openSettings());
 $('#themeBtn').addEventListener('animationend', (e) => e.currentTarget.classList.remove('flip'));
 $('#themeBtn').addEventListener('click', async () => {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-  applyTheme(next);
+  animateLayout('vt-theme', () => applyTheme(next)); // the whole window crossfades once
   const b = $('#themeBtn'); b.classList.remove('flip'); void b.offsetWidth; b.classList.add('flip'); // the new icon turns in
   S.settings = await api.setSettings({ theme: next });
 });
@@ -1887,7 +1887,16 @@ function toggleSidebar(hide = !document.body.classList.contains('side-hidden')) 
   try { localStorage.setItem(SIDE_KEY, hide ? '1' : '0'); } catch {}
   requestAnimationFrame(() => { renderRows(); drawWave(); }); // the list just got wider or narrower
 }
-$('#sideBtn').addEventListener('click', () => toggleSidebar());
+$('#sideBtn').addEventListener('click', () => animateLayout('vt-side', () => toggleSidebar()));
+// Clicked (not from the keyboard): the change animates as one picture of the old and the new layout
+// (a view transition), so the list isn't laid out again on every frame. Off with reduced motion.
+function animateLayout(cls, change) {
+  const root = document.documentElement;
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { change(); return; }
+  root.classList.add(cls);
+  const t = document.startViewTransition(change);
+  t.finished.finally(() => root.classList.remove(cls));
+}
 $$('.mod-key').forEach((k) => (k.textContent = MOD_KEY.replace('+', '')));
 { let hidden = false; try { hidden = localStorage.getItem(SIDE_KEY) === '1'; } catch {} toggleSidebar(hidden); }
 

@@ -966,3 +966,20 @@ body.os-darwin.fullscreen .topbar { padding-left: 12px; }
   .dl:active, .star:active, .play:active, .tile.art:active { transform: none; }
   .star.pop, .dl.just-done svg path, #themeBtn.flip svg, .side-tip-pop { animation: none; }
 }
+
+/* Sidebar collapse / expand (clicked) and light / dark: view transitions.
+   Sidebar: it and the list move as two pictures, ease-in-out because they move on screen, 240 ms;
+   the pictures are cropped, not stretched. Theme: one quick crossfade of the whole window. */
+.vt-side .sidebar { view-transition-name: sidebar; }
+.vt-side .content { view-transition-name: content; background: var(--bg); } /* opaque, so the sidebar doesn't show through while it slides */
+.vt-side::view-transition-group(*) { animation-duration: .24s; animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1); }
+.vt-side::view-transition-old(sidebar), .vt-side::view-transition-new(sidebar),
+.vt-side::view-transition-old(content), .vt-side::view-transition-new(content) {
+  width: 100%; height: 100%; object-fit: none; object-position: left top;
+  animation-duration: .24s; animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1);
+}
+.vt-side::view-transition-old(root), .vt-side::view-transition-new(root) { animation: none; }
+.vt-side::view-transition-old(content) { animation: none; opacity: 0; } /* the list just slides; no double image */
+.vt-side::view-transition-new(content) { animation: none; }
+.vt-theme::view-transition-old(root), .vt-theme::view-transition-new(root) { animation-duration: .2s; animation-timing-function: ease; }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; } }
