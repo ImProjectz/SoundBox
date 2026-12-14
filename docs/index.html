@@ -94,10 +94,15 @@ code { font: 13.5px ui-monospace, 'SF Mono', Menlo, Consolas, monospace; backgro
   border: 1px solid color-mix(in srgb, var(--clip) 18%, #26272b);
   background: radial-gradient(90% 120% at 85% 10%, color-mix(in srgb, var(--clip) 14%, transparent), transparent 70%), #111214;
 }
-@media (prefers-color-scheme: light) { .cat-tile { border-color: transparent; box-shadow: 0 1px 2px rgba(0, 0, 0, .14); } }
 .cat-tile .tile-art { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--clip); }
 .cat-tile::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(17, 18, 20, .9), rgba(17, 18, 20, .45) 42%, transparent 68%); }
 .cat-tile b { position: absolute; left: 12px; right: 40%; bottom: 11px; z-index: 1; font-size: 14px; font-weight: 650; line-height: 1.2; }
+@media (prefers-color-scheme: light) {
+  .cat-tile { --sp-hot: color-mix(in srgb, var(--clip) 45%, #000); color: var(--text); border-color: color-mix(in srgb, var(--clip) 22%, var(--line));
+    background: radial-gradient(90% 120% at 85% 10%, color-mix(in srgb, var(--clip) 12%, transparent), transparent 70%), #fff; }
+  .cat-tile .tile-art { color: color-mix(in srgb, var(--clip) 80%, #000); }
+  .cat-tile::after { background: linear-gradient(90deg, rgba(255, 255, 255, .94), rgba(255, 255, 255, .55) 42%, transparent 68%); }
+}
 
 /* what's new */
 .news { display: grid; gap: 14px; }
