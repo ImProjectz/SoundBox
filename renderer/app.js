@@ -2326,7 +2326,7 @@ async function checkForUpdate() {
   if (!u) return;
   const b = $('#updateBtn');
   b.textContent = `Update to ${u.version}`;
-  b.title = `Soundbox ${u.version} is available. Opens the download page.`;
+  b.title = `Soundbox ${u.version} is available. ${/\/releases\/download\//.test(u.url) ? 'Downloads the installer for this computer.' : 'Opens the download page.'}`;
   b.onclick = () => api.openUrl(u.url);
   b.hidden = false;
 }

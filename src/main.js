@@ -587,7 +587,13 @@ ipcMain.handle('update:check', async () => {
     const rel = await r.json();
     const version = String(rel.tag_name || '').replace(/^v/, '');
     const current = process.env.SB_UPDATE_TEST || app.getVersion();
-    return version && !rel.draft && !rel.prerelease && newer(version, current) && /^https:\/\/github\.com\//.test(rel.html_url || '') ? { version, url: rel.html_url } : null;
+    if (!(version && !rel.draft && !rel.prerelease && newer(version, current) && /^https:\/\/github\.com\//.test(rel.html_url || ''))) return null;
+    // Straight to this computer's installer when the release has one: the Mac file for this chip
+    // (an Intel copy running on Apple Silicon gets the Apple Silicon one), otherwise the release page.
+    const want = process.platform === 'win32' ? 'Soundbox-Windows-Setup.exe'
+      : process.platform === 'darwin' ? (process.arch === 'arm64' || app.runningUnderARM64Translation ? 'Soundbox-mac-AppleSilicon.dmg' : 'Soundbox-mac-Intel.dmg') : null;
+    const asset = (rel.assets || []).find((x) => x.name === want && /^https:\/\/github\.com\//.test(x.browser_download_url || ''));
+    return { version, url: asset ? asset.browser_download_url : rel.html_url };
   } catch (e) { log('Update check failed:', e.message); return null; }
 });
 
