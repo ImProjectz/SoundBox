@@ -1715,9 +1715,11 @@ $('#settings').addEventListener('close', async () => {
   patch.volStep = clampNum(f.elements.volStep.value, 1, 50, 10);
   patch.shortcuts = Object.fromEntries(Object.entries(draftKeys || KEYS).filter(([a, c]) => c !== DEFAULT_KEYS[a])); // only what differs, so new defaults still arrive
   const dlChanged = patch.downloadDir !== S.settings.downloadDir;
+  const commercialChanged = patch.commercialDefault !== !!S.settings.commercialDefault;
   S.settings = await api.setSettings(patch);
   loadKeys(); refreshKeyHints();
   applyTheme(S.settings.theme);
+  if (commercialChanged) { S.online.commercial = !!S.settings.commercialDefault; renderFilters(); researchSources(); } // applies now too, not only at the next start
   applyTimecode();
   applyHost(); // the bin name is in the buttons' hover text
   drawWave(); // timecode in the new frame rate
