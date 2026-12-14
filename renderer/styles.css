@@ -1120,3 +1120,4 @@ dialog .set-row input[type=number] { width: 84px; text-align: right; }
 
 .set-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 700px) { .set-pair { grid-template-columns: 1fr; } }
+body.fav-filters .empty { top: 75px; } /* below the favorites' filter row */

@@ -42,6 +42,7 @@ const S = {
   downloadInfo: {},
   tags: {},                  // path → your own tags
   catOverride: {},           // path → a category you picked yourself (right-click → Category)
+  favFilters: {},            // Library → Favorites: where / cat / length / tag
   online: { sources: 'all', category: 'sound_effect', commercial: false, filters: {}, cat: null, query: '', items: [], page: 1, hasMore: false, loading: false, error: null, total: 0, seq: 0 },
   current: null,
   downloading: new Set(),
@@ -278,6 +279,7 @@ function computeLocal() {
   const { inc, exc, cmp } = parseQuery(S.query);
   const pool = S.view.type === 'fav' ? S.files.concat(onlineFavsForLibrary().filter((it) => S.libKind === 'all' || (S.libKind === 'music') === !!it.isMusic)) : S.files;
   let arr = pool.filter((f) => {
+    if (S.view.type === 'fav' && !favFilterKeep(f)) return false;
     if (f.kind === 'online') { for (const t of inc) if (!f._hay.includes(t)) return false; for (const t of exc) if (f._hay.includes(t)) return false; return !cmp.some((c) => f.duration == null || (c.op === '<' ? f.duration >= c.v : f.duration <= c.v)); }
     if (!inView(f)) return false;
     for (const t of inc) if (!f._hay.includes(t)) return false;
@@ -408,6 +410,7 @@ function sortOnline(items) {
   return [...items].sort((a, b) => (s === 'shortest' ? d(a) - d(b) : d(b) - d(a)));
 }
 function refresh({ keepSel = false } = {}) {
+  renderFavFilters();
   if (S.tab === 'library') S.list = computeLocal();
   else S.list = S.online.favs ? favItems() : (S.online.query.trim() || S.online.cat || S.online.browseAll) ? sortOnline(S.online.items) : []; // no search: just the tiles
   if (!keepSel) { S.sel.clear(); S.cursor = -1; S.anchor = -1; }
@@ -433,6 +436,7 @@ function renderEmpty() {
       const vc = S.view.type === 'cat' ? catById(S.view.id) : null;
       html = vc && S.query ? `<h3>No ${esc(vc.name.toLowerCase())} match “${esc(S.query)}”</h3><p>Try the free online libraries.</p><button class="btn" data-empty="catonline">Browse ${esc(vc.name)} online</button>`
         : S.query ? `<h3>No matches for “${esc(S.query)}”</h3><p>Try fewer words, or search the free online libraries instead.</p><button class="btn" data-empty="online">Search “${esc(S.query)}” online</button>`
+        : S.view.type === 'fav' && Object.keys(S.favFilters).length ? `<h3>No favorites match these filters</h3><p>Loosen or clear the filters above.</p><button class="btn" data-empty="clearfav">Clear filters</button>`
         : S.view.type === 'fav' ? `<h3>No favorites yet</h3><p>${KEYS.fav ? `Press ${kbd('fav')} or click` : 'Click'} ☆ on any sound.</p>`
         : `<h3>Nothing here</h3><p>This folder has no audio files.</p>`;
     }
@@ -494,7 +498,7 @@ const searchPlaceholder = () => (S.online.sources !== 'all' && S.online.sources.
 function renderStatus() {
   let s = '';
   if (S.tab === 'library') {
-    s = `${S.list.length.toLocaleString()} of ${S.files.length.toLocaleString()} sounds`;
+    s = S.view.type === 'fav' ? `${S.list.length.toLocaleString()} of ${favBase().length.toLocaleString()} favorites` : `${S.list.length.toLocaleString()} of ${S.files.length.toLocaleString()} sounds`;
     if (S.scanning) s += ` · indexing ${S.scanning.count || 0}…`;
   } else {
     const o = S.online;
@@ -1847,7 +1851,7 @@ function renderFilters() {
   const o = S.online, act = activeFilters(), music = musicContext();
   const chip = (k) => {
     const F = FILTERS[k], v = act[k], name = v && F.opts.find((x) => x[0] === v)[1];
-    return `<button type="button" class="fchip${v ? ' on' : ''}" data-f="${k}" aria-haspopup="true" aria-expanded="${openFilter === k}" title="${esc(F.note || F.label)}">`
+    return `<button type="button" class="fchip${v ? ' on' : ''}" data-f="${k}" aria-haspopup="true" aria-expanded="${openFilter === k && openRow === 'online'}" title="${esc(F.note || F.label)}">`
       + `<span>${k === 'sort' && !v ? 'Sort: Best match' : v ? `${k === 'sort' ? 'Sort' : F.label}: <b>${esc(name)}</b>` : F.label}</span>${v ? `<span class="fx" data-clear="${k}" role="button" aria-label="Clear ${F.label}">×</span>` : CARET}</button>`;
   };
   const any = Object.keys(act).length || o.commercial;
@@ -1857,19 +1861,24 @@ function renderFilters() {
     + `<button type="button" class="fchip toggle${o.commercial ? ' on' : ''}" data-toggle="commercial" aria-pressed="${o.commercial}" title="Hide licences that forbid commercial use (NC)">${o.commercial ? '✓ ' : ''}Commercial-safe</button>`
     + (any ? '<button type="button" class="linkish fclear" data-clear="all">Clear filters</button>' : '');
 }
-var openFilter = null; // var: renderFilters can run before this line at start-up
-function openFilterMenu(k, chipEl) {
-  const F = FILTERS[k], cur = S.online.filters[k] || '';
+var openFilter = null, openRow = 'online'; // var: renderFilters can run before this line at start-up
+// Two filter rows share one menu: Online (above the results) and the Library's Favorites.
+const FILTER_ROWS = {
+  online: { bar: '#filterBar', def: (k) => FILTERS[k], cur: (k) => S.online.filters[k], set: (k, v) => setFilter(k, v), render: () => renderFilters() },
+  fav: { bar: '#favBar', def: (k) => favFilterDefs()[k], cur: (k) => S.favFilters[k], set: (k, v) => setFavFilter(k, v), render: () => renderFavFilters() },
+};
+function openFilterMenu(k, chipEl, row = 'online') {
+  const R = FILTER_ROWS[row], F = R.def(k), cur = R.cur(k) || '';
   const m = $('#filterMenu');
   m.innerHTML = [['', F.any || `Any ${F.label.toLowerCase()}`], ...F.opts].map(([v, name]) =>
     `<button type="button" class="src-opt" data-fv="${v}" role="menuitemradio" aria-checked="${v === cur}"><span class="tick radio"></span><span class="grow"><b>${esc(name)}</b></span></button>`).join('')
     + (F.note ? `<p class="src-foot">${esc(F.note)}</p>` : '');
-  chipEl = $(`#filterBar [data-f="${k}"]`) || chipEl; // the row may just have been redrawn: measure the chip that's on screen now
-  const bar = $('#filterBar').getBoundingClientRect(), r = chipEl.getBoundingClientRect(), main = $('.content').getBoundingClientRect();
+  chipEl = $(`${R.bar} [data-f="${k}"]`) || chipEl; // the row may just have been redrawn: measure the chip that's on screen now
+  const bar = $(R.bar).getBoundingClientRect(), r = chipEl.getBoundingClientRect(), main = $('.content').getBoundingClientRect();
   m.style.left = `${Math.max(8, Math.min(r.left - main.left, main.width - 248))}px`; m.style.top = `${bar.bottom - main.top + 2}px`;
-  openFilter = k; showEl(m, true); renderFilters();
+  openFilter = k; openRow = row; showEl(m, true); R.render();
 }
-function closeFilterMenu(instant) { if (openFilter === null) return; openFilter = null; showEl($('#filterMenu'), false, instant === true); renderFilters(); }
+function closeFilterMenu(instant) { if (openFilter === null) return; openFilter = null; showEl($('#filterMenu'), false, instant === true); FILTER_ROWS[openRow].render(); }
 function setFilter(k, v) {
   const o = S.online;
   if (k === 'all') { o.filters = {}; o.commercial = false; }
@@ -1878,18 +1887,66 @@ function setFilter(k, v) {
   renderFilters();
   researchSources(); // the results reload at once
 }
-$('#filterBar').addEventListener('click', (e) => {
+for (const row of ['online', 'fav']) $(FILTER_ROWS[row].bar).addEventListener('click', (e) => {
   e.stopPropagation();
-  const clr = e.target.closest('[data-clear]'); if (clr) { closeFilterMenu(true); setFilter(clr.dataset.clear, null); return; }
-  const tg = e.target.closest('[data-toggle]'); if (tg) { closeFilterMenu(true); setFilter('commercial'); return; }
+  const R = FILTER_ROWS[row];
+  const clr = e.target.closest('[data-clear]'); if (clr) { closeFilterMenu(true); R.set(clr.dataset.clear, null); return; }
+  const tg = e.target.closest('[data-toggle]'); if (tg) { closeFilterMenu(true); R.set('commercial'); return; }
   const c = e.target.closest('[data-f]'); if (!c) return;
-  if (openFilter === c.dataset.f) closeFilterMenu(); else { if (openFilter) closeFilterMenu(true); openFilterMenu(c.dataset.f, c); }
+  if (openFilter === c.dataset.f && openRow === row) closeFilterMenu(); else { if (openFilter) closeFilterMenu(true); openFilterMenu(c.dataset.f, c, row); }
 });
 $('#filterMenu').addEventListener('click', (e) => {
   e.stopPropagation();
   const b = e.target.closest('[data-fv]'); if (!b) return;
-  const k = openFilter; closeFilterMenu(); setFilter(k, b.dataset.fv || null);
+  const k = openFilter, row = openRow; closeFilterMenu(); FILTER_ROWS[row].set(k, b.dataset.fv || null);
 });
+
+// ---------- filter row in the Library's Favorites ----------
+// Where (on this computer / online, not downloaded), Category, Length and Tag; only what your favorites have.
+const LEN_BUCKETS = { short: [0, 30], mid: [30, 120], long: [120, 300], xl: [300, Infinity] };
+function favBase() { // the favorites shown before these filters (search box and SFX / Music still apply)
+  const kindOk = (it) => S.libKind === 'all' || (S.libKind === 'music') === !!it.isMusic;
+  return S.files.filter((f) => S.favorites.has(f.path) && kindOk(f)).concat(onlineFavsForLibrary().filter(kindOk));
+}
+function favFilterDefs() {
+  const base = favBase(), cats = new Map(), tags = new Map();
+  for (const it of base) { for (const c of it.cats || []) cats.set(c, (cats.get(c) || 0) + 1); for (const t of it.utags || []) tags.set(t, (tags.get(t) || 0) + 1); }
+  const coll = new Intl.Collator(undefined, { sensitivity: 'base' });
+  return {
+    where: { label: 'Where', any: 'Everywhere', opts: [['local', 'On this computer'], ['online', 'Online, not downloaded']] },
+    cat: { label: 'Category', opts: [...cats].map(([id, n]) => [id, `${(catById(id) || { name: id }).name} (${n})`]).sort((a, b) => coll.compare(a[1], b[1])) },
+    length: { label: 'Length', opts: FILTERS.length.opts },
+    tag: { label: 'Tag', opts: [...tags].map(([t, n]) => [t, `${t} (${n})`]).sort((a, b) => coll.compare(a[0], b[0])) },
+  };
+}
+function favFilterKeep(f) {
+  const ff = S.favFilters;
+  if (ff.where === 'local' && f.kind !== 'local') return false;
+  if (ff.where === 'online' && f.kind !== 'online') return false;
+  if (ff.cat && !(f.cats || []).includes(ff.cat)) return false;
+  if (ff.length) { const [lo, hi] = LEN_BUCKETS[ff.length]; if (f.duration == null || f.duration < lo || f.duration >= hi) return false; }
+  if (ff.tag && !(f.utags || []).includes(ff.tag)) return false;
+  return true;
+}
+function renderFavFilters() {
+  const show = S.tab === 'library' && S.view.type === 'fav';
+  $('#favBar').hidden = !show; document.body.classList.toggle('fav-filters', show);
+  if (!show) return;
+  const D = favFilterDefs(), ff = S.favFilters;
+  const chip = (k) => {
+    const F = D[k], v = ff[k];
+    if (!F.opts.length && !v) return '';
+    const name = v && ((F.opts.find((x) => x[0] === v) || [])[1] || (k === 'cat' ? (catById(v) || {}).name : v) || v).replace(/ \(\d+\)$/, '');
+    return `<button type="button" class="fchip${v ? ' on' : ''}" data-f="${k}" aria-haspopup="true" aria-expanded="${openFilter === k && openRow === 'fav'}">`
+      + `<span>${v ? `${F.label}: <b>${esc(name)}</b>` : F.label}</span>${v ? `<span class="fx" data-clear="${k}" role="button" aria-label="Clear ${F.label}">×</span>` : CARET}</button>`;
+  };
+  $('#favBar').innerHTML = ['where', 'cat', 'length', 'tag'].map(chip).join('')
+    + (Object.keys(ff).length ? '<button type="button" class="linkish fclear" data-clear="all">Clear filters</button>' : '');
+}
+function setFavFilter(k, v) {
+  if (k === 'all') S.favFilters = {}; else if (v) S.favFilters[k] = v; else delete S.favFilters[k];
+  $('#list').scrollTop = 0; refresh();
+}
 document.addEventListener('click', closeFilterMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openFilter) { closeFilterMenu(true); e.stopPropagation(); } }, true);
 
@@ -2070,6 +2127,7 @@ $('#empty').addEventListener('click', (e) => {
   if (a === 'add') addFolder();
   if (a === 'settings') openSettings({ tab: 'sources' });
   if (a === 'catonline') { browseOnline(S.view.id); return; }
+  if (a === 'clearfav') { setFavFilter('all'); return; }
   if (a === 'retry') { searchOnline(); return; }
   if (a === 'online') { const q = S.query; setTab('online'); S.online.query = q; $('#q').value = q; searchOnline(); }
 });
