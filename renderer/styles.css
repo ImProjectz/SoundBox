@@ -966,3 +966,23 @@ body.os-darwin.fullscreen .topbar { padding-left: 12px; }
   .dl:active, .star:active, .play:active, .tile.art:active { transform: none; }
   .star.pop, .dl.just-done svg path, #themeBtn.flip svg, .side-tip-pop { animation: none; }
 }
+
+/* Play / pause: a brushed copper disc in a polished steel ring, with an engraved icon and a warm glow */
+.play {
+  position: relative; isolation: isolate; color: #8f4a12;
+  background: conic-gradient(from 25deg, #f5f5f7, #8a8c93 11%, #e6e7eb 24%, #6c6e75 37%, #f7f7f9 50%, #8a8c93 61%, #ececf0 74%, #6f7178 87%, #f5f5f7);
+  box-shadow: 0 0 18px rgba(239, 138, 58, .38), 0 2px 6px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .55);
+}
+.play::before { /* the copper face, brushed in circles, with a dark groove and a bright inner edge */
+  content: ''; position: absolute; inset: 4px; border-radius: 50%; z-index: -1;
+  background:
+    repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, .045) 0 .35px, rgba(90, 40, 0, .035) .35px .8px),
+    conic-gradient(from -40deg, #e48c3c, #f8c98b 11%, #dc8231 24%, #c76a1c 37%, #f2b56c 50%, #d97f2e 62%, #c4681b 75%, #f0b067 88%, #e48c3c);
+  box-shadow: 0 0 0 1px #7a3d0e, inset 0 0 0 1.5px rgba(255, 222, 176, .55), inset 0 -2px 4px rgba(110, 50, 5, .35);
+}
+.play:hover { background: conic-gradient(from 25deg, #f5f5f7, #8a8c93 11%, #e6e7eb 24%, #6c6e75 37%, #f7f7f9 50%, #8a8c93 61%, #ececf0 74%, #6f7178 87%, #f5f5f7); }
+.play:hover::before { filter: brightness(1.07); }
+.play svg { filter: drop-shadow(0 .8px 0 rgba(255, 228, 190, .7)) drop-shadow(0 -.6px 0 rgba(100, 45, 5, .4)); } /* engraved edge */
+.play .play-defs { position: absolute; width: 0; height: 0; }
+.play .i-play, .play .i-pause { width: 24px; height: 24px; }
+:root[data-theme="light"] .play { box-shadow: 0 0 14px rgba(210, 107, 23, .28), 0 2px 5px rgba(0, 0, 0, .25), inset 0 0 0 1px rgba(255, 255, 255, .7); }
