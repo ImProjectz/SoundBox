@@ -81,6 +81,76 @@ function showEl(el, show, instant = false) {
   if (instant && show) { getComputedStyle(el).opacity; el.classList.remove('instant'); } // style applied without animation; closing it later with the mouse animates again
 }
 function debounce(fn, ms) { let t; const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; d.cancel = () => clearTimeout(t); return d; }
+
+// ---------- keyboard shortcuts (Settings → Shortcuts) ----------
+// A shortcut is its modifiers and key separated by spaces: "Space", "Shift ArrowLeft", "Mod 1"
+// (Mod is ⌘ on a Mac and Ctrl elsewhere). An empty string means the action has no key.
+const IS_MAC = navigator.platform.startsWith('Mac');
+const KEY_ACTIONS = [
+  { group: 'Playback', items: [
+    ['playPause', 'Play / pause', 'Space'], ['restart', 'Play from the start', 'Enter'],
+    ['back', 'Back a small step', 'ArrowLeft'], ['forward', 'Forward a small step', 'ArrowRight'],
+    ['backBig', 'Back a big step', 'Shift ArrowLeft'], ['forwardBig', 'Forward a big step', 'Shift ArrowRight'],
+    ['volDown', 'Volume down', '-'], ['volUp', 'Volume up', '='], ['loop', 'Loop on / off', 'L'],
+  ] },
+  { group: 'Browsing', items: [
+    ['prev', 'Previous sound', 'ArrowUp'], ['next', 'Next sound', 'ArrowDown'], ['search', 'Search', '/'],
+    ['fav', 'Favorite', 'F'], ['download', 'Save an online sound', 'D'], ['shortcuts', 'Show the shortcuts', '?'],
+  ] },
+  { group: 'Your library', items: [['rename', 'Rename', 'F2'], ['tags', 'Tags', 'T']] },
+  { group: 'Your editor', items: [['import', 'Import', 'I'], ['playhead', 'Place at the playhead', 'P']] },
+  { group: 'Window', items: [
+    ['sidebar', 'Collapse / expand the sidebar', 'Mod \\'], ['library', 'Library tab', 'Mod 1'], ['online', 'Online tab', 'Mod 2'], ['settings', 'Settings', 'Mod ,'],
+  ] },
+];
+const DEFAULT_KEYS = Object.fromEntries(KEY_ACTIONS.flatMap((g) => g.items.map(([id, , k]) => [id, k])));
+const KEY_NAMES = Object.fromEntries(KEY_ACTIONS.flatMap((g) => g.items.map(([id, name]) => [id, name])));
+let KEYS = { ...DEFAULT_KEYS }, KEY_BY_COMBO = new Map();
+function loadKeys() {
+  const saved = (S.settings && S.settings.shortcuts) || {};
+  KEYS = { ...DEFAULT_KEYS };
+  for (const [a, c] of Object.entries(saved)) if (a in DEFAULT_KEYS && typeof c === 'string') KEYS[a] = c;
+  KEY_BY_COMBO = new Map(Object.entries(KEYS).filter(([, c]) => c).map(([a, c]) => [c, a]));
+}
+// The key that was pressed, as a shortcut. Shift counts for letters and named keys; for symbols it is
+// already in the character ("?" is Shift + / on many keyboards). On a Mac, Option changes the
+// character, so the physical letter is used then.
+const MOD_ONLY = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'OS', 'CapsLock', 'Fn', 'FnLock', 'Hyper', 'Super', 'Dead', 'Unidentified', 'Process', 'Compose']);
+function comboFromEvent(e) {
+  let k = e.key;
+  if (!k || MOD_ONLY.has(k)) return null;
+  if (k === ' ' || k === 'Spacebar') k = 'Space';
+  if (e.altKey && /^(Key[A-Z]|Digit[0-9])$/.test(e.code || '')) k = e.code.replace(/^(Key|Digit)/, '');
+  if (k.length === 1) k = k.toUpperCase();
+  const named = k.length > 1 || /^[A-Z]$/.test(k);
+  return [(IS_MAC ? e.metaKey : e.ctrlKey) && 'Mod', IS_MAC && e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && named && 'Shift', k].filter(Boolean).join(' ');
+}
+const KEY_GLYPHS = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc', PageUp: 'Page Up', PageDown: 'Page Down', Backspace: IS_MAC ? '⌫' : 'Backspace', Delete: IS_MAC ? '⌦' : 'Delete' };
+function keyLabel(combo) {
+  if (!combo) return '';
+  const parts = combo.split(' '), k = parts.pop(), key = KEY_GLYPHS[k] || k;
+  if (IS_MAC) return ['Ctrl', 'Alt', 'Shift', 'Mod'].filter((m) => parts.includes(m)).map((m) => ({ Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Mod: '⌘' })[m]).join('') + key;
+  return [...['Mod', 'Alt', 'Shift'].filter((m) => parts.includes(m)).map((m) => ({ Mod: 'Ctrl', Alt: 'Alt', Shift: 'Shift' })[m]), key].join('+');
+}
+const kh = (a) => (KEYS[a] ? ` (${keyLabel(KEYS[a])})` : ''); // " (F)" after a button's name, or nothing
+const kbd = (a) => (KEYS[a] ? `<kbd>${esc(keyLabel(KEYS[a]))}</kbd>` : '');
+// Keys that can't be given to an action, and why.
+function reservedWhy(combo, keys) {
+  const why = {
+    Escape: 'it stops playback and closes panels', Tab: 'it moves between buttons', 'Shift Tab': 'it moves between buttons',
+    'Mod A': 'it selects every sound', 'Mod F': 'it also opens search', 'Mod C': 'it copies', 'Mod V': 'it pastes', 'Mod X': 'it cuts', 'Mod Z': 'it undoes', 'Mod Shift Z': 'it redoes',
+    'Mod Q': 'it quits', 'Mod W': 'it closes the window', 'Mod H': 'it hides the window', 'Mod M': 'it minimises the window', 'Mod R': 'it reloads the window', 'Mod Shift R': 'it reloads the window',
+    'Mod 0': 'it resets the zoom', 'Mod =': 'it zooms in', 'Mod +': 'it zooms in', 'Mod -': 'it zooms out', 'Mod Alt I': 'it opens the developer tools', 'Mod Shift I': 'it opens the developer tools',
+    PageUp: 'it moves through the list', PageDown: 'it moves through the list', Home: 'it moves through the list', End: 'it moves through the list', F11: 'it switches full screen',
+  }[combo];
+  if (why) return why;
+  if ((keys.next && combo === 'Shift ' + keys.next) || (keys.prev && combo === 'Shift ' + keys.prev)) return 'with Shift, the next / previous sound keys extend the selection';
+  return null;
+}
+const clampNum = (v, lo, hi, dflt) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt; };
+const stepSmall = () => clampNum(S.settings.nudge, 0.05, 60, 1);
+const stepBig = () => clampNum(S.settings.nudgeBig, 0.1, 300, 5);
+const fmtStep = (sec) => `${+(+sec).toFixed(2)} s`;
 function licClass(it) {
   if (!it.flags) return 'key';
   if (!it.flags.commercial) return 'nc';
@@ -265,7 +335,7 @@ function rowHtml(it, i) {
   if (S.tab === 'library' && it.kind === 'online') { // an online favorite in the Library: download instead of "show in folder"
     const busy = S.downloading.has(it.id);
     return `<div class="row${sel}${cur}" data-i="${i}" draggable="true" style="--clip:${clipColor(it)}"><i class="edge"></i>
-      <button class="star on" data-act="fav" title="Remove from favorites (F)">★</button>
+      <button class="star on" data-act="fav" title="Remove from favorites${kh('fav')}">★</button>
       <div class="cell"><div class="nm">${esc(it.title)}</div><div class="sub"><span class="utag online-tag">online</span>${esc(it.creator || 'Unknown')} · ${esc((it.sourceLabel || '').replace(/^Openverse · /, ''))}</div></div>
       <div class="dur">${fmtDur(it.duration)}</div>
       ${thumbHtml(it, !!cur)}
@@ -277,7 +347,7 @@ function rowHtml(it, i) {
     const fav = S.favorites.has(it.path);
     const spec = specHtml(it);
     return `<div class="row${sel}${cur}" data-i="${i}" draggable="true" style="--clip:${clipColor(it)}"><i class="edge"></i>
-      <button class="star${fav ? ' on' : ''}" data-act="fav" title="Favorite (F)">${fav ? '★' : '☆'}</button>
+      <button class="star${fav ? ' on' : ''}" data-act="fav" title="Favorite${kh('fav')}">${fav ? '★' : '☆'}</button>
       <div class="cell"><div class="nm">${esc(it.name)}</div><div class="sub">${it.utags.map((t) => `<span class="utag">${esc(t)}</span>`).join('')}${esc(it.rel || baseName(it.root))}</div></div>
       <div class="dur">${fmtDur(it.duration)}</div>
       ${thumbHtml(it, !!cur)}
@@ -292,7 +362,7 @@ function rowHtml(it, i) {
     <div class="dur">${fmtDur(it.duration)}</div>
     ${thumbHtml(it, !!cur)}
     <div class="meta lic-stack"><div class="meta2"><span class="lic ${licClass(it)}" title="${esc(it.licenseUrl)}">${esc(it.license)}</span><span class="src" title="${esc(it.sourceLabel)}">${esc(it.sourceLabel.replace(/^Openverse · /, ''))}</span></div></div>
-    <div class="acts"><button class="dl${done ? ' done' : ''}" data-act="download" title="${done ? esc(REVEAL_LABEL) : busy ? 'Saving…' : 'Save to your downloads folder'}">${done ? DL_DONE : busy ? DL_BUSY : DL_ICON}</button><button class="star${S.onlineFavs.has(it.id) ? ' on' : ''}" data-act="fav" title="Favorite (F)">${S.onlineFavs.has(it.id) ? '★' : '☆'}</button></div>
+    <div class="acts"><button class="dl${done ? ' done' : ''}" data-act="download" title="${done ? esc(REVEAL_LABEL) : busy ? 'Saving…' : 'Save to your downloads folder'}">${done ? DL_DONE : busy ? DL_BUSY : DL_ICON}</button><button class="star${S.onlineFavs.has(it.id) ? ' on' : ''}" data-act="fav" title="Favorite${kh('fav')}">${S.onlineFavs.has(it.id) ? '★' : '☆'}</button></div>
   </div>`;
 }
 const DL_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
@@ -363,12 +433,12 @@ function renderEmpty() {
       const vc = S.view.type === 'cat' ? catById(S.view.id) : null;
       html = vc && S.query ? `<h3>No ${esc(vc.name.toLowerCase())} match “${esc(S.query)}”</h3><p>Try the free online libraries.</p><button class="btn" data-empty="catonline">Browse ${esc(vc.name)} online</button>`
         : S.query ? `<h3>No matches for “${esc(S.query)}”</h3><p>Try fewer words, or search the free online libraries instead.</p><button class="btn" data-empty="online">Search “${esc(S.query)}” online</button>`
-        : S.view.type === 'fav' ? `<h3>No favorites yet</h3><p>Press <kbd>F</kbd> or click ☆ on any sound.</p>`
+        : S.view.type === 'fav' ? `<h3>No favorites yet</h3><p>${KEYS.fav ? `Press ${kbd('fav')} or click` : 'Click'} ☆ on any sound.</p>`
         : `<h3>Nothing here</h3><p>This folder has no audio files.</p>`;
     }
   } else {
     const o = S.online;
-    if (o.favs) html = S.onlineFavs.size ? '' : `<h3>No online favorites yet</h3><p>Click ☆ next to the save button on any result, or press <kbd>F</kbd>.</p>`;
+    if (o.favs) html = S.onlineFavs.size ? '' : `<h3>No online favorites yet</h3><p>Click ☆ next to the save button on any result${KEYS.fav ? `, or press ${kbd('fav')}` : ''}.</p>`;
     else if (o.loading && !o.items.length) html = `<div class="spinner"></div><p>Searching ${esc(srcLabel())}…</p>`;
     else if (o.error) {
       html = `<h3>Couldn't search ${esc(srcLabel())}</h3><p>${esc(o.error)}</p>` + (o.needsKey ? `<button class="btn primary" data-empty="settings">Open settings</button>` : `<button class="btn" data-empty="retry">Try again</button>`);
@@ -613,7 +683,7 @@ function flushSourceSearch() { if (sourcesPending) { runSourceSearch.cancel(); s
 function pickSource(id) {
   const o = S.online;
   if (id === 'all') o.sources = 'all';
-  else if (!hasKey(id)) { closeSrcMenu(); openSettings(); return; }
+  else if (!hasKey(id)) { closeSrcMenu(); openSettings({ tab: 'sources' }); return; }
   else {
     const set = new Set(activeSources());
     if (set.has(id)) { if (set.size === 1) return; set.delete(id); } // keep at least one
@@ -1354,9 +1424,9 @@ function applyHost() {
   $('#hostBtn').title = `Editor: ${h.name}. Click to choose which editing program Soundbox sends sounds to.`;
   $('#dragChip').title = `Drag: drag the selected sound onto ${h.short}'s timeline or into a bin (works with any editor). Online sounds are saved first.`;
   $('#poolBtn').hidden = !h.import; $('#poolText').textContent = h.import || '';
-  $('#poolBtn').title = `Import (I): adds the selected sounds to ${where}.`;
+  $('#poolBtn').title = `Import${kh('import')}: adds the selected sounds to ${where}.`;
   $('#headBtn').hidden = !h.playhead;
-  $('#headBtn').title = `Playhead (P): places the selected sound at ${h.short}'s playhead, on the first free audio track.`;
+  $('#headBtn').title = `Playhead${kh('playhead')}: places the selected sound at ${h.short}'s playhead, on the first free audio track.`;
   for (const id of ['hostBtn', 'dragChip', 'poolBtn', 'headBtn']) $('#' + id).setAttribute('aria-label', $('#' + id).title.split(':')[0]);
   document.body.dataset.host = h.id;
   renderHostMenu();
@@ -1485,9 +1555,14 @@ $('#installPremiere').addEventListener('click', async () => {
   toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
 });
 const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin', 'fps'];
-function openSettings({ instant = false } = {}) {
+function openSettings({ instant = false, tab } = {}) {
   const f = $('#settingsForm');
   for (const k of SETTING_FIELDS) f.elements[k].value = S.settings[k] || (k === 'fps' ? '24' : '');
+  f.elements.nudge.value = String(stepSmall());
+  f.elements.nudgeBig.value = String(stepBig());
+  f.elements.volStep.value = String(clampNum(S.settings.volStep, 1, 50, 10));
+  draftKeys = { ...KEYS }; recording = null; renderKeyList(); kmsg(KMSG_DEFAULT);
+  showSetTab(tab || settingsTab);
   f.elements.alwaysOnTop.checked = !!S.settings.alwaysOnTop;
   f.elements.showTimecode.checked = S.settings.showTimecode !== false;
   settingsAtOpen = settingsState();
@@ -1505,6 +1580,81 @@ function openSettings({ instant = false } = {}) {
   checkSourceStatus('europeana', f.elements.europeanaKey.value);
   checkSourceStatus('xenocanto', f.elements.xenocantoKey.value);
 }
+
+// ---------- Settings tabs ----------
+let settingsTab = 'general';
+function showSetTab(id) {
+  if (!$(`.set-tabs [data-pane="${id}"]`)) id = 'general';
+  settingsTab = id;
+  if (recording) { recording = null; renderKeyList(); kmsg(KMSG_DEFAULT); }
+  $$('.set-tabs [role="tab"]').forEach((t) => { const on = t.dataset.pane === id; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; });
+  $$('.set-pane').forEach((p) => (p.hidden = p.dataset.pane !== id));
+  $('#setBody').scrollTop = 0;
+}
+$('.set-tabs').addEventListener('click', (e) => { const t = e.target.closest('[role="tab"]'); if (t) showSetTab(t.dataset.pane); });
+$('.set-tabs').addEventListener('keydown', (e) => { // ← → Home End move between tabs
+  const tabs = $$('.set-tabs [role="tab"]'), i = tabs.findIndex((t) => t.dataset.pane === settingsTab);
+  const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+  if (j === undefined) return;
+  e.preventDefault();
+  const t = tabs[(j + tabs.length) % tabs.length]; showSetTab(t.dataset.pane); t.focus();
+});
+
+// ---------- Settings → Shortcuts: click a shortcut, press the new key ----------
+// Edits a copy (draftKeys); Save keeps it, Cancel drops it, like every other setting.
+let draftKeys = null, recording = null, recordedAt = 0, swallowCancelUntil = 0;
+const KMSG_DEFAULT = 'Click a shortcut, then press the key you want. Backspace removes it, Esc cancels.';
+function kmsg(text, warn = false) { const m = $('#kmsg'); m.textContent = text; m.classList.toggle('warn', warn); }
+function renderKeyList() {
+  if (!draftKeys) return;
+  $('#keyList').innerHTML = KEY_ACTIONS.map((g) => `<div class="kgroup"><h4>${g.group}</h4>${g.items.map(([a, name]) => {
+    const c = draftKeys[a], changed = c !== DEFAULT_KEYS[a], rec = recording === a;
+    return `<div class="krow"><span>${esc(name)}</span><span class="kctl">`
+      + `<button type="button" class="kchip${rec ? ' rec' : !c ? ' none' : ''}${changed && !rec ? ' changed' : ''}" data-kact="${a}" aria-label="${esc(name)}: ${c ? esc(keyLabel(c)) : 'no key'}. Click to change.">${rec ? 'Press a key…' : c ? esc(keyLabel(c)) : 'None'}</button>`
+      + `<button type="button" class="kreset${changed ? '' : ' off'}" data-kreset="${a}" title="Back to ${esc(keyLabel(DEFAULT_KEYS[a]))}" aria-label="Reset ${esc(name)}">↺</button></span></div>`;
+  }).join('')}</div>`).join('');
+  const pair = (a, b) => [draftKeys[a], draftKeys[b]].filter(Boolean).map(keyLabel).join(' ');
+  $('#stepKeys').textContent = pair('back', 'forward');
+  $('#bigStepKeys').textContent = pair('backBig', 'forwardBig');
+  $('#volStepKeys').textContent = pair('volDown', 'volUp');
+  $('#keyFixed').innerHTML = `Always: <kbd>Esc</kbd> stops playback and closes panels · <kbd>${esc(keyLabel('Mod A'))}</kbd> selects every sound · <kbd>${esc(keyLabel('Mod F'))}</kbd> searches · `
+    + `<kbd>Page Up</kbd> <kbd>Page Down</kbd> <kbd>Home</kbd> <kbd>End</kbd> move through the list · <kbd>${IS_MAC ? '⇧' : 'Shift'}</kbd> with the next / previous sound keys extends the selection.`;
+}
+function setDraftKey(a, combo) {
+  let note = '';
+  if (combo) {
+    const other = Object.keys(draftKeys).find((x) => x !== a && draftKeys[x] === combo);
+    if (other) { draftKeys[other] = ''; note = ` It was used for “${KEY_NAMES[other]}”, which now has no key.`; }
+  }
+  draftKeys[a] = combo; recording = null; recordedAt = performance.now();
+  renderKeyList();
+  kmsg(combo ? `“${KEY_NAMES[a]}” is now ${keyLabel(combo)}.${note}` : `“${KEY_NAMES[a]}” has no key now.`, !!note);
+  const chip = $(`[data-kact="${a}"]`); if (chip) chip.focus();
+}
+$('#keyList').addEventListener('click', (e) => {
+  const r = e.target.closest('[data-kreset]'); if (r) { setDraftKey(r.dataset.kreset, DEFAULT_KEYS[r.dataset.kreset]); return; }
+  const c = e.target.closest('[data-kact]');
+  if (!c || (e.detail === 0 && performance.now() - recordedAt < 400)) return; // the key just pressed (Space, Enter) can also "click" the focused chip; mouse clicks always count
+  recording = recording === c.dataset.kact ? null : c.dataset.kact;
+  renderKeyList();
+  if (recording) { $(`[data-kact="${recording}"]`).focus(); kmsg(`Press the new key for “${KEY_NAMES[recording]}”. Backspace removes it, Esc cancels.`); }
+  else kmsg(KMSG_DEFAULT);
+});
+document.addEventListener('keydown', (e) => {
+  if (!recording) return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.key === 'Escape') { recording = null; swallowCancelUntil = performance.now() + 400; renderKeyList(); kmsg('Cancelled. The shortcut stays as it was.'); return; }
+  if (e.key === 'Backspace' || e.key === 'Delete') { setDraftKey(recording, ''); return; }
+  const combo = comboFromEvent(e); if (!combo) return; // a modifier on its own: wait for the key
+  const why = reservedWhy(combo, draftKeys);
+  if (why) { kmsg(`${keyLabel(combo)} can't be used: ${why}. Try another key.`, true); return; }
+  setDraftKey(recording, combo);
+}, true);
+$('#keysResetAll').addEventListener('click', () => {
+  draftKeys = { ...DEFAULT_KEYS }; recording = null;
+  const f = $('#settingsForm'); f.elements.nudge.value = '1'; f.elements.nudgeBig.value = '5'; f.elements.volStep.value = '10';
+  renderKeyList(); kmsg('Every shortcut and step is back to the default. Save to keep it.');
+});
 
 // ---------- connection status in Settings ----------
 const statusSeq = {};
@@ -1543,8 +1693,13 @@ $('#settings').addEventListener('close', async () => {
   for (const k of SETTING_FIELDS) patch[k] = f.elements[k].value.trim();
   patch.alwaysOnTop = f.elements.alwaysOnTop.checked;
   patch.showTimecode = f.elements.showTimecode.checked;
+  patch.nudge = clampNum(f.elements.nudge.value, 0.05, 60, 1);
+  patch.nudgeBig = clampNum(f.elements.nudgeBig.value, 0.1, 300, 5);
+  patch.volStep = clampNum(f.elements.volStep.value, 1, 50, 10);
+  patch.shortcuts = Object.fromEntries(Object.entries(draftKeys || KEYS).filter(([a, c]) => c !== DEFAULT_KEYS[a])); // only what differs, so new defaults still arrive
   const dlChanged = patch.downloadDir !== S.settings.downloadDir;
   S.settings = await api.setSettings(patch);
+  loadKeys(); refreshKeyHints();
   applyTimecode();
   applyHost(); // the bin name is in the buttons' hover text
   drawWave(); // timecode in the new frame rate
@@ -1560,11 +1715,13 @@ const SETTING_LABELS = {
   freesoundKey: 'Freesound key', jamendoClientId: 'Jamendo client ID', europeanaKey: 'Europeana key', xenocantoKey: 'xeno-canto key',
   downloadDir: 'downloads folder', pythonPath: 'Python', resolveBin: 'bin / event name', fps: 'timecode frame rate',
   alwaysOnTop: 'keep-on-top switch', showTimecode: 'timecode switch',
+  nudge: 'small step', nudgeBig: 'big step', volStep: 'volume step', shortcuts: 'keyboard shortcuts',
 };
 const KEY_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey'];
 function settingsState() {
   const f = $('#settingsForm'), out = {};
-  for (const k of Object.keys(SETTING_LABELS)) { const el = f.elements[k]; out[k] = el.type === 'checkbox' ? el.checked : el.value.trim(); }
+  for (const k of Object.keys(SETTING_LABELS)) { if (k === 'shortcuts') continue; const el = f.elements[k]; out[k] = el.type === 'checkbox' ? el.checked : el.value.trim(); }
+  out.shortcuts = JSON.stringify(draftKeys || KEYS);
   return out;
 }
 function changedSettings() { const now = settingsState(); return Object.keys(now).filter((k) => now[k] !== settingsAtOpen[k]); }
@@ -1589,6 +1746,7 @@ $('#settings').addEventListener('click', (e) => { // the dialog element itself i
 });
 $('#settings').addEventListener('cancel', (e) => { // Esc
   e.preventDefault();
+  if (recording || performance.now() < swallowCancelUntil) return; // Esc while choosing a key only cancels that
   if (!$('#unsaved').hidden) { showEl($('#unsaved'), false, true); return; } // Esc on the question: back to editing
   requestCloseSettings(true);
 });
@@ -1882,7 +2040,7 @@ $('#empty').addEventListener('click', (e) => {
   if (b.dataset.q) { S.online.query = b.dataset.q; $('#q').value = b.dataset.q; searchOnline(); return; }
   const a = b.dataset.empty;
   if (a === 'add') addFolder();
-  if (a === 'settings') openSettings();
+  if (a === 'settings') openSettings({ tab: 'sources' });
   if (a === 'catonline') { browseOnline(S.view.id); return; }
   if (a === 'retry') { searchOnline(); return; }
   if (a === 'online') { const q = S.query; setTab('online'); S.online.query = q; $('#q').value = q; searchOnline(); }
@@ -1899,7 +2057,7 @@ $('#restartBtn').addEventListener('click', restart);
 function toggleTitles() {
   const auto = $('#autoBtn').classList.contains('on'), loop = $('#loopBtn').classList.contains('on');
   $('#autoBtn').title = `Autoplay: ${auto ? 'on' : 'off'}. Plays a sound as soon as you select it. Click to turn it ${auto ? 'off' : 'on'}.`;
-  $('#loopBtn').title = `Loop: ${loop ? 'on' : 'off'}. Repeats the sound until you stop it. Click or press L to turn it ${loop ? 'off' : 'on'}.`;
+  $('#loopBtn').title = `Loop: ${loop ? 'on' : 'off'}. Repeats the sound until you stop it. Click${KEYS.loop ? ` or press ${keyLabel(KEYS.loop)}` : ''} to turn it ${loop ? 'off' : 'on'}.`;
   $('#autoBtn').setAttribute('aria-pressed', String(auto)); $('#loopBtn').setAttribute('aria-pressed', String(loop));
 }
 $('#loopBtn').addEventListener('click', (e) => { const on = e.currentTarget.classList.toggle('on'); audio.loop = on; toggleTitles(); });
@@ -1963,6 +2121,7 @@ $('#moreBtn').addEventListener('click', (e) => { e.stopPropagation(); $('#moreMe
 document.addEventListener('click', () => ($('#moreMenu').hidden = true));
 $('#moreMenu').addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return;
+  if (b.dataset.act === 'howto') { openSettings({ tab: 'credits' }); return; }
   const it = S.current; if (!it) return;
   ({
     download: () => downloadItem(it),
@@ -1975,13 +2134,13 @@ $('#moreMenu').addEventListener('click', (e) => {
 
 // ---------- sidebar: hide / show (remembered on this computer) ----------
 const SIDE_KEY = 'soundbox.sidebarHidden';
-const MOD_KEY = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+';
+function setSideTitle() { $('#sideBtn').title = `${document.body.classList.contains('side-hidden') ? 'Expand' : 'Collapse'} the sidebar${kh('sidebar')}`; }
 function toggleSidebar(hide = !document.body.classList.contains('side-hidden')) {
   if (sideTip) hideSideTip();
   document.body.classList.toggle('side-hidden', hide);
   const b = $('#sideBtn');
   b.setAttribute('aria-expanded', String(!hide));
-  b.title = `${hide ? 'Expand' : 'Collapse'} the sidebar (${MOD_KEY}\\)`;
+  setSideTitle();
   try { localStorage.setItem(SIDE_KEY, hide ? '1' : '0'); } catch {}
   requestAnimationFrame(() => { renderRows(); drawWave(); }); // the list just got wider or narrower
 }
@@ -1995,7 +2154,6 @@ function animateLayout(cls, change) {
   const t = document.startViewTransition(change);
   t.finished.finally(() => root.classList.remove(cls));
 }
-$$('.mod-key').forEach((k) => (k.textContent = MOD_KEY.replace('+', '')));
 { let hidden = false; try { hidden = localStorage.getItem(SIDE_KEY) === '1'; } catch {} toggleSidebar(hidden); }
 
 // Sidebar width: drag its right edge (180–420 px, remembered). Dragging it almost shut collapses it
@@ -2255,41 +2413,71 @@ $('#openDlBtn').addEventListener('click', async (e) => {
   if (err) toast(`Couldn't open the downloads folder: ${err}`, 'err');
 });
 
-// Keyboard
+// Keyboard: the shortcuts from Settings → Shortcuts, plus a few fixed keys.
+function nudge(sec) { if (!audio.duration) return; audio.currentTime = Math.min(audio.duration, Math.max(0, audio.currentTime + sec)); drawWave(); }
+const saveVolume = debounce(() => api.setSettings({ volume: audio.volume }), 500);
+function volumeBy(dir) {
+  const step = clampNum(S.settings.volStep, 1, 50, 10) / 100;
+  audio.volume = Math.round(Math.min(1, Math.max(0, audio.volume + dir * step)) * 100) / 100;
+  $('#vol').value = audio.volume; saveVolume();
+}
+const KEY_RUN = {
+  playPause: () => togglePlay(), restart: () => restart(),
+  back: () => nudge(-stepSmall()), forward: () => nudge(stepSmall()), backBig: () => nudge(-stepBig()), forwardBig: () => nudge(stepBig()),
+  volDown: () => volumeBy(-1), volUp: () => volumeBy(1), loop: () => $('#loopBtn').click(),
+  next: (extend) => setCursor(Math.min(S.list.length - 1, S.cursor + 1), { extend }),
+  prev: (extend) => setCursor(Math.max(0, S.cursor - 1), { extend }),
+  search: () => { $('#q').focus(); $('#q').select(); },
+  fav: () => toggleFav(S.current),
+  download: () => { if (S.current && S.current.kind === 'online') downloadItem(S.current); },
+  shortcuts: () => toggleKeys(undefined, true),
+  rename: () => { const it = S.list[S.cursor]; if (it && it.kind === 'local') renameItem(it); },
+  tags: () => { if (S.tab === 'library' && S.list[S.cursor]) editTags(); },
+  import: () => sendToHost('import'), playhead: () => sendToHost('playhead'),
+  sidebar: () => toggleSidebar(), library: () => setTab('library'), online: () => setTab('online'),
+  settings: () => openSettings({ instant: true }),
+};
+const FIXED_KEYS = {
+  'Mod F': () => KEY_RUN.search(),
+  'Mod A': () => { S.sel = new Set(S.list.map((_, i) => i)); renderRows(); renderStatus(); },
+  PageDown: () => setCursor(Math.min(S.list.length - 1, S.cursor + 10)), PageUp: () => setCursor(Math.max(0, S.cursor - 10)),
+  Home: () => setCursor(0), End: () => setCursor(S.list.length - 1),
+};
 document.addEventListener('keydown', (e) => {
-  const typing = e.target.matches('input, textarea') || $('#settings').open;
-  if (typing) return;
-  const mod = e.metaKey || e.ctrlKey;
-  const k = e.key;
-  if (k === '/' || (mod && k.toLowerCase() === 'f')) { e.preventDefault(); $('#q').focus(); $('#q').select(); return; }
-  if (mod && k.toLowerCase() === 'a') { e.preventDefault(); S.sel = new Set(S.list.map((_, i) => i)); renderRows(); renderStatus(); return; }
-  if (mod && k === ',') { e.preventDefault(); openSettings({ instant: true }); return; }
-  if (mod && k === '\\') { e.preventDefault(); toggleSidebar(); return; }
-  if (mod && k === '1') { e.preventDefault(); setTab('library'); return; }
-  if (mod && k === '2') { e.preventDefault(); setTab('online'); return; }
-  if (mod) return;
-  switch (k) {
-    case 'ArrowDown': e.preventDefault(); setCursor(Math.min(S.list.length - 1, S.cursor + 1), { extend: e.shiftKey }); break;
-    case 'ArrowUp': e.preventDefault(); setCursor(Math.max(0, S.cursor - 1), { extend: e.shiftKey }); break;
-    case 'PageDown': e.preventDefault(); setCursor(Math.min(S.list.length - 1, S.cursor + 10)); break;
-    case 'PageUp': e.preventDefault(); setCursor(Math.max(0, S.cursor - 10)); break;
-    case 'Home': e.preventDefault(); setCursor(0); break;
-    case 'End': e.preventDefault(); setCursor(S.list.length - 1); break;
-    case ' ': e.preventDefault(); togglePlay(); break;
-    case 'Enter': restart(); break;
-    case 'ArrowRight': if (audio.duration) audio.currentTime = Math.min(audio.duration, audio.currentTime + (e.shiftKey ? 5 : 1)); drawWave(); break;
-    case 'ArrowLeft': if (audio.duration) audio.currentTime = Math.max(0, audio.currentTime - (e.shiftKey ? 5 : 1)); drawWave(); break;
-    case 'f': case 'F': toggleFav(S.current); break;
-    case 'F2': if (S.list[S.cursor] && S.list[S.cursor].kind === 'local') { e.preventDefault(); renameItem(S.list[S.cursor]); } break;
-    case 't': case 'T': if (S.tab === 'library' && S.list[S.cursor]) { e.preventDefault(); editTags(); } break;
-    case 'l': case 'L': $('#loopBtn').click(); break;
-    case 'i': case 'I': sendToHost('import'); break;
-    case 'p': case 'P': sendToHost('playhead'); break;
-    case 'd': case 'D': if (S.current && S.current.kind === 'online') downloadItem(S.current); break;
-    case 'Escape': if (!$('#keysPop').hidden) toggleKeys(false, true); else audio.pause(); break;
-    case '?': toggleKeys(undefined, true); break;
-  }
+  if (e.target.matches('input, textarea, select') || $('#settings').open) return;
+  const combo = comboFromEvent(e); if (!combo) return;
+  if (combo === 'Escape') { if (!$('#keysPop').hidden) toggleKeys(false, true); else audio.pause(); return; }
+  if (combo === 'Enter' && e.target.closest('button, a, [role="button"]')) return; // a focused button: Enter presses it
+  if (FIXED_KEYS[combo]) { e.preventDefault(); FIXED_KEYS[combo](); return; }
+  let act = KEY_BY_COMBO.get(combo), extend = false;
+  if (!act && combo.startsWith('Shift ')) { const a = KEY_BY_COMBO.get(combo.slice(6)); if (a === 'next' || a === 'prev') { act = a; extend = true; } }
+  if (!act) return;
+  e.preventDefault();
+  KEY_RUN[act](extend);
 });
+
+// Hover texts and lists that name keys follow the shortcuts.
+function refreshKeyHints() {
+  $('#playBtn').title = `Play / pause${kh('playPause')}`;
+  $('#restartBtn').title = `Play from the start${kh('restart')}`;
+  $('#keysBtn').title = `Keyboard shortcuts${kh('shortcuts')}`;
+  const kb = $('#keysBtn kbd'); kb.textContent = keyLabel(KEYS.shortcuts); kb.hidden = !KEYS.shortcuts;
+  const sk = $('.search kbd'); sk.textContent = keyLabel(KEYS.search); sk.hidden = !KEYS.search;
+  setSideTitle(); toggleTitles(); renderKeysPop();
+  applyHost(); // Import / Playhead hover texts
+  renderRows();
+}
+function renderKeysPop() {
+  const row = (acts, what) => (acts.some((a) => KEYS[a]) ? `<dt>${acts.map(kbd).filter(Boolean).join(' ')}</dt><dd>${what}</dd>` : '');
+  $('#keysPop').innerHTML = `<dl>${[
+    row(['playPause'], 'Play or pause'), row(['restart'], 'Play from the start'), row(['prev', 'next'], 'Previous / next sound'),
+    row(['back', 'forward'], `Back / forward ${fmtStep(stepSmall())}`), row(['backBig', 'forwardBig'], `Back / forward ${fmtStep(stepBig())}`),
+    row(['volDown', 'volUp'], 'Volume down / up'), row(['search'], 'Search'), row(['sidebar'], 'Collapse / expand the sidebar'),
+    row(['fav'], 'Favorite'), row(['rename'], 'Rename (Library)'), row(['tags'], 'Tags (Library)'), row(['loop'], 'Loop'),
+    row(['download'], 'Save an online sound'), row(['import'], 'Import into your editor'), row(['playhead'], 'Place at the playhead'),
+  ].join('')}<dt>Drag a row</dt><dd>Drop it on your editor's timeline</dd></dl><button type="button" class="linkish keys-edit" data-open-shortcuts>Change shortcuts…</button>`;
+}
+$('#keysPop').addEventListener('click', (e) => { if (e.target.closest('[data-open-shortcuts]')) { toggleKeys(false, true); openSettings({ tab: 'shortcuts' }); } });
 
 // Background updates from main
 api.on('window:fullscreen', (on) => document.body.classList.toggle('fullscreen', !!on));
@@ -2316,7 +2504,11 @@ api.on('library:meta', (batch) => {
 async function startApp() {
   const cfg = await api.getConfig();
   S.settings = cfg.settings;
-  if (cfg.donateUrl) { $('#donateBtn').hidden = false; $('#donateBtn').onclick = () => api.openUrl(cfg.donateUrl); }
+  loadKeys();
+  // Donate (Settings, bottom left): "Coming soon" until a donation link is set in package.json (funding).
+  const donate = $('#donateBtn');
+  if (cfg.donateUrl) { donate.classList.remove('soon'); donate.removeAttribute('aria-disabled'); donate.title = 'Support Soundbox'; donate.onclick = () => api.openUrl(cfg.donateUrl); }
+  else donate.onclick = (e) => e.preventDefault();
   S.folders = cfg.folders;
   S.favorites = new Set(cfg.favorites);
   S.platform = cfg.platform;
@@ -2343,6 +2535,7 @@ async function startApp() {
   renderTree();
   setTab('library');
   updatePlayerButtons();
+  refreshKeyHints();
   rescan(); // pick up changes since last launch
   checkForUpdate();
 }

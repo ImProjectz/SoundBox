@@ -13,6 +13,9 @@
 
 ## 1.2.2
 
+- **Settings has tabs:** General, Sources & keys, Editors, Shortcuts and Credits. Cancel and Save stay at the bottom while you scroll.
+- **Change any keyboard shortcut** in Settings → Shortcuts: click it and press the new key. Soundbox tells you when a key is already taken, and *Reset all* brings the defaults back. You can also set how far the arrow keys move through a sound (1 s and 5 s to start with), and there are new **Volume down / up** keys (`-` and `=`).
+- **A guide to crediting sounds** (Settings → Credits, or ⋯ → How to credit sounds): what each licence asks, what a good credit line looks like, and each library's own rules, with links to donate to the ones that accept donations.
 - **Online favorites show up in your Library.** Sounds you star on the Online tab are listed under *Favorites* in the Library, with a download button where the folder button usually is. Download one and it becomes an ordinary library file that stays a favorite.
 - **Much smaller downloads.** Macs now get their own download per chip, Apple Silicon (103 MB) or Intel (110 MB), instead of one 192 MB file for both. The website picks the right one when your browser can tell, and the *Update* button downloads the right one straight away. Windows is smaller too (84 MB), and Soundbox no longer carries interface translations for 50+ languages it doesn't use.
 

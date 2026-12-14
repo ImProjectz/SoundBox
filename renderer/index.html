@@ -119,23 +119,7 @@
     </div>
     <div id="empty" class="empty" hidden></div>
     <div class="statusbar"><span id="status"></span><button type="button" class="linkish keys-btn" id="keysBtn" title="Keyboard shortcuts (?)">Keyboard shortcuts <kbd>?</kbd></button></div>
-    <div class="keys-pop" id="keysPop" hidden>
-      <dl>
-        <dt><kbd>Space</kbd></dt><dd>Play or pause</dd>
-        <dt><kbd>Enter</kbd></dt><dd>Play from the start</dd>
-        <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Previous / next sound</dd>
-        <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Nudge 1 s (with Shift: 5 s)</dd>
-        <dt><kbd>/</kbd></dt><dd>Search</dd>
-        <dt><kbd class="mod-key">⌘</kbd> <kbd>\</kbd></dt><dd>Collapse / expand the sidebar</dd>
-        <dt><kbd>F</kbd></dt><dd>Favorite</dd>
-        <dt><kbd>F2</kbd></dt><dd>Rename (Library)</dd>
-        <dt><kbd>T</kbd></dt><dd>Tags (Library)</dd>
-        <dt><kbd>L</kbd></dt><dd>Loop</dd>
-        <dt><kbd>I</kbd></dt><dd>Import into your editor</dd>
-        <dt><kbd>P</kbd></dt><dd>Place at the playhead</dd>
-        <dt>Drag a row</dt><dd>Drop it on your editor's timeline</dd>
-      </dl>
-    </div>
+    <div class="keys-pop" id="keysPop" hidden></div>
   </main>
 
   <footer class="player">
@@ -186,6 +170,7 @@
         <button data-act="download">Download</button>
         <button data-act="reveal" class="reveal-label">Show in folder</button>
         <button data-act="credit">Copy attribution</button>
+        <button data-act="howto">How to credit sounds…</button>
         <button data-act="page">Open source page</button>
         <button data-act="fav">Toggle favorite</button>
       </div>
@@ -193,7 +178,7 @@
   </footer>
 </div>
 
-<dialog id="settings">
+<dialog id="settings" aria-labelledby="setTitle">
   <div class="unsaved" id="unsaved" hidden role="alertdialog" aria-labelledby="unsavedTitle">
     <div class="unsaved-box">
       <h3 id="unsavedTitle">Close without saving?</h3>
@@ -205,72 +190,152 @@
       </div>
     </div>
   </div>
-  <form method="dialog" id="settingsForm">
-    <h2>Settings</h2>
-    <fieldset>
-      <legend>Online sources</legend>
-      <div class="src-status-row"><span>Openverse <small class="muted">(no key needed: brings Wikimedia Commons, and Freesound and Jamendo until you add their keys)</small></span><span class="src-status" data-src="openverse"></span></div>
-      <div class="src-status-row"><span>Internet Archive <small class="muted">(no key needed)</small></span><span class="src-status" data-src="internetarchive"></span></div>
-      <div class="src-status-row"><span>NASA <small class="muted">(no key needed)</small></span><span class="src-status" data-src="nasa"></span></div>
-      <label>Freesound API key <span class="src-status" data-src="freesound"></span>
-        <input name="freesoundKey" type="password" autocomplete="off" placeholder="Paste key" />
-        <small>Free — <a href="#" data-url="https://freesound.org/apiv2/apply">freesound.org/apiv2/apply</a>. Downloads are HQ MP3 previews.</small>
-      </label>
-      <label>Jamendo client ID <span class="src-status" data-src="jamendo"></span>
-        <input name="jamendoClientId" type="password" autocomplete="off" placeholder="Paste client ID" />
-        <small>Free — <a href="#" data-url="https://devportal.jamendo.com/">devportal.jamendo.com</a>. Royalty-free CC music.</small>
-      </label>
-      <label>Europeana API key <span class="src-status" data-src="europeana"></span>
-        <input name="europeanaKey" type="password" autocomplete="off" placeholder="Paste key" />
-        <small>Free — <a href="#" data-url="https://pro.europeana.eu/page/get-api">pro.europeana.eu/page/get-api</a>. Cultural-heritage sound archives; only reusable licences are shown.</small>
-      </label>
-      <label>xeno-canto API key <span class="src-status" data-src="xenocanto"></span>
-        <input name="xenocantoKey" type="password" autocomplete="off" placeholder="Paste key" />
-        <small>Free — sign up at <a href="#" data-url="https://xeno-canto.org/account">xeno-canto.org</a>, your key is on the Account page. Wildlife recordings; most are <b>non-commercial</b>.</small>
-      </label>
-    </fieldset>
-    <fieldset>
-      <legend>Files</legend>
-      <label>Download folder
-        <div class="inrow"><input name="downloadDir" readonly /><button type="button" class="btn" id="pickDl">Browse…</button></div>
-      </label>
-    </fieldset>
-    <fieldset>
-      <legend>Editing software</legend>
-      <small class="muted">Choose your editor with the button at the bottom left. Drag and drop works with every editor.</small>
-      <label class="check"><input type="checkbox" name="showTimecode" /> Show timecode in the player</label>
-      <label>Timecode frame rate
-        <select name="fps">
-          <option value="23.976">23.976 fps</option>
-          <option value="24">24 fps</option>
-          <option value="25">25 fps</option>
-          <option value="29.97df">29.97 fps drop-frame</option>
-          <option value="29.97">29.97 fps non-drop</option>
-          <option value="30">30 fps</option>
-          <option value="50">50 fps</option>
-          <option value="59.94df">59.94 fps drop-frame</option>
-          <option value="59.94">59.94 fps non-drop</option>
-          <option value="60">60 fps</option>
-        </select>
-        <small>Match your timeline, so the timecode in the player reads the same as in your editor.</small>
-      </label>
-      <label>Bin / event name for imports <input name="resolveBin" />
-        <small>Where imported sounds go: a bin in Resolve and Premiere, an event in Final Cut Pro.</small></label>
-      <div class="host-setting">
-        <div><b>Premiere Pro panel</b> <span class="src-status" id="premiereStatus"></span>
-          <small>Lets Soundbox import into Premiere and place sounds at the playhead. Installs a small panel; then restart Premiere and open Window → Extensions → Soundbox.</small></div>
-        <button type="button" class="btn" id="installPremiere">Install Premiere panel</button>
-      </div>
-      <label>Python executable (DaVinci Resolve)
-        <input name="pythonPath" placeholder="python3 (macOS/Linux) or python (Windows)" />
-        <small>Only for the Import / Playhead buttons, which need Resolve <b>Studio</b> with
-          Preferences → System → General → External scripting = <b>Local</b>. Drag &amp; drop works in every version.</small>
-      </label>
-      <label class="check"><input type="checkbox" name="alwaysOnTop" /> Keep window on top of your editor</label>
-    </fieldset>
-    <menu>
-      <button type="button" class="btn donate" id="donateBtn" title="Soundbox is free and open source. Support its development" hidden>
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 20.5l-1.3-1.2C6 15.1 3 12.4 3 8.9 3 6.1 5.2 4 8 4c1.6 0 3.1.7 4 1.9C12.9 4.7 14.4 4 16 4c2.8 0 5 2.1 5 4.9 0 3.5-3 6.2-7.7 10.4z"/></svg>
+  <form method="dialog" id="settingsForm" novalidate>
+    <header class="set-head">
+      <h2 id="setTitle">Settings</h2>
+      <nav class="set-tabs" role="tablist" aria-label="Settings sections">
+        <button type="button" role="tab" id="tab-general" data-pane="general" aria-selected="true" aria-controls="pane-general">General</button>
+        <button type="button" role="tab" id="tab-sources" data-pane="sources" aria-selected="false" aria-controls="pane-sources" tabindex="-1">Sources &amp; keys</button>
+        <button type="button" role="tab" id="tab-editors" data-pane="editors" aria-selected="false" aria-controls="pane-editors" tabindex="-1">Editors</button>
+        <button type="button" role="tab" id="tab-shortcuts" data-pane="shortcuts" aria-selected="false" aria-controls="pane-shortcuts" tabindex="-1">Shortcuts</button>
+        <button type="button" role="tab" id="tab-credits" data-pane="credits" aria-selected="false" aria-controls="pane-credits" tabindex="-1">Credits</button>
+      </nav>
+    </header>
+    <div class="set-body" id="setBody">
+      <section class="set-pane" id="pane-general" data-pane="general" role="tabpanel" aria-labelledby="tab-general">
+        <fieldset>
+          <legend>Files</legend>
+          <label>Download folder
+            <div class="inrow"><input name="downloadDir" readonly /><button type="button" class="btn" id="pickDl">Browse…</button></div>
+            <small>Online sounds you save go here, each with a <code>.license.txt</code>, and a <code>CREDITS.txt</code> lists them all.</small>
+          </label>
+        </fieldset>
+        <fieldset>
+          <legend>Player</legend>
+          <label class="check"><input type="checkbox" name="showTimecode" /> Show timecode in the player</label>
+          <label>Timecode frame rate
+            <select name="fps">
+              <option value="23.976">23.976 fps</option>
+              <option value="24">24 fps</option>
+              <option value="25">25 fps</option>
+              <option value="29.97df">29.97 fps drop-frame</option>
+              <option value="29.97">29.97 fps non-drop</option>
+              <option value="30">30 fps</option>
+              <option value="50">50 fps</option>
+              <option value="59.94df">59.94 fps drop-frame</option>
+              <option value="59.94">59.94 fps non-drop</option>
+              <option value="60">60 fps</option>
+            </select>
+            <small>Match your timeline, so the timecode in the player reads the same as in your editor.</small>
+          </label>
+        </fieldset>
+        <fieldset>
+          <legend>Window</legend>
+          <label class="check"><input type="checkbox" name="alwaysOnTop" /> Keep window on top of your editor</label>
+        </fieldset>
+      </section>
+
+      <section class="set-pane" id="pane-sources" data-pane="sources" role="tabpanel" aria-labelledby="tab-sources" hidden>
+        <fieldset>
+          <legend>Online sources</legend>
+          <div class="src-status-row"><span>Openverse <small class="muted">(no key needed: brings Wikimedia Commons, and Freesound and Jamendo until you add their keys)</small></span><span class="src-status" data-src="openverse"></span></div>
+          <div class="src-status-row"><span>Internet Archive <small class="muted">(no key needed)</small></span><span class="src-status" data-src="internetarchive"></span></div>
+          <div class="src-status-row"><span>NASA <small class="muted">(no key needed)</small></span><span class="src-status" data-src="nasa"></span></div>
+          <label>Freesound API key <span class="src-status" data-src="freesound"></span>
+            <input name="freesoundKey" type="password" autocomplete="off" placeholder="Paste key" />
+            <small>Free — <a href="#" data-url="https://freesound.org/apiv2/apply">freesound.org/apiv2/apply</a>. Downloads are HQ MP3 previews.</small>
+          </label>
+          <label>Jamendo client ID <span class="src-status" data-src="jamendo"></span>
+            <input name="jamendoClientId" type="password" autocomplete="off" placeholder="Paste client ID" />
+            <small>Free — <a href="#" data-url="https://devportal.jamendo.com/">devportal.jamendo.com</a>. Royalty-free CC music.</small>
+          </label>
+          <label>Europeana API key <span class="src-status" data-src="europeana"></span>
+            <input name="europeanaKey" type="password" autocomplete="off" placeholder="Paste key" />
+            <small>Free — <a href="#" data-url="https://pro.europeana.eu/page/get-api">pro.europeana.eu/page/get-api</a>. Cultural-heritage sound archives; only reusable licences are shown.</small>
+          </label>
+          <label>xeno-canto API key <span class="src-status" data-src="xenocanto"></span>
+            <input name="xenocantoKey" type="password" autocomplete="off" placeholder="Paste key" />
+            <small>Free — sign up at <a href="#" data-url="https://xeno-canto.org/account">xeno-canto.org</a>, your key is on the Account page. Wildlife recordings; most are <b>non-commercial</b>.</small>
+          </label>
+        </fieldset>
+        <p class="set-note">Keys are stored only on this computer and sent only to the library they belong to.</p>
+      </section>
+
+      <section class="set-pane" id="pane-editors" data-pane="editors" role="tabpanel" aria-labelledby="tab-editors" hidden>
+        <fieldset>
+          <legend>Editing software</legend>
+          <small class="muted">Choose your editor with the button at the bottom right, next to Drag. Drag and drop works with every editor.</small>
+          <label>Bin / event name for imports <input name="resolveBin" />
+            <small>Where imported sounds go: a bin in Resolve and Premiere, an event in Final Cut Pro.</small></label>
+          <div class="host-setting">
+            <div><b>Premiere Pro panel</b> <span class="src-status" id="premiereStatus"></span>
+              <small>Lets Soundbox import into Premiere and place sounds at the playhead. Installs a small panel; then restart Premiere and open Window → Extensions → Soundbox.</small></div>
+            <button type="button" class="btn" id="installPremiere">Install Premiere panel</button>
+          </div>
+          <label>Python executable (DaVinci Resolve)
+            <input name="pythonPath" placeholder="python3 (macOS/Linux) or python (Windows)" />
+            <small>Only for the Import / Playhead buttons, which need Resolve <b>Studio</b> with
+              Preferences → System → General → External scripting = <b>Local</b>. Drag &amp; drop works in every version.</small>
+          </label>
+        </fieldset>
+      </section>
+
+      <section class="set-pane" id="pane-shortcuts" data-pane="shortcuts" role="tabpanel" aria-labelledby="tab-shortcuts" hidden>
+        <fieldset>
+          <legend>Moving through a sound</legend>
+          <div class="set-steps">
+            <label class="set-row"><span class="grow">Small step <small id="stepKeys"></small></span><input name="nudge" type="number" min="0.05" max="60" step="any" inputmode="decimal" /><span class="unit">seconds</span></label>
+            <label class="set-row"><span class="grow">Big step <small id="bigStepKeys"></small></span><input name="nudgeBig" type="number" min="0.1" max="300" step="any" inputmode="decimal" /><span class="unit">seconds</span></label>
+            <label class="set-row"><span class="grow">Volume step <small id="volStepKeys"></small></span><input name="volStep" type="number" min="1" max="50" step="1" inputmode="numeric" /><span class="unit">%</span></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Keyboard shortcuts</legend>
+          <div class="khead"><p class="kmsg" id="kmsg" aria-live="polite">Click a shortcut, then press the key you want. Backspace removes it, Esc cancels.</p><button type="button" class="btn kreset-all" id="keysResetAll" title="Every shortcut and step back to how Soundbox came">Reset all</button></div>
+          <div id="keyList"></div>
+          <p class="kfixed" id="keyFixed"></p>
+        </fieldset>
+      </section>
+
+      <section class="set-pane doc" id="pane-credits" data-pane="credits" role="tabpanel" aria-labelledby="tab-credits" hidden>
+        <h3>Crediting the sounds you use</h3>
+        <p>Most free sounds come with a Creative Commons licence. It lets you use them for free, as long as you do what the licence asks. Soundbox shows the licence next to every result, in colour:</p>
+        <div class="lic-legend">
+          <div><span><span class="lchip ok">CC0</span> <span class="lchip ok">Public domain</span></span><span>No credit needed (it's still a nice thing to do). Use it anywhere.</span></div>
+          <div><span><span class="lchip by">CC BY</span></span><span>Credit the creator.</span></div>
+          <div><span><span class="lchip by">CC BY-SA</span></span><span>Credit the creator. If you share a changed version of the sound itself, share it under the same licence.</span></div>
+          <div><span><span class="lchip warn">CC BY-ND</span></span><span>Credit the creator, and use the sound as it is: no edits or effects.</span></div>
+          <div><span><span class="lchip nc">CC BY-NC</span></span><span>Credit the creator, and no commercial use: not in ads, paid client work or monetised videos.</span></div>
+        </div>
+        <h4>A good credit line</h4>
+        <p>Name the <b>title</b>, the <b>author</b>, the <b>source</b> and the <b>licence</b>, with links where you can:</p>
+        <pre class="credit-ex">"Rain on Window" by klankbeeld (freesound.org/s/123456) is licensed under CC BY 4.0.</pre>
+        <p>Put it where people will find it: in the video description, in the end credits, or in your notes to a client. When you use several sounds, list them together.</p>
+        <h4>Soundbox does most of the work</h4>
+        <ul>
+          <li><b>Copy attribution</b> (in the ⋯ menu, or right-click an online sound) puts a ready-made credit line on your clipboard.</li>
+          <li>Every sound you save gets a <code>.license.txt</code> next to it, and <code>CREDITS.txt</code> in your download folder collects all the credit lines.</li>
+          <li><b>Commercial-safe</b>, above the online results, hides sounds you can't use in paid work.</li>
+        </ul>
+        <p class="set-note">This is a summary, not legal advice. The licence on the sound's own page is what counts. <a href="#" data-url="https://wiki.creativecommons.org/Best_practices_for_attribution">Creative Commons explains attribution in more detail.</a></p>
+        <h3 class="doc-gap">The libraries</h3>
+        <p>They're free because people and organisations keep them running. If one helps your work, consider giving something back.</p>
+        <div class="src-cards">
+          <div class="src-card"><h5>Freesound</h5><p>A huge collaborative library of sound effects and field recordings, run by the Music Technology Group of Universitat Pompeu Fabra in Barcelona.</p><p><b>Credit:</b> the sound's name, the uploader's username and the link to the sound, plus the licence.</p><div class="src-acts"><a href="#" class="btn" data-url="https://freesound.org"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>freesound.org</a><a href="#" class="btn give" data-url="https://freesound.org/donations/donate"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 20.5l-1.3-1.2C6 15.1 3 12.4 3 8.9 3 6.1 5.2 4 8 4c1.6 0 3.1.7 4 1.9C12.9 4.7 14.4 4 16 4c2.8 0 5 2.1 5 4.9 0 3.5-3 6.2-7.7 10.4z"/></svg>Donate</a></div></div>
+          <div class="src-card"><h5>Jamendo</h5><p>Independent music shared by its artists under Creative Commons licences.</p><p><b>Credit:</b> the track, the artist and the licence. Many tracks are non-commercial: for paid work, Jamendo Licensing sells commercial licences, which also pays the artist.</p><div class="src-acts"><a href="#" class="btn" data-url="https://www.jamendo.com"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>jamendo.com</a><a href="#" class="btn" data-url="https://licensing.jamendo.com"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>Commercial licences</a></div></div>
+          <div class="src-card"><h5>Wikimedia Commons</h5><p>Free media collected by the Wikimedia community, the people behind Wikipedia.</p><p><b>Credit:</b> the author, "via Wikimedia Commons", and the licence shown on the file's page.</p><div class="src-acts"><a href="#" class="btn" data-url="https://commons.wikimedia.org"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>commons.wikimedia.org</a><a href="#" class="btn give" data-url="https://donate.wikimedia.org"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 20.5l-1.3-1.2C6 15.1 3 12.4 3 8.9 3 6.1 5.2 4 8 4c1.6 0 3.1.7 4 1.9C12.9 4.7 14.4 4 16 4c2.8 0 5 2.1 5 4.9 0 3.5-3 6.2-7.7 10.4z"/></svg>Donate</a></div></div>
+          <div class="src-card"><h5>Internet Archive</h5><p>A non-profit library of millions of free recordings, from field recordings to old radio.</p><p><b>Credit:</b> licences differ per item, from public domain to non-commercial, so check the item's page; credit the creator and the Internet Archive.</p><div class="src-acts"><a href="#" class="btn" data-url="https://archive.org"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>archive.org</a><a href="#" class="btn give" data-url="https://archive.org/donate"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 20.5l-1.3-1.2C6 15.1 3 12.4 3 8.9 3 6.1 5.2 4 8 4c1.6 0 3.1.7 4 1.9C12.9 4.7 14.4 4 16 4c2.8 0 5 2.1 5 4.9 0 3.5-3 6.2-7.7 10.4z"/></svg>Donate</a></div></div>
+          <div class="src-card"><h5>NASA</h5><p>Mission audio and space sounds from NASA's media library.</p><p><b>Credit:</b> "Courtesy NASA". NASA media is generally not subject to copyright in the United States, but don't use NASA logos or suggest NASA endorses your work.</p><div class="src-acts"><a href="#" class="btn" data-url="https://images.nasa.gov"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>images.nasa.gov</a><a href="#" class="btn" data-url="https://www.nasa.gov/nasa-brand-center/images-and-media/"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>Media guidelines</a></div></div>
+          <div class="src-card"><h5>Europeana</h5><p>Sound archives from Europe's museums, libraries and archives. Soundbox only shows recordings you're allowed to reuse.</p><p><b>Credit:</b> the institution that holds the recording (shown as the source) and the licence or rights statement.</p><div class="src-acts"><a href="#" class="btn" data-url="https://www.europeana.eu"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>europeana.eu</a></div></div>
+          <div class="src-card"><h5>xeno-canto</h5><p>Bird and wildlife recordings shared by recordists all over the world.</p><p><b>Credit:</b> the recordist, the XC number (for example XC123456) and the licence. Most recordings are non-commercial.</p><div class="src-acts"><a href="#" class="btn" data-url="https://xeno-canto.org"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>xeno-canto.org</a><a href="#" class="btn give" data-url="https://xeno-canto.org/donate"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 20.5l-1.3-1.2C6 15.1 3 12.4 3 8.9 3 6.1 5.2 4 8 4c1.6 0 3.1.7 4 1.9C12.9 4.7 14.4 4 16 4c2.8 0 5 2.1 5 4.9 0 3.5-3 6.2-7.7 10.4z"/></svg>Donate</a></div></div>
+          <div class="src-card"><h5>Openverse</h5><p>Searches openly licensed media on many sites at once. Soundbox uses it to reach Wikimedia Commons, and Freesound and Jamendo when you have no key for them.</p><p><b>Credit:</b> not Openverse itself: credit the original creator and site, as above.</p><div class="src-acts"><a href="#" class="btn" data-url="https://openverse.org"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>openverse.org</a></div></div>
+          <div class="src-card"><h5>Creative Commons</h5><p>The non-profit behind the CC licences that make most of these sounds free to use.</p><p><b>Credit:</b> nothing needed, but their attribution guide explains it all.</p><div class="src-acts"><a href="#" class="btn" data-url="https://wiki.creativecommons.org/Best_practices_for_attribution"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>Attribution guide</a><a href="#" class="btn give" data-url="https://creativecommons.org/support-cc/"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 20.5l-1.3-1.2C6 15.1 3 12.4 3 8.9 3 6.1 5.2 4 8 4c1.6 0 3.1.7 4 1.9C12.9 4.7 14.4 4 16 4c2.8 0 5 2.1 5 4.9 0 3.5-3 6.2-7.7 10.4z"/></svg>Donate</a></div></div>
+        </div>
+      </section>
+    </div>
+    <menu class="set-foot">
+      <button type="button" class="btn donate soon" id="donateBtn" aria-disabled="true" title="Coming soon">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 20.5l-1.3-1.2C6 15.1 3 12.4 3 8.9 3 6.1 5.2 4 8 4c1.6 0 3.1.7 4 1.9C12.9 4.7 14.4 4 16 4c2.8 0 5 2.1 5 4.9 0 3.5-3 6.2-7.7 10.4z"/></svg>
         Donate
       </button>
       <button value="cancel" class="btn">Cancel</button>

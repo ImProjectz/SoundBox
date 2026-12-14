@@ -148,9 +148,13 @@ The bin / event name can be changed in Settings. Resolve's free version doesn't 
 
 The player shows the whole sound as one waveform (left and right merged), with the position at the top left and the length at the top right, in minutes, seconds and milliseconds (*0:02.135*, *0:30.000*), plus left/right level meters. Underneath, in the bottom corners, the same as timecode at your timeline's frame rate (23.976 to 60 fps, including 29.97 and 59.94 drop-frame). Turn it off or pick the frame rate in Settings → Editing software.
 
-Tip: turn on **Keep window on top** in Settings to float the browser over your editor.
+Tip: turn on **Keep window on top** in Settings → General to float the browser over your editor.
+
+**Settings → Credits** explains how to credit the sounds you use, per library, with links to support each one.
 
 ## Keyboard
+
+These are the defaults. Change any of them in **Settings → Shortcuts**, along with how far the arrow keys move through a sound and how much `-` / `=` change the volume.
 
 | Key | Action |
 |---|---|
@@ -166,7 +170,8 @@ Tip: turn on **Keep window on top** in Settings to float the browser over your e
 | Click in a waveform (in a row or at the bottom) | Play from that point |
 | ▶ next to a row's waveform | Play that sound (on the sound that's playing it shows ⏮: back to the start) |
 | Right-click a sound | Show in Finder, play, favorite, save, copy attribution, send to your editor |
-| `← →` (Shift = 5 s) | Scrub 1 s |
+| `← →` (Shift = 5 s) | Back / forward 1 s (both steps can be changed) |
+| `-` · `=` | Volume down · up |
 | `F` · `L` · `D` | Favorite · Loop · Download |
 | `I` · `P` | Import to media pool · Place at playhead |
 | `Ctrl/⌘+1 / 2` | Library / Online tab |
