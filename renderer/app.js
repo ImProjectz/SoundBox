@@ -1628,11 +1628,15 @@ function renderDlTree() {
   const f = $('#settingsForm'), mode = f.elements.dlFolders.value, t = editorTemplate();
   const ex = [NAME_EXAMPLE, { ...NAME_EXAMPLE, title: 'Morning Light', creator: 'Tidal Room', library: 'Jamendo', category: 'Lo-fi & Chill', licence: 'CC BY-SA 4.0', length: '1m35s', number: 'jamendo_98765' }];
   const file = (v) => `${esc(nameFromTemplate(t, v) || v.title)}.mp3`;
-  const root = `<b>${esc(baseName(f.elements.downloadDir.value || 'Soundbox Downloads'))}/</b>`;
-  const lines = mode === 'none'
-    ? [root, `├─ ${file(ex[0])}`, `├─ ${file(ex[1])}`, '└─ CREDITS.txt']
-    : [root, ...ex.flatMap((v) => [`├─ <i>${esc(mode === 'category' ? v.category : v.library)}/</i>`, `│  └─ ${file(v)}`]), '└─ CREDITS.txt'];
-  $('#dlTree').innerHTML = lines.join('\n');
+  const FOLDER = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2h8.8A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
+  const AUDIO = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 12h1M8 8v8M12 5v14M16 8v8M20 11v2"/></svg>';
+  const TEXT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M9 12h6M9 16h6" stroke-linecap="round"/></svg>';
+  const row = (depth, kind, label) => `<li class="dt-${kind}" style="--d:${depth}"><span class="dt-ic">${kind === 'dir' || kind === 'root' ? FOLDER : kind === 'txt' ? TEXT : AUDIO}</span><span class="dt-name">${label}</span></li>`;
+  const rows = [row(0, 'root', esc(baseName(f.elements.downloadDir.value || 'Soundbox Downloads')))];
+  if (mode === 'none') ex.forEach((v) => rows.push(row(1, 'file', file(v))));
+  else ex.forEach((v) => rows.push(row(1, 'dir', esc(mode === 'category' ? v.category : v.library)), row(2, 'file', file(v))));
+  rows.push(row(1, 'txt', 'CREDITS.txt'));
+  $('#dlTree').innerHTML = rows.join('');
 }
 $('#settingsForm').elements.dlFolders.addEventListener('change', renderDlTree);
 function setNameTemplate(tpl) { $('#nameEditor').innerHTML = esc(tpl).replace(/\{(\w+)\}/g, (m, k) => (NAME_TOKENS[k] ? tokChip(k) : m)); syncName(); }

@@ -1158,7 +1158,11 @@ dialog .nb-sep select { width: auto; padding: 3px 6px; font-size: 12px; }
 .nb-reset { margin-left: 8px; }
 /* "Sort them into": what the download folder will look like */
 .dl-tree-wrap { display: flex; flex-direction: column; gap: 5px; }
-.dl-tree { margin: 0; padding: 8px 10px; min-height: 100%; border: 1px dashed var(--line-2); border-radius: 6px; background: var(--bg);
-  font: 11.5px/1.55 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: var(--muted); white-space: pre; overflow-x: auto; }
-.dl-tree b { color: var(--text); font-weight: 600; }
-.dl-tree i { font-style: normal; color: var(--accent-2); }
+/* the download folder example: a small file browser */
+.dl-tree { list-style: none; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 12.5px; color: var(--text); overflow-x: auto; }
+.dl-tree li { position: relative; display: flex; align-items: center; gap: 7px; height: 26px; padding-left: calc(6px + var(--d) * 20px); padding-right: 8px; border-radius: 5px; white-space: nowrap; }
+.dl-tree li:not(.dt-root)::before { content: ''; position: absolute; left: calc(13px + (var(--d) - 1) * 20px); top: 0; bottom: 50%; width: 9px; border-left: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); border-bottom-left-radius: 4px; }
+.dl-tree .dt-ic { display: inline-flex; flex: none; color: var(--dim); }
+.dl-tree .dt-root .dt-ic, .dl-tree .dt-dir .dt-ic { color: var(--accent); }
+.dl-tree .dt-root .dt-name { font-weight: 600; }
+.dl-tree .dt-file .dt-name, .dl-tree .dt-txt .dt-name { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
