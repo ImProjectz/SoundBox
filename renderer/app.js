@@ -1874,6 +1874,17 @@ $('#exportSettings').addEventListener('click', async () => {
   const p = await api.exportSettings();
   if (p) toast(`Settings exported to ${baseName(p)}. It holds your API keys: keep it to yourself.`, 'ok');
 });
+// Settings → General → Storage
+const fmtBytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : n >= 1e3 ? `${Math.round(n / 1e3)} kB` : `${n} bytes`);
+async function showCacheSize() { const n = await api.cacheSize().catch(() => null); $('#cacheInfo').textContent = n == null ? 'Temporary files' : `Temporary files: ${fmtBytes(n)}`; }
+$('#clearCache').addEventListener('click', async () => {
+  const b = $('#clearCache'); b.disabled = true;
+  const n = await api.clearCache().catch(() => null);
+  b.disabled = false;
+  $('#cacheInfo').textContent = `Temporary files: ${fmtBytes(n || 0)}`;
+  toast('Temporary files cleared', 'ok');
+});
+$('#settingsBtn').addEventListener('click', () => showCacheSize());
 $('#importSettings').addEventListener('click', async () => {
   const r = await api.importSettings();
   if (!r) return;

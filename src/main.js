@@ -1,5 +1,5 @@
 // Soundbox — main process
-const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, net, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, net, Menu, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
@@ -328,6 +328,11 @@ try { // after the settings-folder migration, which may replace the folder
   try { if (fs.statSync(logFile).size > 512 * 1024) fs.renameSync(logFile, path.join(ud, 'soundbox.old.log')); } catch {}
   log(`Starting Soundbox (Electron ${process.versions.electron}, ${process.platform} ${os.release()} ${process.arch})`);
 } catch {}
+// The built-in web cache: every online preview the player streams and every sound file fetched for
+// its waveform passes through it. Without a limit it grew without end (one user found 142 GB).
+// Capped here; anything bigger left by older versions is cleared at start (see trimCache).
+const CACHE_LIMIT = +process.env.SB_CACHE_LIMIT || 300 * 1024 * 1024; // (SB_CACHE_LIMIT: tests)
+app.commandLine.appendSwitch('disk-cache-size', String(CACHE_LIMIT));
 if (process.env.SB_SAFE_MODE) { app.disableHardwareAcceleration(); log('Graphics acceleration is off (safe mode).'); }
 
 // The app used to be called "Sound Browser for Resolve", and Electron names the settings
@@ -350,6 +355,28 @@ function migrateOldSettings() {
   } catch { /* never block startup over this */ }
 }
 
+// At start: clear a web cache over the limit (older versions had none), and leftovers from
+// updates and Final Cut imports more than a day old.
+async function trimCache() {
+  const ses = session.defaultSession, n = await ses.getCacheSize();
+  if (n > CACHE_LIMIT) { await ses.clearCache(); log(`Cleared the cache (${(n / 1e9).toFixed(1)} GB)`); }
+  const old = Date.now() - 86400e3;
+  const tmp = os.tmpdir();
+  for (const name of await fsp.readdir(tmp).catch(() => [])) {
+    if (!/^soundbox-(update|dmg)-/.test(name)) continue;
+    const p = path.join(tmp, name);
+    try { if ((await fsp.stat(p)).mtimeMs < old) await fsp.rm(p, { recursive: true, force: true }); } catch {}
+  }
+  const fcp = path.join(app.getPath('temp'), 'soundbox');
+  for (const name of await fsp.readdir(fcp).catch(() => [])) {
+    const p = path.join(fcp, name);
+    try { if (name.endsWith('.fcpxml') && (await fsp.stat(p)).mtimeMs < old) await fsp.rm(p, { force: true }); } catch {}
+  }
+}
+// Settings → General → Storage: how big the cache is, and a button to empty it.
+ipcMain.handle('cache:size', () => session.defaultSession.getCacheSize());
+ipcMain.handle('cache:clear', async () => { await session.defaultSession.clearCache(); return session.defaultSession.getCacheSize(); });
+
 // The local connection the Premiere panel talks to: only opened once Premiere is the chosen editor.
 const startPremiereBridge = () => hosts.startPremiereBridge(path.join(app.getPath('userData'), 'premiere-token'));
 
@@ -365,6 +392,7 @@ app.whenReady().then(() => {
   const step = (name, fn) => { try { fn(); } catch (e) { log(`Startup step "${name}" failed:`, e); } };
   step('library index', () => { index = store.loadIndex(); });
   step('waveform cache', loadThumbs);
+  trimCache().catch((e) => log('Cache cleanup failed:', e.message));
   step('online sources', () => online.setFetch(process.env.SB_TEST_FETCH ? require(process.env.SB_TEST_FETCH) : (url, opts) => net.fetch(url, opts)));
   if (store.get().settings.host === 'premiere') step('Premiere connection', startPremiereBridge);
   createWindow();

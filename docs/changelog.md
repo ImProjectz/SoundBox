@@ -13,6 +13,7 @@
 
 ## 1.2.3
 
+- **Soundbox no longer fills up your disk.** Online previews you listened to were kept in a cache with no limit, which could grow to well over 100 GB. It now stays under 300 MB, and anything bigger is cleared the first time you open this version. Settings → General → *Storage* shows how much it uses, with a button to clear it.
 - **Update from inside Soundbox.** When a new version is out, click *Update to …* in the top bar: Soundbox downloads it (you see how far it is), installs it and opens the new version. Your library, favorites and settings stay as they are. If Soundbox can't update itself where it is, for example when it runs straight from the disk image instead of Applications, the installer opens in your browser as before.
 
 ## 1.2.2
