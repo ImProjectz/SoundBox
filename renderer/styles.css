@@ -1124,17 +1124,20 @@ dialog .set-row input[type=number] { width: 84px; text-align: right; }
 body.fav-filters .empty { top: 75px; } /* below the favorites' filter row */
 
 /* Settings → General: file name builder (typed text plus tag chips) */
-.name-build { display: flex; flex-direction: column; gap: 6px; }
+.name-build { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
+dialog fieldset { min-width: 0; } /* a long file name wraps instead of widening the window */
 .nb-label { color: var(--muted); font-size: 12px; }
 .name-editor {
   min-height: 34px; padding: 6px 9px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg);
-  color: var(--text); font-size: 13px; line-height: 22px; outline: 0; white-space: pre-wrap; word-break: break-word; cursor: text; user-select: text;
+  color: var(--text); font-size: 13px; line-height: 22px; outline: 0; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; cursor: text; user-select: text;
+  min-width: 0; max-width: 100%; box-sizing: border-box; overflow-x: hidden; /* long names wrap onto the next line */
 }
 .name-editor:focus { border-color: var(--accent); }
 .ntok { display: inline-block; margin: 0 1px; padding: 0 7px; border-radius: 5px; line-height: 20px; font-size: 12px; font-weight: 600; color: var(--accent-2); background: var(--sel); border: 1px solid var(--sel-line); vertical-align: 1px; user-select: all; }
 .nb-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 12px; color: var(--dim); }
 .ntag { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
-.ntag:hover { border-color: var(--accent); color: var(--accent-2); }
+.ntag:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-2); }
+.ntag:disabled { opacity: .4; cursor: default; }
 .nb-reset { margin-left: auto; font-size: 12px; }
 .nb-preview { color: var(--muted); }
 .nb-preview b { color: var(--text); font-weight: 600; }

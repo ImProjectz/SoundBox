@@ -30,7 +30,7 @@ const defaults = (docs) => ({
     startTab: 'library',      // which tab Soundbox opens on
     uiScale: 1,               // interface size (zoom of the whole window)
     commercialDefault: false, // Commercial-safe switched on at start
-    fileNaming: 'title-creator-id',
+    fileNaming: 'title-creator-library',
     fileTemplate: '',         // file name template for saved sounds, e.g. "{title} - {creator}" (empty: from fileNaming)
     dlFolders: 'category',    // saved sounds: a folder per category (the default), per library, or one folder
     watchFolders: true,       // pick up new sounds in your folders by themselves

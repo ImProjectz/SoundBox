@@ -1564,7 +1564,7 @@ $('#installPremiere').addEventListener('click', async () => {
   toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
 });
 const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin', 'fps', 'theme', 'startTab', 'dlFolders', 'fileTemplate', 'uiScale'];
-const FIELD_DEFAULTS = { uiScale: '1', fps: '24', theme: 'dark', startTab: 'library', dlFolders: 'category', fileTemplate: '{title} - {creator} [{number}]' };
+const FIELD_DEFAULTS = { uiScale: '1', fps: '24', theme: 'dark', startTab: 'library', dlFolders: 'category', fileTemplate: '{title} - {creator} - {library}' };
 const SETTING_CHECKS = { alwaysOnTop: false, showTimecode: true, watchFolders: true, commercialDefault: false }; // checkbox → its default
 function fillSettingsForm() {
   const f = $('#settingsForm');
@@ -1603,7 +1603,7 @@ function openSettings({ instant = false, tab } = {}) {
 // ---------- Settings → General: name the saved files ----------
 // Typed text plus tags (chips); stored as a template like "{title} - {creator}". Same rules as src/main.js.
 const NAME_TOKENS = { title: 'Title', creator: 'Creator', library: 'Library', category: 'Category', licence: 'Licence', length: 'Length', date: 'Date', number: 'Number' };
-const NAME_PRESETS = { 'title-creator-id': '{title} - {creator} [{number}]', 'title-creator': '{title} - {creator}', 'creator-title': '{creator} - {title}', title: '{title}' };
+const NAME_PRESETS = { 'title-creator-library': '{title} - {creator} - {library}', 'title-creator-id': '{title} - {creator} [{number}]', 'title-creator': '{title} - {creator}', 'creator-title': '{creator} - {title}', title: '{title}' };
 const NAME_EXAMPLE = { title: 'Rain on Window', creator: 'klankbeeld', library: 'Freesound', category: 'Ambience & Room Tone', licence: 'CC BY 4.0', length: '24s', date: new Date().toISOString().slice(0, 10), number: 'freesound_123456' };
 const tokChip = (k) => `<span class="ntok" contenteditable="false" data-tok="${k}">${NAME_TOKENS[k]}</span>`;
 function nameFromTemplate(tpl, v) {
@@ -1619,6 +1619,8 @@ function editorTemplate() {
 function syncName() {
   const t = editorTemplate();
   $('#settingsForm').elements.fileTemplate.value = t.trim();
+  // A tag that's already in the name can't be added again.
+  $$('.ntag').forEach((b) => { const used = t.includes(`{${b.dataset.tok}}`); b.disabled = used; b.title = used ? 'Already in the name' : ''; });
   const name = nameFromTemplate(t, NAME_EXAMPLE);
   $('#namePreview').innerHTML = name ? `Example: <b>${esc(name)}.mp3</b>` : 'Example: <b>Rain on Window.mp3</b> (an empty name uses the title)';
   renderDlTree();
@@ -1657,6 +1659,7 @@ $('#nameEditor').addEventListener('blur', () => setNameTemplate(editorTemplate()
 $$('.ntag').forEach((b) => {
   b.addEventListener('mousedown', (e) => e.preventDefault()); // keep the caret in the name
   b.addEventListener('click', () => {
+    if (b.disabled || editorTemplate().includes(`{${b.dataset.tok}}`)) return; // each tag once
     const ed = $('#nameEditor'), sel = getSelection();
     ed.focus();
     let r = sel.rangeCount && ed.contains(sel.anchorNode) ? sel.getRangeAt(0) : null;

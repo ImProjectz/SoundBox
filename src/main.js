@@ -783,8 +783,8 @@ function safeName(s) {
 }
 
 // File names for saved sounds: a template of text and {tags} (Settings → General).
-const NAME_PRESETS = { 'title-creator-id': '{title} - {creator} [{number}]', 'title-creator': '{title} - {creator}', 'creator-title': '{creator} - {title}', title: '{title}' };
-const fileTemplate = (settings) => (settings.fileTemplate && settings.fileTemplate.trim()) || NAME_PRESETS[settings.fileNaming] || NAME_PRESETS['title-creator-id'];
+const NAME_PRESETS = { 'title-creator-library': '{title} - {creator} - {library}', 'title-creator-id': '{title} - {creator} [{number}]', 'title-creator': '{title} - {creator}', 'creator-title': '{creator} - {title}', title: '{title}' };
+const fileTemplate = (settings) => (settings.fileTemplate && settings.fileTemplate.trim()) || NAME_PRESETS[settings.fileNaming] || NAME_PRESETS['title-creator-library'];
 function fileNameFrom(tpl, item) {
   const d = item.duration, cat = item.sbCat && CATEGORIES.find((c) => c.id === item.sbCat);
   const len = d == null ? '' : d >= 60 ? `${Math.floor(d / 60)}m${String(Math.round(d % 60)).padStart(2, '0')}s` : `${Math.round(d)}s`;
