@@ -520,7 +520,7 @@
   const settings = {
     freesoundKey: '', jamendoClientId: '', europeanaKey: '', xenocantoKey: '', downloadDir: '/Sounds/Soundbox Downloads', pythonPath: '', resolveBin: 'Soundbox',
     autoplay: true, volume: 0.8, alwaysOnTop: false, theme: 'system', hideEmptyCats: false, fps: '24', showTimecode: true, host: 'resolve', sources: 'all',
-    startTab: 'library', uiScale: 1, commercialDefault: false, fileNaming: 'title-creator-id', fileTemplate: '', dlFolders: 'library', watchFolders: true,
+    startTab: 'library', uiScale: 1, commercialDefault: false, fileNaming: 'title-creator-id', fileTemplate: '', dlFolders: 'category', watchFolders: true,
   };
   let folders = ROOTS.slice();
   let favorites = ['/Sounds/Pro SFX Library/Whooshes/WHSH_Air_Fast_Pass_01.wav', '/Sounds/Music Beds/Lofi_Bed_Rainy_Afternoon_90bpm.wav', '/Sounds/Pro SFX Library/Impacts/IMPT_Cinematic_Boom_Sub_01.wav'];

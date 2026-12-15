@@ -1564,7 +1564,7 @@ $('#installPremiere').addEventListener('click', async () => {
   toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
 });
 const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin', 'fps', 'theme', 'startTab', 'dlFolders', 'fileTemplate', 'uiScale'];
-const FIELD_DEFAULTS = { uiScale: '1', fps: '24', theme: 'dark', startTab: 'library', dlFolders: 'library', fileTemplate: '{title} - {creator} [{number}]' };
+const FIELD_DEFAULTS = { uiScale: '1', fps: '24', theme: 'dark', startTab: 'library', dlFolders: 'category', fileTemplate: '{title} - {creator} [{number}]' };
 const SETTING_CHECKS = { alwaysOnTop: false, showTimecode: true, watchFolders: true, commercialDefault: false }; // checkbox → its default
 function fillSettingsForm() {
   const f = $('#settingsForm');

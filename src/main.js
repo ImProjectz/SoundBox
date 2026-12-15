@@ -806,7 +806,7 @@ ipcMain.handle('online:download', async (_e, item) => {
   // Settings → General: a folder per library (the default), per category, or everything in one folder.
   const lib = safeName((item.sourceLabel || item.source).replace(/^Openverse · /, ''));
   const catName = item.sbCat && CATEGORIES.find((c) => c.id === item.sbCat);
-  const sub = s.settings.dlFolders === 'none' ? '' : s.settings.dlFolders === 'category' ? safeName(catName ? catName.name : 'Other') : lib;
+  const sub = s.settings.dlFolders === 'none' ? '' : s.settings.dlFolders === 'library' ? lib : safeName(catName ? catName.name : 'Other');
   const dir = path.join(s.settings.downloadDir, sub);
   await fsp.mkdir(dir, { recursive: true });
   const url = item.downloadUrl || item.previewUrl;

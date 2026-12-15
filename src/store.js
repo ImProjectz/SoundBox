@@ -32,7 +32,7 @@ const defaults = (docs) => ({
     commercialDefault: false, // Commercial-safe switched on at start
     fileNaming: 'title-creator-id',
     fileTemplate: '',         // file name template for saved sounds, e.g. "{title} - {creator}" (empty: from fileNaming)
-    dlFolders: 'library',     // saved sounds: a folder per library, per category, or one folder
+    dlFolders: 'category',    // saved sounds: a folder per category (the default), per library, or one folder
     watchFolders: true,       // pick up new sounds in your folders by themselves
   },
 });
