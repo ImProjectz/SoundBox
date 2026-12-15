@@ -1153,8 +1153,10 @@ body.fav-filters .empty { top: 75px; } /* below the favorites' filter row */
 .src-menu.instant, .fmenu.instant, .host-menu.instant, .menu.instant, .keys-pop.instant { transition: none; }
 @media (prefers-reduced-motion: reduce) { .src-menu, .fmenu, .host-menu, .menu, .keys-pop { transition: none; } }
 
-.nb-sep { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 6px !important; margin-left: auto; font-size: 12px !important; color: var(--dim) !important; }
+.nb-sep { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 6px !important; margin-left: 0; font-size: 12px !important; color: var(--dim) !important; }
 dialog .nb-sep select { width: auto; padding: 3px 6px; font-size: 12px; }
+.nb-tags .nb-break { flex-basis: 100%; height: 0; }
+.nb-tags .nb-reset { margin-left: auto; }
 .nb-reset { margin-left: 8px; }
 /* "Sort them into": what the download folder will look like */
 .dl-tree-wrap { display: flex; flex-direction: column; gap: 5px; }
