@@ -169,10 +169,19 @@ async function walk(root, dir, out, onProgress) {
   }
 }
 
+// Is p inside folder root? (Mac and Windows ignore upper/lower case in names.)
+const samePathCase = (p) => (process.platform === 'linux' ? p : p.toLowerCase());
+function isInside(p, root) {
+  const r = path.relative(samePathCase(root), samePathCase(p));
+  return !!r && !r.startsWith('..') && !path.isAbsolute(r);
+}
+// Your folders, plus the downloads folder when it isn't one of them or inside one of them
+// (then it's scanned with that folder: scanning it again listed every download twice).
 function allRoots() {
   const s = store.get();
   const roots = [...s.folders];
-  if (s.settings.downloadDir && !roots.includes(s.settings.downloadDir)) roots.push(s.settings.downloadDir);
+  const dl = s.settings.downloadDir;
+  if (dl && !roots.some((r) => samePathCase(r) === samePathCase(dl) || isInside(dl, r))) roots.push(dl);
   return roots;
 }
 
@@ -185,6 +194,10 @@ async function scanLibrary() {
       send('library:progress', { root, count: out.length });
       await walk(root, root, out, (n) => send('library:progress', { root, count: n }));
     }
+    // A file reached through two of your folders (one inside the other) is listed once.
+    const seen = new Set();
+    const once = out.filter((e) => { const k = samePathCase(e.path); return seen.has(k) ? false : seen.add(k); });
+    out.length = 0; out.push(...once);
     index = new Map(out.map((e) => [e.path, e]));
     store.saveIndex(index);
     for (const k of thumbs.map.keys()) if (!k.startsWith('online:') && !index.has(k)) thumbs.map.delete(k);

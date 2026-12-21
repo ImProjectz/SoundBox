@@ -237,6 +237,14 @@ function prepFile(f) {
   return f;
 }
 
+// In the downloads folder, also when that folder sits inside one of your own folders.
+function isDownloaded(f) {
+  const dl = S.settings.downloadDir;
+  if (!dl) return false;
+  const low = (p) => (S.platform === 'linux' ? p : p.toLowerCase());
+  const d = low(dl).replace(/[\\/]+$/, ''), p = low(f.path);
+  return low(f.root || '') === d || p.startsWith(d + '/') || p.startsWith(d + '\\');
+}
 function setFiles(files) {
   S.files = files.map(prepFile);
   S.byPath = new Map(S.files.map((f) => [f.path, f]));
@@ -258,7 +266,7 @@ function inView(f) {
   if (v.type !== 'cat' && S.libKind !== 'all' && (S.libKind === 'music') !== f.isMusic) return false;
   if (v.type === 'fav') return S.favorites.has(f.path);
   if (v.type === 'tag') return f.utags.includes(v.tag);
-  if (v.type === 'downloads') return f.root === S.settings.downloadDir;
+  if (v.type === 'downloads') return isDownloaded(f);
   if (v.type === 'cat') return f.cats.includes(v.id);
   if (v.type === 'folder') {
     if (f.root !== v.root) return false;
@@ -519,7 +527,7 @@ function renderStatus() {
   $('#status').innerHTML = html;
   $('#cntAll').textContent = S.files.length.toLocaleString();
   $('#cntFav').textContent = (S.files.filter((f) => S.favorites.has(f.path)).length + onlineFavsForLibrary().length).toLocaleString();
-  $('#cntDl').textContent = S.files.filter((f) => f.root === S.settings.downloadDir).length.toLocaleString();
+  $('#cntDl').textContent = S.files.filter(isDownloaded).length.toLocaleString();
 }
 
 // ---------- folder tree ----------

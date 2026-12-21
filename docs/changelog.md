@@ -11,6 +11,10 @@
     - One line per change, written for the people using Soundbox.
 -->
 
+## 1.2.4
+
+- **No more double results in your Library.** When the Soundbox downloads folder sat inside one of your own folders, every downloaded sound was listed twice, once for each folder. Each sound now shows up once, and *Downloaded* still lists what you saved.
+
 ## 1.2.3
 
 - **Soundbox no longer fills up your disk.** Online previews you listened to were kept in a cache with no limit, which could grow to well over 100 GB. It now stays under 300 MB, and anything bigger is cleared the first time you open this version. Settings → General → *Storage* shows how much it uses, with a button to clear it.
