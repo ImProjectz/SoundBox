@@ -157,6 +157,13 @@ Tip: turn on **Keep window on top** in Settings → General to float the browser
 
 In **Settings → General** you can also have Soundbox follow your computer's light / dark mode, open on the Online tab, watch your folders for new sounds, choose how saved sounds are sorted and named, and export or import your settings (API keys and shortcuts included) to set up another computer.
 
+**Visuals tab: overlays, effects & footage**
+- Pick an effect (light leaks, film grain, glitch & VHS, smoke, fire, particles, weather, confetti, transitions, green screen, countdowns, backgrounds, space) or type a search. Hover to play a clip, click it for a bigger preview and its details, **Save** it and drag it onto your timeline.
+- Results come from **Internet Archive** and **NASA** (no key) and **Pixabay** (free key: log in at [pixabay.com/api/docs](https://pixabay.com/api/docs/) and paste the key in Settings → Sources & keys). An item with several clips shows as a pack you can open.
+- Add folders with your own overlays, clips and images under *Folders*; they're sorted by effect from their file and folder names, and shown above the online results.
+- *On black* clips: set the blend mode to **Screen** in your editor. *Green screen*: use its keyer. *Transparent*: put it on a track above your footage.
+- Saved clips go into a *Visuals* folder inside your downloads folder, sorted and named the way you chose for sounds, with a licence file each and a line in `CREDITS.txt`.
+
 ## Keyboard
 
 These are the defaults. Change any of them in **Settings → Shortcuts**, along with how far the arrow keys move through a sound and how much `-` / `=` change the volume.
@@ -179,7 +186,7 @@ These are the defaults. Change any of them in **Settings → Shortcuts**, along 
 | `-` · `=` | Volume down · up |
 | `F` · `L` · `D` | Favorite · Loop · Download |
 | `I` · `P` | Import to media pool · Place at playhead |
-| `Ctrl/⌘+1 / 2` | Library / Online tab |
+| `Ctrl/⌘+1 / 2 / 3` | Library / Online / Visuals tab |
 | `?` | Show all keyboard shortcuts |
 
 ## Files

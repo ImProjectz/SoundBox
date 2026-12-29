@@ -19,7 +19,7 @@ contextBridge.exposeInMainWorld('api', {
   openverseWaveform: (id) => ipcRenderer.invoke('online:waveform', id),
   startDrag: (files) => ipcRenderer.send('drag:start', files),
   reveal: (p) => ipcRenderer.invoke('shell:reveal', p),
-  openDownloads: () => ipcRenderer.invoke('downloads:open'),
+  openDownloads: (sub) => ipcRenderer.invoke('downloads:open', sub),
   popupMenu: (items) => ipcRenderer.invoke('menu:popup', items),
   openUrl: (u) => ipcRenderer.invoke('shell:open', u),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
@@ -39,11 +39,22 @@ contextBridge.exposeInMainWorld('api', {
   sendToHost: (payload) => ipcRenderer.invoke('host:send', payload),
   installPremierePanel: () => ipcRenderer.invoke('premiere:install'),
   premiereStatus: () => ipcRenderer.invoke('premiere:status'),
+  getVisuals: () => ipcRenderer.invoke('visuals:get'),
+  scanVisuals: () => ipcRenderer.invoke('visuals:scan'),
+  addVisualFolder: () => ipcRenderer.invoke('visuals:addFolder'),
+  removeVisualFolder: (dir) => ipcRenderer.invoke('visuals:removeFolder', dir),
+  planVisuals: (q) => ipcRenderer.invoke('visuals:plan', q),
+  searchVisuals: (q) => ipcRenderer.invoke('visuals:search', q),
+  visualPack: (id) => ipcRenderer.invoke('visuals:pack', id),
+  visualBackground: (src) => ipcRenderer.invoke('visuals:background', src),
+  visualPoster: (p) => ipcRenderer.invoke('visuals:poster', p),
+  toggleVisualFav: (item) => ipcRenderer.invoke('visuals:fav', item),
+  downloadVisual: (item) => ipcRenderer.invoke('visuals:download', item),
   setZoom: (v) => ipcRenderer.invoke('ui:zoom', v),
   exportSettings: () => ipcRenderer.invoke('settings:export'),
   importSettings: () => ipcRenderer.invoke('settings:import'),
   on: (channel, fn) => {
-    const allowed = ['library:progress', 'library:meta', 'thumbs:ready', 'window:fullscreen', 'library:changed', 'update:progress'];
+    const allowed = ['library:progress', 'library:meta', 'thumbs:ready', 'window:fullscreen', 'library:changed', 'update:progress', 'visuals:changed', 'visuals:progress'];
     if (!allowed.includes(channel)) return;
     ipcRenderer.on(channel, (_e, data) => fn(data));
   },

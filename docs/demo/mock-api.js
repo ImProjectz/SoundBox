@@ -518,7 +518,7 @@
 
   // ---------- state ----------
   const settings = {
-    freesoundKey: '', jamendoClientId: '', europeanaKey: '', xenocantoKey: '', downloadDir: '/Sounds/Soundbox Downloads', pythonPath: '', resolveBin: 'Soundbox',
+    freesoundKey: '', jamendoClientId: '', europeanaKey: '', xenocantoKey: '', pixabayKey: '', downloadDir: '/Sounds/Soundbox Downloads', pythonPath: '', resolveBin: 'Soundbox',
     autoplay: true, volume: 0.8, alwaysOnTop: false, theme: 'system', hideEmptyCats: false, fps: '24', showTimecode: true, host: 'resolve', sources: 'all',
     startTab: 'library', uiScale: 1, commercialDefault: false, fileNaming: 'title-creator-library', fileTemplate: '', dlFolders: 'category', watchFolders: true,
   };
@@ -613,9 +613,9 @@
       if (!ON) return {};
       try { return { points: await ON.openverseWaveform(id) }; } catch (err) { return { error: err.message, limited: err.status === 429 }; }
     },
-    startDrag: () => say(`In the app, you'd now drop the sound onto your ${HOSTS.find((h) => h.id === settings.host)?.short || 'editor'} timeline.`, 'ok'),
+    startDrag: () => say(`In the app, you'd now drop it onto your ${HOSTS.find((h) => h.id === settings.host)?.short || 'editor'} timeline.`, 'ok'),
     reveal: async () => { say(`In the app, this shows the file in ${appName()}.`); return true; },
-    openDownloads: async () => { say(`In the app, this opens your downloads folder in ${appName()}.`); return null; },
+    openDownloads: async () => { say(`In the app, this opens the folder with your downloads in ${appName()}.`); return null; },
     popupMenu: (items) => popup(items),
     openUrl: async (u) => { if (/^https?:\/\//.test(u)) window.open(u, '_blank', 'noopener'); },
     checkUpdate: async () => null,
@@ -682,5 +682,29 @@
     importSettings: async () => { say('In the app, this loads settings from a file.'); return null; },
     on: (channel, fn) => { (listeners[channel] = listeners[channel] || []).push(fn); },
   };
+  // ---------- Visuals tab: the app's own search (Internet Archive and NASA; Pixabay with a visitor's key) ----------
+  const VS = CFG.visuals || null, visSaved = new Map();
+  let visFavs = [];
+  const visKeys = () => ({ pixabay: settings.pixabayKey });
+  const visMark = (l) => { for (const it of l) { const e = visSaved.get(it.id); if (e) { it.localPath = e.path; it.localUrl = e.url; } } return l; };
+  Object.assign(api, {
+    getVisuals: async () => ({ folders: [], favorites: visFavs, categories: ((CFG.visCats || {}).VISUAL_CATEGORIES || []).map(({ id, name, hint, color }) => ({ id, name, hint, color })), dir: `${settings.downloadDir}/Visuals` }),
+    scanVisuals: async () => [...visSaved.values()],
+    addVisualFolder: async () => { say('In the app, you pick a folder with your own overlays here.'); return []; },
+    removeVisualFolder: async () => [],
+    planVisuals: async (q) => (VS ? VS.plan({ ...q, keys: visKeys() }) : []),
+    searchVisuals: async (q) => { try { const r = await VS.search({ ...q, keys: visKeys() }); visMark(r.items); return r; } catch (e) { return { items: [], hasMore: false, error: e.message || String(e), needsKey: !!e.needsKey }; } },
+    visualPack: async (id) => { try { const r = await VS.pack(id); visMark(r.items); return r; } catch (e) { return { items: [], error: e.message || String(e) }; } },
+    visualBackground: async () => null, visualPoster: async () => null, // a web page can't read these pictures
+    toggleVisualFav: async (it) => { visFavs = visFavs.some((x) => x.id === it.id) ? visFavs.filter((x) => x.id !== it.id) : [it, ...visFavs]; return visMark(visFavs.map((x) => ({ ...x }))); },
+    downloadVisual: async (it) => { // "saved" in the demo's list, still playing from the library it came from
+      for (let k = 1; k <= 5; k++) { await new Promise((r) => setTimeout(r, 160)); (listeners['visuals:progress'] || []).forEach((fn) => fn({ id: it.id, got: k, total: 5 })); }
+      const path = `${settings.downloadDir}/Visuals/${safe(it.title)}.${it.ext || 'mp4'}`;
+      visSaved.set(it.id, { ...it, id: path, kind: 'local', path, url: it.previewUrl, root: `${settings.downloadDir}/Visuals`, rel: '', mtime: Date.now(), codec: null, saved: true });
+      return { path, url: it.previewUrl };
+    },
+  });
+  const checkOther = api.checkSource;
+  api.checkSource = async (id, key) => (id === 'pixabay' && VS ? VS.checkPixabay(key) : checkOther(id, key));
   window.api = new Proxy(api, { get: (t, k) => (k in t ? t[k] : async () => null) });
 })();

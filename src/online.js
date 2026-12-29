@@ -78,7 +78,7 @@ function labelFromUrl(url) {
   const u = String(url || '').toLowerCase();
   if (!u) return 'Unknown';
   if (u.includes('publicdomain/zero')) return 'CC0';
-  if (u.includes('publicdomain/mark')) return 'Public Domain';
+  if (u.includes('publicdomain/mark') || u.includes('licenses/publicdomain')) return 'Public Domain';
   const m = u.match(/licenses\/([a-z-]+)\/?([\d.]+)?/);
   if (m) return labelFromCode(m[1], m[2]);
   if (u === 'attribution') return 'CC BY';
@@ -631,4 +631,5 @@ function plan(q) {
   return chosenSources({ ...q, cat: q.cat ? CATS[q.cat] : null, keys: q.keys || {} });
 }
 
-module.exports = { search, plan, routes, LIBRARIES, checkSource, openverseWaveform, setFetch, fetch: (...a) => doFetch(...a), labelFromUrl, labelFromCode, licenseFlags };
+module.exports = { search, plan, routes, LIBRARIES, checkSource, openverseWaveform, setFetch, fetch: (...a) => doFetch(...a), labelFromUrl, labelFromCode, licenseFlags,
+  getJSON, finish, mapLimit, parseLength, https }; // also used by the Visuals search (visuals.js)

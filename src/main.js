@@ -5,11 +5,16 @@ const fs = require('fs');
 const fsp = fs.promises;
 const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
+const crypto = require('crypto');
+const { pipeline } = require('stream/promises');
 const store = require('./store');
 const online = require('./online');
 const { CATEGORIES } = require('./categories');
 const hosts = require('./hosts');
 const updater = require('./updater');
+const visuals = require('./visuals');
+const visualLibrary = require('./visual-library');
+const { VISUAL_CATEGORIES, byId: VISUAL_CAT, guess: guessVisual } = require('./visual-categories');
 // Donate link: the "funding" url in package.json. Empty: the Donate button stays hidden.
 const DONATE_URL = (() => { try { const f = require('../package.json').funding; const u = typeof f === 'string' ? f : f && f.url; return /^https:\/\//.test(u || '') ? u : ''; } catch { return ''; } })();
 const os = require('os');
@@ -446,7 +451,7 @@ ipcMain.handle('settings:set', async (_e, patch) => {
 
 // Watch the library folders (Settings → General): when audio files appear, change or go, the
 // window is told once things have settled, and rescans (which only reads what changed).
-let watchers = [], watchTimer = null;
+let watchers = [], watchTimer = null, visualTimer = null;
 function startWatchers() {
   for (const w of watchers) { try { w.close(); } catch {} }
   watchers = [];
@@ -458,6 +463,18 @@ function startWatchers() {
         if (name && !AUDIO_EXT.has(path.extname(String(name)).toLowerCase()) && path.extname(String(name))) return; // other files (a folder change has no extension)
         clearTimeout(watchTimer);
         watchTimer = setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.send('library:changed'); }, 1500);
+      });
+      w.on('error', () => {});
+      watchers.push(w);
+    } catch (e) { log('Could not watch', dir, e.message); }
+  }
+  for (const dir of s.visualFolders || []) { // the Visuals tab's folders, the same way
+    try {
+      const w = fs.watch(dir, { recursive: true }, (_ev, name) => {
+        const ext = path.extname(String(name || '')).toLowerCase();
+        if (ext && !visualLibrary.isVisual(ext)) return;
+        clearTimeout(visualTimer);
+        visualTimer = setTimeout(() => send('visuals:changed'), 1500);
       });
       w.on('error', () => {});
       watchers.push(w);
@@ -653,8 +670,8 @@ ipcMain.handle('shell:reveal', (_e, p) => {
   shell.showItemInFolder(p);
   return true;
 });
-ipcMain.handle('downloads:open', async () => {
-  const dir = store.get().settings.downloadDir;
+ipcMain.handle('downloads:open', async (_e, sub) => {
+  const dir = sub === 'Visuals' ? visualDir() : store.get().settings.downloadDir;
   await fsp.mkdir(dir, { recursive: true }).catch(() => {});
   return shell.openPath(dir);
 });
@@ -697,23 +714,33 @@ function canInstallHere() {
   if (!b || /AppTranslocation|^\/Volumes\//.test(b)) return false; // opened from the disk image, or not yet moved to Applications
   try { fs.accessSync(path.dirname(b), fs.constants.W_OK); fs.accessSync(b, fs.constants.W_OK); return true; } catch { return false; }
 }
+// A download straight to disk, without holding it in memory; tells how far it is a few times a second.
+// Fails when the disk is full or the connection stops before the announced length.
+async function streamToFile(r, file, onProgress) {
+  const total = +((r.headers && r.headers.get('content-length')) || 0), encoded = !!(r.headers && r.headers.get('content-encoding'));
+  let got = 0, last = 0;
+  const source = async function* () {
+    if (!r.body || !r.body.getReader) { const b = Buffer.from(await r.arrayBuffer()); got = b.length; yield b; return; }
+    const reader = r.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      got += value.byteLength;
+      yield Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+      if (Date.now() - last > 150) { last = Date.now(); onProgress(got, total); }
+    }
+  };
+  await pipeline(source, fs.createWriteStream(file));
+  onProgress(got, total);
+  if (total && !encoded && got !== total) throw new Error('the download was incomplete');
+  return got;
+}
 async function downloadUpdate(u) {
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'soundbox-update-'));
   const file = path.join(dir, u.name);
   const r = await (process.env.SB_UPDATE_TEST ? online.fetch : net.fetch)(u.url, { headers: { 'user-agent': 'Soundbox' } });
   if (!r.ok || !r.body) throw new Error(`the download failed (HTTP ${r.status})`);
-  const total = +(r.headers.get('content-length') || 0) || u.size;
-  const out = fs.createWriteStream(file);
-  const reader = r.body.getReader(); let got = 0, last = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    got += value.byteLength;
-    if (!out.write(Buffer.from(value.buffer, value.byteOffset, value.byteLength))) await new Promise((res) => out.once('drain', res));
-    if (Date.now() - last > 150) { last = Date.now(); send('update:progress', { got, total }); }
-  }
-  await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
-  send('update:progress', { got, total });
+  const got = await streamToFile(r, file, (n, total) => send('update:progress', { got: n, total: total || u.size }));
   if (u.size && got !== u.size) throw new Error('the download was incomplete');
   return file;
 }
@@ -800,7 +827,7 @@ ipcMain.handle('image:bytes', async (_e, url) => {
   try { const r = await online.fetch(url); return r.ok ? await r.arrayBuffer() : null; } catch { return null; }
 });
 
-ipcMain.handle('sources:check', async (_e, { id, key }) => online.checkSource(id, key));
+ipcMain.handle('sources:check', async (_e, { id, key }) => (id === 'pixabay' ? visuals.checkPixabay(key) : online.checkSource(id, key)));
 
 const sourceKeys = (s) => ({ freesound: s.settings.freesoundKey, jamendo: s.settings.jamendoClientId, europeana: s.settings.europeanaKey, xenocanto: s.settings.xenocantoKey });
 ipcMain.handle('online:plan', (_e, q) => online.plan({ ...q, keys: sourceKeys(store.get()) }));
@@ -827,7 +854,7 @@ function safeName(s) {
 const NAME_PRESETS = { 'title-creator-library': '{title} - {creator} - {library}', 'title-creator-id': '{title} - {creator} [{number}]', 'title-creator': '{title} - {creator}', 'creator-title': '{creator} - {title}', title: '{title}' };
 const fileTemplate = (settings) => (settings.fileTemplate && settings.fileTemplate.trim()) || NAME_PRESETS[settings.fileNaming] || NAME_PRESETS['title-creator-library'];
 function fileNameFrom(tpl, item) {
-  const d = item.duration, cat = item.sbCat && CATEGORIES.find((c) => c.id === item.sbCat);
+  const d = item.duration, cat = item.catName ? { name: item.catName } : item.sbCat && CATEGORIES.find((c) => c.id === item.sbCat);
   const len = d == null ? '' : d >= 60 ? `${Math.floor(d / 60)}m${String(Math.round(d % 60)).padStart(2, '0')}s` : `${Math.round(d)}s`;
   const v = {
     title: item.title || '', creator: item.creator || '', library: (item.sourceLabel || item.source || '').replace(/^Openverse · /, ''),
@@ -866,16 +893,7 @@ ipcMain.handle('online:download', async (_e, item) => {
   const buf = Buffer.from(await r.arrayBuffer());
   await fsp.writeFile(file, buf);
   // License sidecar so attribution is never lost.
-  const credit = [
-    `Title: ${item.title}`,
-    `Creator: ${item.creator || 'Unknown'}`,
-    `Source: ${item.sourceLabel} (${item.pageUrl || ''})`,
-    `License: ${item.license}${item.licenseUrl ? ' — ' + item.licenseUrl : ''}`,
-    '',
-    `Attribution: ${item.attribution}`,
-    `Downloaded: ${new Date().toISOString()}`,
-  ].join('\n');
-  await fsp.writeFile(file.replace(/\.[^.]+$/, '.license.txt'), credit, 'utf8');
+  await fsp.writeFile(file.replace(/\.[^.]+$/, '.license.txt'), licenseText(item), 'utf8');
   await appendCredits(s.settings.downloadDir, item);
 
   const downloads = { ...(s.downloads || {}), [item.id]: file };
@@ -898,6 +916,147 @@ async function appendCredits(dir, item) {
     const cur = await fsp.readFile(f, 'utf8').catch(() => '');
     if (!cur.includes(line)) await fsp.appendFile(f, line, 'utf8');
   } catch {}
+}
+
+// The small text file next to a saved sound or clip, so its credit is never lost.
+const licenseText = (item) => [
+  `Title: ${item.title}`,
+  `Creator: ${item.creator || 'Unknown'}`,
+  `Source: ${item.sourceLabel} (${item.pageUrl || ''})`,
+  `License: ${item.license}${item.licenseUrl ? ' — ' + item.licenseUrl : ''}`,
+  '',
+  `Attribution: ${item.attribution}`,
+  `Downloaded: ${new Date().toISOString()}`,
+].join('\n');
+
+// ---------- Visuals tab: overlays, effects and footage (src/visuals.js, src/visual-library.js) ----------
+const visualDir = () => path.join(store.get().settings.downloadDir, 'Visuals'); // saved clips, next to the saved sounds
+const visualKeys = () => ({ pixabay: store.get().settings.pixabayKey });
+const VISUAL_HOST = /^https:\/\/([a-z0-9-]+\.)*(pixabay\.com|archive\.org|nasa\.gov)\//i;
+// Pixabay asks for its answers to be kept for a day; kept on disk, so a restart doesn't ask again.
+const pixCache = (() => {
+  const max = 150; let map = null, timer = null;
+  const file = () => path.join(app.getPath('userData'), 'visuals-cache.json');
+  const load = () => { if (!map) { map = new Map(); try { for (const [k, v] of JSON.parse(fs.readFileSync(file(), 'utf8'))) if (Date.now() - v.at < 86400e3) map.set(k, v); } catch {} } return map; };
+  return { get: (k) => load().get(k), set: (k, v) => {
+    load().delete(k); map.set(k, v); while (map.size > max) map.delete(map.keys().next().value);
+    clearTimeout(timer); timer = setTimeout(() => fsp.writeFile(file(), JSON.stringify([...map])).catch(() => {}), 800);
+  } };
+})();
+visuals.setCache(pixCache);
+const withSaved = (items) => { // results you already saved play and drag from your disk
+  const dls = store.get().downloads || {};
+  for (const it of items) { const p = dls[it.id]; if (p && fs.existsSync(p)) { it.localPath = p; it.localUrl = pathToFileURL(p).href; } else { delete it.localPath; delete it.localUrl; } }
+  return items;
+};
+const visualFavs = () => withSaved((store.get().visualFavorites || []).filter((it) => it.kind === 'online' || fs.existsSync(it.path)).map((it) => ({ ...it })));
+function visualRoots() {
+  const roots = [...(store.get().visualFolders || [])], dl = visualDir();
+  if (!roots.some((r) => samePathCase(r) === samePathCase(dl) || isInside(dl, r))) roots.push(dl);
+  return roots;
+}
+let visualScan = null; // one scan at a time; asking again while it runs gets the same answer
+function scanVisuals() {
+  visualScan = visualScan || visualLibrary.scan(visualRoots(), path.join(app.getPath('userData'), 'visuals-index.json'))
+    .then((list) => { for (const e of list) e.saved = isInside(e.path, visualDir()); return list; })
+    .finally(() => { visualScan = null; });
+  return visualScan;
+}
+ipcMain.handle('visuals:get', () => ({ folders: store.get().visualFolders || [], favorites: visualFavs(), categories: VISUAL_CATEGORIES.map(({ id, name, hint, color }) => ({ id, name, hint, color })), dir: visualDir() }));
+ipcMain.handle('visuals:scan', () => scanVisuals());
+ipcMain.handle('visuals:addFolder', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'multiSelections'], title: 'Add folders with overlays, clips or images' });
+  if (!r.canceled) store.update({ visualFolders: [...new Set([...(store.get().visualFolders || []), ...r.filePaths])] });
+  startWatchers();
+  return store.get().visualFolders || [];
+});
+ipcMain.handle('visuals:removeFolder', (_e, dir) => {
+  store.update({ visualFolders: (store.get().visualFolders || []).filter((d) => d !== dir) });
+  startWatchers();
+  return store.get().visualFolders;
+});
+ipcMain.handle('visuals:plan', (_e, q) => visuals.plan({ ...q, keys: visualKeys() }));
+ipcMain.handle('visuals:search', async (_e, q) => {
+  try { const res = await visuals.search({ ...q, keys: visualKeys() }); withSaved(res.items); return res; }
+  catch (err) { return { items: [], hasMore: false, error: err.message || String(err), needsKey: !!err.needsKey }; }
+});
+ipcMain.handle('visuals:pack', async (_e, id) => {
+  try { const r = await visuals.pack(id); withSaved(r.items); return r; } catch (err) { return { items: [], error: err.message || String(err) }; }
+});
+// What's behind the subject, read from the picture: mostly green (green screen), a black surround
+// (blend it with Screen), or neither. src: a preview picture online, or one of your files.
+function backgroundOf(img) {
+  if (!img || img.isEmpty()) return null;
+  const w = 32, h = 18, b = img.resize({ width: w, height: h, quality: 'good' }).toBitmap(); // BGRA
+  if (b.length < w * h * 4) return null;
+  let green = 0, dark = 0, edge = 0, edgeDark = 0, edgeGreen = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4, B = b[i], G = b[i + 1], R = b[i + 2];
+    const isGreen = G > 80 && G > R * 1.35 && G > B * 1.35, isDark = 0.3 * R + 0.59 * G + 0.11 * B < 26;
+    green += isGreen; dark += isDark;
+    if (x < 2 || y < 1 || x >= w - 2 || y >= h - 1) { edge++; edgeDark += isDark; edgeGreen += isGreen; }
+  }
+  const n = w * h;
+  if (green / n > 0.35 && edgeGreen / edge > 0.55) return 'green';
+  if (edgeDark / edge > 0.8 && dark / n > 0.4 && dark / n < 0.995) return 'black';
+  return null;
+}
+const thumbOf = (p) => (process.platform === 'linux' ? Promise.resolve(null) : nativeImage.createThumbnailFromPath(p, { width: 480, height: 270 }).catch(() => null));
+ipcMain.handle('visuals:background', async (_e, src) => {
+  try {
+    if (src.path) return backgroundOf(/\.(png|jpe?g)$/i.test(src.path) ? nativeImage.createFromPath(src.path) : await thumbOf(src.path));
+    if (!VISUAL_HOST.test(src.url || '')) return null;
+    const r = await online.fetch(src.url); if (!r.ok) return null;
+    return backgroundOf(nativeImage.createFromBuffer(Buffer.from(await r.arrayBuffer())));
+  } catch { return null; }
+});
+// A still for your own clips, made by the system (it also knows ProRes, which the window can't play).
+ipcMain.handle('visuals:poster', async (_e, p) => {
+  if (typeof p !== 'string' || !fs.existsSync(p)) return null;
+  const img = await thumbOf(p);
+  return img && !img.isEmpty() ? img.toDataURL() : null;
+});
+ipcMain.handle('visuals:fav', (_e, item) => {
+  const id = item && (item.id || item.path);
+  const list = store.get().visualFavorites || [];
+  if (typeof id === 'string') {
+    const { localPath, localUrl, ...keep } = item;
+    store.update({ visualFavorites: list.some((x) => x.id === id) ? list.filter((x) => x.id !== id) : [keep, ...list].slice(0, 5000) });
+  }
+  return visualFavs();
+});
+const visualJobs = new Map(); // id → the save that's running
+ipcMain.handle('visuals:download', (_e, item) => {
+  if (!item || typeof item.id !== 'string' || !VISUAL_HOST.test(item.downloadUrl || '')) throw new Error('No downloadable file for this result.');
+  if (!visualJobs.has(item.id)) visualJobs.set(item.id, saveVisual(item).finally(() => visualJobs.delete(item.id)));
+  return visualJobs.get(item.id);
+});
+async function saveVisual(item) {
+  const s = store.get();
+  const cat = VISUAL_CAT[(item.cats || [])[0]] || VISUAL_CAT[guessVisual(item.title, (item.tags || []).join(' '))[0]];
+  const catName = cat ? cat.name : 'Other';
+  // The same choices as for sounds (Settings → General): a folder per category, per library or none, and your name pattern.
+  const sub = s.settings.dlFolders === 'none' ? '' : safeName(s.settings.dlFolders === 'library' ? item.sourceLabel : catName);
+  const dir = path.join(visualDir(), sub);
+  await fsp.mkdir(dir, { recursive: true });
+  const r = await online.fetch(item.downloadUrl);
+  if (!r.ok) throw new Error(`Download failed (HTTP ${r.status})`);
+  const type = String((r.headers && r.headers.get('content-type')) || '');
+  if (/text\/html|application\/json/i.test(type)) throw new Error(`${item.sourceLabel} sent a web page instead of the clip. Try again in a minute.`);
+  const ext = visualLibrary.isVisual('.' + String(item.ext || '').toLowerCase()) ? String(item.ext).toLowerCase() : 'mp4';
+  const base = safeName(fileNameFrom(fileTemplate(s.settings), { ...item, id: item.id.replace(/^v:/, ''), catName })) || safeName(item.title) || 'Clip';
+  // Written next to its final place and renamed at the end: a half-finished clip never looks like a whole one.
+  const part = path.join(dir, `.${crypto.randomBytes(6).toString('hex')}.part`);
+  try {
+    await streamToFile(r, part, (got, total) => send('visuals:progress', { id: item.id, got, total: total || item.size || 0 }));
+    let file = path.join(dir, `${base}.${ext}`);
+    for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${base} (${n}).${ext}`);
+    await fsp.rename(part, file);
+    await fsp.writeFile(file.replace(/\.[^.]+$/, '.license.txt'), licenseText(item), 'utf8').catch(() => {});
+    await appendCredits(s.settings.downloadDir, item);
+    store.update({ downloads: { ...(store.get().downloads || {}), [item.id]: file } });
+    return { path: file, url: pathToFileURL(file).href };
+  } catch (e) { await fsp.rm(part, { force: true }).catch(() => {}); throw e; }
 }
 
 ipcMain.handle('resolve:send', (_e, payload) => {

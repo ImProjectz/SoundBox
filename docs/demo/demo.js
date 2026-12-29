@@ -61,10 +61,12 @@ body.os-darwin:not(.fullscreen) .topbar::before { content: ''; position: absolut
     if (frame || starting || shot.clientWidth < MIN_W) return;
     starting = true;
     const b = await base();
-    const [html, css, tile, classify, app, cats, online, mock] = await Promise.all([
+    const maybe = (f) => get(b + f).catch(() => ''); // not in every release
+    const [html, css, tile, classify, app, cats, online, visuals, visCats, visTab, mock] = await Promise.all([
       get(b + 'renderer/index.html'), get(b + 'renderer/styles.css'), get(b + 'renderer/tile-art.js'), get(b + 'renderer/classify.js'),
       get(b + 'renderer/app.js'), get(b + 'src/categories.js'),
       get(b + 'src/online.js').catch(() => ''), // the app's own online search; without it the demo makes its results up
+      maybe('src/visuals.js'), maybe('src/visual-categories.js'), maybe('renderer/visuals.js'), // the Visuals tab
       get(new URL('mock-api.js', here).href),
     ]);
     const open = html.indexOf('>', html.indexOf('<body')) + 1, close = html.indexOf('<script', open);
@@ -81,10 +83,18 @@ ${online ? `<script>(function () { var module = { exports: {} }, exports = modul
   var require = function (p) { if (/categories/.test(p)) return window.SB_DEMO.catsModule; throw new Error('no ' + p + ' in the demo'); };
 ${inline(online)}
 ;window.SB_DEMO.online = module.exports; })();</script>` : ''}
+${online && visuals && visCats ? `<script>(function () { var module = { exports: {} }, exports = module.exports;
+${inline(visCats)}
+;window.SB_DEMO.visCats = module.exports; })();</script>
+<script>(function () { var module = { exports: {} }, exports = module.exports;
+  var require = function (p) { if (/visual-categories/.test(p)) return window.SB_DEMO.visCats; if (/online/.test(p)) return window.SB_DEMO.online; throw new Error('no ' + p + ' in the demo'); };
+${inline(visuals)}
+;window.SB_DEMO.visuals = module.exports; })();</script>` : ''}
 <script>${inline(mock)}</script>
 <script>${inline(tile)}</script>
 <script>${inline(classify)}</script>
 <script>${inline(app)}</script>
+${visTab ? `<script>${inline(visTab)}</script>` : ''}
 </body></html>`;
 
     frame = document.createElement('iframe');

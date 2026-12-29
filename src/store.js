@@ -10,10 +10,13 @@ const defaults = (docs) => ({
   folders: [],
   favorites: [],
   downloads: {},
+  visualFolders: [],          // Visuals tab: your own folders with overlays, clips and images
+  visualFavorites: [],        // …and its favorites (online results as they were found, or your files)
   settings: {
     freesoundKey: '',
     jamendoClientId: '',
     europeanaKey: '',
+    pixabayKey: '',
     xenocantoKey: '',
     downloadDir: path.join(docs, 'Soundbox Downloads'),
     pythonPath: '',

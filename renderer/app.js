@@ -101,7 +101,7 @@ const KEY_ACTIONS = [
   { group: 'Your library', items: [['rename', 'Rename', 'F2'], ['tags', 'Tags', 'T']] },
   { group: 'Your editor', items: [['import', 'Import', 'I'], ['playhead', 'Place at the playhead', 'P']] },
   { group: 'Window', items: [
-    ['sidebar', 'Collapse / expand the sidebar', 'Mod \\'], ['library', 'Library tab', 'Mod 1'], ['online', 'Online tab', 'Mod 2'], ['settings', 'Settings', 'Mod ,'],
+    ['sidebar', 'Collapse / expand the sidebar', 'Mod \\'], ['library', 'Library tab', 'Mod 1'], ['online', 'Online tab', 'Mod 2'], ['visuals', 'Visuals tab', 'Mod 3'], ['settings', 'Settings', 'Mod ,'],
   ] },
 ];
 const DEFAULT_KEYS = Object.fromEntries(KEY_ACTIONS.flatMap((g) => g.items.map(([id, , k]) => [id, k])));
@@ -111,6 +111,9 @@ function loadKeys() {
   const saved = (S.settings && S.settings.shortcuts) || {};
   KEYS = { ...DEFAULT_KEYS };
   for (const [a, c] of Object.entries(saved)) if (a in DEFAULT_KEYS && typeof c === 'string') KEYS[a] = c;
+  // An action added in an update can't take a key you already gave to something else.
+  const yours = new Set(Object.values(saved).filter(Boolean));
+  for (const a of Object.keys(KEYS)) if (!(a in saved) && yours.has(KEYS[a])) KEYS[a] = '';
   KEY_BY_COMBO = new Map(Object.entries(KEYS).filter(([, c]) => c).map(([a, c]) => [c, a]));
 }
 // The key that was pressed, as a shortcut. Shift counts for letters and named keys; for symbols it is
@@ -155,7 +158,7 @@ const fmtStep = (sec) => `${+(+sec).toFixed(2)} s`;
 function licClass(it) {
   if (!it.flags) return 'key';
   if (!it.flags.commercial) return 'nc';
-  if (it.license === 'CC0' || it.license === 'Public Domain') return 'ok';
+  if (it.license === 'CC0' || it.license === 'Public Domain' || it.license === 'Pixabay License') return 'ok';
   if (it.flags.noDerivs) return 'warn';
   return 'by';
 }
@@ -418,6 +421,7 @@ function sortOnline(items) {
   return [...items].sort((a, b) => (s === 'shortest' ? d(a) - d(b) : d(b) - d(a)));
 }
 function refresh({ keepSel = false } = {}) {
+  if (S.tab === 'visuals') { renderStatus(); return; } // the sound list is out of sight: opening its tab draws it
   renderFavFilters();
   if (S.tab === 'library') S.list = computeLocal();
   else S.list = S.online.favs ? favItems() : (S.online.query.trim() || S.online.cat || S.online.browseAll) ? sortOnline(S.online.items) : []; // no search: just the tiles
@@ -1525,11 +1529,19 @@ function rowStar(it, sel) {
 
 // ---------- tabs / views ----------
 function setTab(tab) {
+  const was = S.tab;
   S.tab = tab;
+  // Visuals has its own list, preview and search (visuals.js); the sound list and player step aside.
+  const vis = tab === 'visuals';
+  document.body.classList.toggle('tab-visuals', vis);
+  $('#visuals').hidden = !vis; $('#visSide').hidden = !vis;
+  if (was === 'visuals' && !vis) { closeFilterMenu(true); window.Visuals.close(); }
   document.body.classList.toggle('tab-online', tab === 'online');
   $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
   $('#libSide').hidden = tab !== 'library';
   $('#onSide').hidden = tab !== 'online';
+  if (vis) { closeFilterMenu(true); closeSrcMenu(true); audio.pause(); $('#homeBtn').classList.remove('on'); window.Visuals.open(); return; }
+  document.body.classList.toggle('has-cat', tab === 'online' && !!S.online.cat);
   const q = $('#q');
   q.value = tab === 'library' ? S.query : S.online.query;
   q.placeholder = tab === 'library' ? 'Search your sounds…   e.g.  whoosh -reverse <3s' : searchPlaceholder();
@@ -1571,7 +1583,7 @@ $('#installPremiere').addEventListener('click', async () => {
   const r = await api.installPremierePanel();
   toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
 });
-const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'downloadDir', 'pythonPath', 'resolveBin', 'fps', 'theme', 'startTab', 'dlFolders', 'fileTemplate', 'uiScale'];
+const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'pixabayKey', 'downloadDir', 'pythonPath', 'resolveBin', 'fps', 'theme', 'startTab', 'dlFolders', 'fileTemplate', 'uiScale'];
 const FIELD_DEFAULTS = { uiScale: '1', fps: '24', theme: 'dark', startTab: 'library', dlFolders: 'category', fileTemplate: '{title} - {creator} - {library}' };
 const SETTING_CHECKS = { alwaysOnTop: false, showTimecode: true, watchFolders: true, commercialDefault: false }; // checkbox → its default
 function fillSettingsForm() {
@@ -1606,6 +1618,7 @@ function openSettings({ instant = false, tab } = {}) {
   checkSourceStatus('jamendo', f.elements.jamendoClientId.value);
   checkSourceStatus('europeana', f.elements.europeanaKey.value);
   checkSourceStatus('xenocanto', f.elements.xenocantoKey.value);
+  checkSourceStatus('pixabay', f.elements.pixabayKey.value);
 }
 
 // ---------- Settings → General: name the saved files ----------
@@ -1806,6 +1819,8 @@ const recheckEu = debounce((v) => checkSourceStatus('europeana', v), 700);
 const recheckXc = debounce((v) => checkSourceStatus('xenocanto', v), 700);
 $('#settingsForm').elements.europeanaKey.addEventListener('input', (e) => { setSourceStatus('europeana', { state: 'checking', message: '' }); recheckEu(e.target.value); });
 $('#settingsForm').elements.xenocantoKey.addEventListener('input', (e) => { setSourceStatus('xenocanto', { state: 'checking', message: '' }); recheckXc(e.target.value); });
+const recheckPx = debounce((v) => checkSourceStatus('pixabay', v), 700);
+$('#settingsForm').elements.pixabayKey.addEventListener('input', (e) => { setSourceStatus('pixabay', { state: 'checking', message: '' }); recheckPx(e.target.value); });
 $('#settingsForm').elements.uiScale.addEventListener('change', (e) => api.setZoom(+e.target.value)); // preview
 $('#settings').addEventListener('close', async () => {
   if ($('#settings').returnValue !== 'save') { api.setZoom(S.settings.uiScale || 1); return; } // closed without saving: back to the saved size
@@ -1820,6 +1835,7 @@ $('#settings').addEventListener('close', async () => {
   patch.shortcuts = Object.fromEntries(Object.entries(draftKeys || KEYS).filter(([a, c]) => c !== DEFAULT_KEYS[a])); // only what differs, so new defaults still arrive
   const dlChanged = patch.downloadDir !== S.settings.downloadDir;
   const commercialChanged = patch.commercialDefault !== !!S.settings.commercialDefault;
+  const pixabayChanged = patch.pixabayKey !== (S.settings.pixabayKey || '');
   S.settings = await api.setSettings(patch);
   loadKeys(); refreshKeyHints();
   applyTheme(S.settings.theme);
@@ -1830,19 +1846,20 @@ $('#settings').addEventListener('close', async () => {
   renderSources();
   toast('Settings saved', 'ok');
   if (dlChanged) rescan();
+  if (dlChanged || commercialChanged || pixabayChanged) window.Visuals.settingsChanged({ commercial: commercialChanged, folder: dlChanged });
   if (S.tab === 'online' && S.online.error && S.online.query) searchOnline();
 });
 // Closing Settings by clicking outside it or pressing Esc: straight away if nothing changed,
 // otherwise ask first (keep editing, discard, or save).
 let settingsAtOpen = {};
 const SETTING_LABELS = {
-  freesoundKey: 'Freesound key', jamendoClientId: 'Jamendo client ID', europeanaKey: 'Europeana key', xenocantoKey: 'xeno-canto key',
+  pixabayKey: 'Pixabay key', freesoundKey: 'Freesound key', jamendoClientId: 'Jamendo client ID', europeanaKey: 'Europeana key', xenocantoKey: 'xeno-canto key',
   downloadDir: 'downloads folder', pythonPath: 'Python', resolveBin: 'bin / event name', fps: 'timecode frame rate',
   alwaysOnTop: 'keep-on-top switch', showTimecode: 'timecode switch',
   nudge: 'small step', nudgeBig: 'big step', volStep: 'volume step', shortcuts: 'keyboard shortcuts',
   theme: 'appearance', startTab: 'start tab', uiScale: 'interface size', dlFolders: 'download folders', fileTemplate: 'file names', watchFolders: 'folder watching', commercialDefault: 'Commercial-safe at start',
 };
-const KEY_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey'];
+const KEY_FIELDS = ['pixabayKey', 'freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey'];
 function settingsState() {
   const f = $('#settingsForm'), out = {};
   for (const k of Object.keys(SETTING_LABELS)) { if (k === 'shortcuts') continue; const el = f.elements[k]; out[k] = el.type === 'checkbox' ? el.checked : el.value.trim(); }
@@ -1911,14 +1928,21 @@ $$('.tab').forEach((t) => t.addEventListener('click', () => setTab(t.dataset.tab
 const localSearch = debounce(() => { refresh(); }, 70);
 const onlineSearch = debounce(() => searchOnline(), 700);
 $('#q').addEventListener('input', (e) => {
-  if (S.tab === 'library') { S.query = e.target.value; localSearch(); }
+  if (S.tab === 'visuals') window.Visuals.input(e.target.value);
+  else if (S.tab === 'library') { S.query = e.target.value; localSearch(); }
   else { S.online.query = e.target.value; onlineSearch(); }
 });
 $('#q').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && S.tab === 'visuals') window.Visuals.enter(e.target.value);
   if (e.key === 'Enter' && S.tab === 'online') { onlineSearch.cancel(); S.online.query = e.target.value; searchOnline(); }
   if (e.key === 'Escape') { if (e.target.value) { e.target.value = ''; e.target.dispatchEvent(new Event('input')); } else e.target.blur(); }
   // Backspace in an empty search box removes the category chip in front of it.
   if (e.key === 'Backspace' && !e.target.value && S.tab === 'online' && S.online.cat) { e.preventDefault(); setOnlineCat(null); }
+  if (S.tab === 'visuals') {
+    if (e.key === 'Backspace' && !e.target.value && window.Visuals.state.cat) { e.preventDefault(); window.Visuals.clearCat(); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); e.target.blur(); window.Visuals.focus(); }
+    return;
+  }
   if (e.key === 'ArrowDown') { e.preventDefault(); e.target.blur(); $('#list').focus(); setCursor(Math.max(0, S.cursor + (S.cursor < 0 ? 1 : 0))); }
 });
 
@@ -1986,16 +2010,16 @@ const FILTER_ROWS = {
 };
 function openFilterMenu(k, chipEl, row = 'online') {
   const R = FILTER_ROWS[row], F = R.def(k), cur = R.cur(k) || '';
-  const m = $('#filterMenu');
+  const m = $(R.menu || '#filterMenu');
   m.innerHTML = [['', F.any || `Any ${F.label.toLowerCase()}`], ...F.opts].map(([v, name]) =>
     `<button type="button" class="src-opt" data-fv="${v}" role="menuitemradio" aria-checked="${v === cur}"><span class="tick radio"></span><span class="grow"><b>${esc(name)}</b></span></button>`).join('')
     + (F.note ? `<p class="src-foot">${esc(F.note)}</p>` : '');
   chipEl = $(`${R.bar} [data-f="${k}"]`) || chipEl; // the row may just have been redrawn: measure the chip that's on screen now
-  const bar = $(R.bar).getBoundingClientRect(), r = chipEl.getBoundingClientRect(), main = $('.content').getBoundingClientRect();
+  const bar = $(R.bar).getBoundingClientRect(), r = chipEl.getBoundingClientRect(), main = $(R.host || '.content').getBoundingClientRect();
   m.style.left = `${Math.max(8, Math.min(r.left - main.left, main.width - 248))}px`; m.style.top = `${bar.bottom - main.top + 2}px`;
   openFilter = k; openRow = row; showEl(m, true); R.render();
 }
-function closeFilterMenu(instant) { if (openFilter === null) return; openFilter = null; showEl($('#filterMenu'), false, instant === true); FILTER_ROWS[openRow].render(); }
+function closeFilterMenu(instant) { if (openFilter === null) return; openFilter = null; showEl($(FILTER_ROWS[openRow].menu || '#filterMenu'), false, instant === true); FILTER_ROWS[openRow].render(); }
 function setFilter(k, v) {
   const o = S.online;
   if (k === 'all') { o.filters = {}; o.commercial = false; }
@@ -2004,7 +2028,7 @@ function setFilter(k, v) {
   renderFilters();
   researchSources(); // the results reload at once
 }
-for (const row of ['online', 'fav']) $(FILTER_ROWS[row].bar).addEventListener('click', (e) => {
+for (const [row, bar] of [['online', '#filterBar'], ['fav', '#favBar'], ['vis', '#visBar']]) $(bar).addEventListener('click', (e) => {
   e.stopPropagation();
   const R = FILTER_ROWS[row];
   const clr = e.target.closest('[data-clear]'); if (clr) { closeFilterMenu(true); R.set(clr.dataset.clear, null); return; }
@@ -2012,7 +2036,7 @@ for (const row of ['online', 'fav']) $(FILTER_ROWS[row].bar).addEventListener('c
   const c = e.target.closest('[data-f]'); if (!c) return;
   if (openFilter === c.dataset.f && openRow === row) closeFilterMenu(); else { if (openFilter) closeFilterMenu(true); openFilterMenu(c.dataset.f, c, row); }
 });
-$('#filterMenu').addEventListener('click', (e) => {
+for (const id of ['#filterMenu', '#visMenu']) $(id).addEventListener('click', (e) => {
   e.stopPropagation();
   const b = e.target.closest('[data-fv]'); if (!b) return;
   const k = openFilter, row = openRow; closeFilterMenu(); FILTER_ROWS[row].set(k, b.dataset.fv || null);
@@ -2085,7 +2109,7 @@ document.addEventListener('click', closeSrcMenu);
 document.addEventListener('pointerdown', (e) => {
   const t = e.target;
   if (!$('#srcMenu').hidden && !t.closest('#srcDd')) closeSrcMenu();
-  if (openFilter && !t.closest('#filterMenu, #filterBar, #favBar')) closeFilterMenu();
+  if (openFilter && !t.closest('#filterMenu, #visMenu, #filterBar, #favBar, #visBar')) closeFilterMenu();
   if (!$('#hostMenu').hidden && !t.closest('.host-dd, #hostMenu')) closeHostMenu();
   if (!$('#moreMenu').hidden && !t.closest('#moreMenu, #moreBtn')) $('#moreMenu').hidden = true;
   if (!$('#keysPop').hidden && !t.closest('#keysPop, #keysBtn')) toggleKeys(false);
@@ -2156,7 +2180,7 @@ $$('.sec-toggle').forEach((b) => b.addEventListener('click', () => {
   applyCollapsed();
 }));
 applyCollapsed();
-$('#catChip').addEventListener('click', () => setOnlineCat(null));
+$('#catChip').addEventListener('click', () => (S.tab === 'visuals' ? window.Visuals.clearCat() : setOnlineCat(null)));
 // Home button: the Online start page with the category tiles.
 function goOnlineHome() {
   const o = S.online;
@@ -2647,7 +2671,7 @@ const KEY_RUN = {
   rename: () => { const it = S.list[S.cursor]; if (it && it.kind === 'local') renameItem(it); },
   tags: () => { if (S.tab === 'library' && S.list[S.cursor]) editTags(); },
   import: () => sendToHost('import'), playhead: () => sendToHost('playhead'),
-  sidebar: () => toggleSidebar(), library: () => setTab('library'), online: () => setTab('online'),
+  sidebar: () => toggleSidebar(), library: () => setTab('library'), online: () => setTab('online'), visuals: () => setTab('visuals'),
   settings: () => openSettings({ instant: true }),
 };
 const FIXED_KEYS = {
@@ -2659,13 +2683,16 @@ const FIXED_KEYS = {
 document.addEventListener('keydown', (e) => {
   if (e.target.matches('input, textarea, select') || $('#settings').open) return;
   const combo = comboFromEvent(e); if (!combo) return;
-  if (combo === 'Escape') { if (!$('#keysPop').hidden) toggleKeys(false, true); else audio.pause(); return; }
+  const vis = S.tab === 'visuals';
+  if (combo === 'Escape') { if (!$('#keysPop').hidden) toggleKeys(false, true); else if (vis) window.Visuals.escape(); else audio.pause(); return; }
   if (combo === 'Enter' && e.target.closest('button, a, [role="button"]')) return; // a focused button: Enter presses it
-  if (FIXED_KEYS[combo]) { e.preventDefault(); FIXED_KEYS[combo](); return; }
+  if (vis && combo === 'Space' && e.target.closest('button')) return; // a focused button: Space presses it
+  if (FIXED_KEYS[combo] && (!vis || combo === 'Mod F')) { e.preventDefault(); FIXED_KEYS[combo](); return; }
   let act = KEY_BY_COMBO.get(combo), extend = false;
   if (!act && combo.startsWith('Shift ')) { const a = KEY_BY_COMBO.get(combo.slice(6)); if (a === 'next' || a === 'prev') { act = a; extend = true; } }
   if (!act) return;
   e.preventDefault();
+  if (vis && !['search', 'sidebar', 'library', 'online', 'visuals', 'settings', 'shortcuts'].includes(act)) { window.Visuals.key(act); return; }
   KEY_RUN[act](extend);
 });
 
@@ -2716,6 +2743,7 @@ api.on('library:meta', (batch) => {
 
 // ---------- boot ----------
 (async function boot() {
+  if (document.readyState === 'loading') await new Promise((res) => document.addEventListener('DOMContentLoaded', res, { once: true })); // visuals.js is loaded too
   try { await startApp(); } catch (e) {
     console.error('Startup failed:', (e && e.stack) || e); // also written to soundbox.log
     toast(`Soundbox hit a problem while starting: ${e.message}`, 'err');
@@ -2754,7 +2782,7 @@ async function startApp() {
   setFiles(await api.getLibrary());
   renderTree();
   S.online.commercial = !!S.settings.commercialDefault;
-  setTab(S.settings.startTab === 'online' ? 'online' : 'library');
+  setTab(['online', 'visuals'].includes(S.settings.startTab) ? S.settings.startTab : 'library');
   updatePlayerButtons();
   refreshKeyHints();
   rescan(); // pick up changes since last launch

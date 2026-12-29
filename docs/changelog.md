@@ -11,8 +11,12 @@
     - One line per change, written for the people using Soundbox.
 -->
 
-## 1.2.4
+## 1.3.0
 
+- **New: the Visuals tab, for overlays, effects and footage.** Browse 13 kinds of effects, from light leaks, film grain and glitches to smoke, green screens, countdowns and background loops. Hover over a clip to play it, click it for a bigger preview, save it and drag it onto your timeline.
+- **Your own overlays, too.** Add your folders under *Visuals* and your clips show up next to the online ones, sorted by effect. Soundbox reads their size, length, frame rate and format, and marks transparent ones (ProRes 4444, PNG and more).
+- **See what a clip is on.** Clips are marked *On black*, *Green screen* or *Transparent*, with a tip on how to use each in your editor. You can filter on that, and on length, quality (Full HD, 4K), landscape or vertical, and Commercial-safe.
+- **Free libraries you may keep clips from:** Internet Archive and NASA work straight away. Add a free Pixabay key in Settings → Sources & keys for far more choice. Every clip shows its licence and what it asks of you, and saved clips are added to your `CREDITS.txt`.
 - **No more double results in your Library.** When the Soundbox downloads folder sat inside one of your own folders, every downloaded sound was listed twice, once for each folder. Each sound now shows up once, and *Downloaded* still lists what you saved.
 
 ## 1.2.3

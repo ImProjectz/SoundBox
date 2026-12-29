@@ -1,0 +1,644 @@
+/* Soundbox — the Visuals tab: overlays, effects and footage, online and in your own folders.
+   Uses the helpers of app.js ($, esc, toast, S, KEYS…); app.js calls it through window.Visuals. */
+'use strict';
+(function () {
+  const V = {
+    ready: null, cats: [], dir: '', folders: [], files: [], scanned: false, scanning: false,
+    favs: new Map(), expanded: new Set(),
+    view: { type: 'home' },       // home, results (a search or category), fav, saved, folder, pack
+    cat: null, query: '', filters: {}, commercial: false,
+    on: { items: [], plan: [], src: {}, seq: 0, loading: false, failures: [], needsKey: false, dry: 0 },
+    pack: null, allLocal: false,
+    sel: null, shown: [], saving: new Map(),
+  };
+  const PLAYS = new Set(['mp4', 'm4v', 'mov', 'webm', 'ogv']); // formats the window may be able to play (a MOV depends on its codec)
+  const cat = (id) => V.cats.find((c) => c.id === id);
+  const debounceSearch = debounce(() => search(), 700);
+
+  // Line icons for the sidebar, in the style of the sound categories.
+  const ICON = {
+    leaks: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
+    grain: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7.5 4v16M16.5 4v16M3 9h4.5M3 15h4.5M16.5 9H21M16.5 15H21"/>',
+    glitch: '<path d="M3 6h9M15 6h6M5 11h14M3 16h5M11 16h10M7 21h10"/>',
+    smoke: '<path d="M3 9h10.5a3 3 0 1 0-3-3"/><path d="M3 13h15a3 3 0 1 1-3 3"/><path d="M3 17h6"/>',
+    fire: '<path d="M12 21.5c3.9 0 6.8-2.6 6.8-6.6 0-3.4-2.1-5.6-3.5-7 .1 1.8-.7 3.3-1.9 4.1.3-3.7-1.5-6.8-4.3-8.8.4 3.3-1.3 5.4-2.8 7.4-1.1 1.4-2.1 2.8-2.1 4.3 0 4 2.9 6.6 6.8 6.6z"/>',
+    particles: '<path d="M11 3l1.7 4.8L17.5 9.5l-4.8 1.7L11 16l-1.7-4.8L4.5 9.5l4.8-1.7z"/><path d="M18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
+    weather: '<path d="M7 15a4 4 0 0 1-.5-7.97A5.8 5.8 0 0 1 17.6 7.6 3.8 3.8 0 0 1 17 15z"/><path d="M8.5 18l-1 3M12.5 18l-1 3M16.5 18l-1 3"/>',
+    confetti: '<path d="M4 20l4.5-12L16 15.5z"/><path d="M13 7c1-1.5 1-3 .3-4M17 11c1.500-1 3-1 4-.3M16 8l3-3M20 15h.01M10 4h.01M20.500 6.500h.01" />',
+    transition: '<path d="M4 8h15M15 4l4 4-4 4"/><path d="M20 16H5M9 12l-4 4 4 4"/>',
+    green: '<path d="M3 8V5a1 1 0 0 1 1-1h3M17 4h3a1 1 0 0 1 1 1v3M21 16v3a1 1 0 0 1-1 1h-3M7 20H4a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="9.500" r="2.500"/><path d="M7.500 17c.4-2.600 2.200-4 4.500-4s4.100 1.400 4.500 4"/>',
+    count: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.500 2M9.500 2.500h5"/>',
+    loops: '<path d="M17 3l3.500 3.500L17 10"/><path d="M3.500 12V9.500a3 3 0 0 1 3-3h14M7 21l-3.500-3.500L7 14"/><path d="M20.500 12v2.500a3 3 0 0 1-3 3h-14"/>',
+    space: '<circle cx="12" cy="12" r="5"/><path d="M6.200 15.300C3.700 17.200 2.600 19 3.300 19.800c1.300 1.300 6.600-1.600 11.400-6.400s7.700-10.100 6.400-11.400c-.8-.8-2.600.3-4.500 2.800"/>',
+  };
+  const icon = (id) => `<svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[id] || '<circle cx="12" cy="12" r="8"/>'}</svg>`;
+
+  // ---------- category pictures: a small video frame per effect, drawn in code ----------
+  function art(id) {
+    let s = 7; for (const ch of id) s = (s * 31 + ch.charCodeAt(0)) % 2147483647;
+    const r = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646, n = (v) => +v.toFixed(1), R = (a, b) => a + r() * (b - a);
+    const many = (k, f) => Array.from({ length: k }, (_, i) => f(i)).join('');
+    const blur = (v) => `filter="url(#vb${v}-${id})"`;
+    const glow = (x, y, rx, ry, c, o, b = 14) => `<ellipse cx="${n(x)}" cy="${n(y)}" rx="${n(rx)}" ry="${n(ry)}" fill="${c}" opacity="${n(o)}" ${blur(b)}/>`;
+    const dot = (x, y, q, c, o) => `<circle cx="${n(x)}" cy="${n(y)}" r="${n(q)}" fill="${c}" opacity="${n(o)}"/>`;
+    const A = {
+      leaks: () => glow(228, 40, 60, 90, '#ff6a1f', 0.95) + glow(200, 110, 46, 46, '#ff2f4e', 0.6) + glow(244, 60, 24, 60, '#ffe2a0', 0.95) + glow(20, 128, 60, 22, '#ff8a2a', 0.45)
+        + many(5, (i) => `<circle cx="${n(150 - i * 26)}" cy="${n(70 + i * 9)}" r="${n(R(5, 13))}" fill="#ffb066" opacity="${n(0.3 - i * 0.04)}"/>`),
+      grain: () => glow(120, 66, 110, 60, '#c9b48c', 0.4, 24) + many(130, () => dot(R(0, 240), R(0, 135), R(0.3, 1.1), r() < 0.75 ? '#fff2d5' : '#000', R(0.2, 0.75)))
+        + many(4, () => { const x = R(20, 220); return `<path d="M${n(x)} 0V135" stroke="#fff6e0" stroke-width="${n(R(0.4, 1.1))}" opacity="${n(R(0.25, 0.7))}"/>`; }) + `<path d="M150 30q12 -9 9 6t13 6" fill="none" stroke="#fff6e0" stroke-width="1.3" opacity=".8"/>`,
+      glitch: () => many(13, () => { const y = R(6, 128), h = R(2, 9), x = R(0, 150), w = R(30, 120); return `<rect x="${n(x - 5)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="#ff2b6d" opacity=".75"/><rect x="${n(x + 5)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="#19e3ff" opacity=".7"/><rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="#f4f0ff" opacity=".85"/>`; })
+        + many(34, (i) => `<path d="M0 ${i * 4}H240" stroke="#000" stroke-width="1.4" opacity=".45"/>`),
+      smoke: () => many(9, (i) => glow(R(30, 215), 128 - i * 9, R(26, 60), R(14, 30), i % 2 ? '#dfe8f0' : '#8b9cab', R(0.22, 0.5), 14)),
+      fire: () => glow(120, 138, 110, 36, '#ff3d0a', 0.9) + many(7, (i) => { const x = 36 + i * 28, h = R(44, 96), w = R(13, 22); return `<path d="M${n(x - w)} 140C${n(x - w)} ${n(135 - h * 0.45)} ${n(x + R(-7, 7))} ${n(135 - h * 0.6)} ${n(x + R(-5, 5))} ${n(135 - h)}C${n(x + w * 0.5)} ${n(135 - h * 0.55)} ${n(x + w)} ${n(135 - h * 0.4)} ${n(x + w)} 140Z" fill="${i % 2 ? '#ffb52e' : '#ff6a13'}" opacity=".85" ${blur(3)}/>`; })
+        + glow(120, 134, 70, 15, '#fff0b8', 0.85, 6) + many(22, () => dot(R(20, 220), R(6, 95), R(0.6, 1.8), '#ffd27a', R(0.5, 1))),
+      particles: () => glow(120, 70, 90, 40, '#7a5a10', 0.55, 24) + many(58, () => { const q = R(0.7, 3.6); return dot(R(0, 240), R(0, 135), q, r() < 0.3 ? '#fff' : '#ffd563', q > 2.4 ? 0.5 : 0.95); })
+        + many(5, () => { const x = R(25, 215), y = R(18, 115), k = R(6, 11); return `<path d="M${n(x)} ${n(y - k)}L${n(x + k * 0.14)} ${n(y - k * 0.14)}L${n(x + k)} ${n(y)}L${n(x + k * 0.14)} ${n(y + k * 0.14)}L${n(x)} ${n(y + k)}L${n(x - k * 0.14)} ${n(y + k * 0.14)}L${n(x - k)} ${n(y)}L${n(x - k * 0.14)} ${n(y - k * 0.14)}Z" fill="#fff6d0"/>`; }),
+      weather: () => glow(120, 0, 150, 34, '#41628c', 0.75, 24) + many(60, () => { const x = R(-10, 245), y = R(0, 130), k = R(8, 22); return `<path d="M${n(x)} ${n(y)}l${n(-k * 0.24)} ${n(k)}" stroke="#bfe0ff" stroke-width="${n(R(0.5, 1.4))}" stroke-linecap="round" opacity="${n(R(0.3, 0.9))}"/>`; })
+        + `<path d="M172 0l-13 38h13l-17 42 36 -52h-15l12 -28z" fill="#fff" opacity=".95"/>` + glow(172, 40, 26, 36, '#9fd0ff', 0.55),
+      confetti: () => many(54, () => { const c = ['#ff4d6d', '#ffd23f', '#3fd0c9', '#7a6cff', '#ff8a3c', '#fff'][Math.floor(r() * 6)], x = R(4, 234), y = R(3, 130); return r() < 0.25 ? dot(x, y, R(1.5, 3), c, 0.95) : `<rect x="${n(x)}" y="${n(y)}" width="${n(R(3, 7))}" height="${n(R(5, 11))}" rx="1" fill="${c}" opacity=".95" transform="rotate(${Math.round(R(0, 180))} ${n(x)} ${n(y)})"/>`; }),
+      transition: () => `<path d="M0 0H92L48 135H0Z" fill="#9a63c9"/><path d="M106 0H138L94 135H62Z" fill="#c99bf0"/><path d="M152 0H168L124 135H108Z" fill="#f1e4ff"/><path d="M196 67h26M212 56l11 11 -11 11" fill="none" stroke="#c99bf0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
+      green: () => `<rect width="240" height="135" fill="#1fb141"/>` + glow(120, 40, 100, 50, '#4be26c', 0.7, 24) + `<path d="M120 34a20 20 0 0 1 20 20c0 10-5 18-10 22v7c20 5 35 14 38 52H72c3-38 18-47 38-52v-7c-5-4-10-12-10-22a20 20 0 0 1 20-20z" fill="#101413"/>` + many(4, (i) => { const x = i % 2 ? 214 : 26, y = i < 2 ? 22 : 113; return `<path d="M${x - 5} ${y}h10M${x} ${y - 5}v10" stroke="#fff" stroke-width="2" opacity=".9"/>`; }),
+      count: () => `<rect width="240" height="135" fill="#1b2022"/><path d="M120 67.5L120 -60A130 130 0 0 1 240 110Z" fill="#33b5c9" opacity=".35"/><circle cx="120" cy="67.5" r="50" fill="none" stroke="#dff7fb" stroke-width="2"/><circle cx="120" cy="67.5" r="42" fill="none" stroke="#dff7fb" stroke-width="1.4"/><path d="M0 67.5H240M120 0V135" stroke="#dff7fb" stroke-width="1" opacity=".6"/><text x="120" y="93" text-anchor="middle" font-size="72" font-weight="750" fill="#fff" font-family="Archivo, sans-serif">3</text>`,
+      loops: () => glow(50, 30, 90, 60, '#5b6cff', 0.95, 24) + glow(200, 40, 70, 60, '#d04bff', 0.85, 24) + glow(130, 125, 110, 50, '#17c8d8', 0.8, 24) + many(6, (i) => `<path d="M-10 ${52 + i * 12}C60 ${n(18 + i * 13)} 150 ${n(112 - i * 4)} 250 ${40 + i * 13}" fill="none" stroke="#fff" stroke-width="1.2" opacity="${n(0.55 - i * 0.07)}"/>`),
+      space: () => glow(170, 40, 70, 30, '#5a3fd0', 0.75, 24) + glow(70, 90, 70, 30, '#1c4fa8', 0.65, 24) + many(80, () => dot(R(0, 240), R(0, 135), R(0.3, 1.3), '#fff', R(0.4, 1))) + `<circle cx="176" cy="150" r="64" fill="#0c1730"/><path d="M116 128A64 64 0 0 1 238 134" fill="none" stroke="#a9ccff" stroke-width="2.4" ${blur(3)}/><path d="M116 128A64 64 0 0 1 238 134" fill="none" stroke="#e6f1ff" stroke-width="1"/>`,
+    };
+    return `<svg class="vart" viewBox="0 0 240 135" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>${[3, 6, 14, 24].map((b) => `<filter id="vb${b}-${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${b}"/></filter>`).join('')}</defs><rect width="240" height="135" fill="#0b0c0e"/>${(A[id] || A.loops)()}</svg>`;
+  }
+
+  // ---------- filters (the row above the results; the menu itself is app.js's) ----------
+  const F = {
+    bg: { label: 'Background', opts: [['black', 'On black'], ['green', 'Green screen'], ['alpha', 'Transparent']], note: 'Judged from the picture and the clip\'s name. Few free online clips are transparent; most overlays are on black.' },
+    length: { label: 'Length', opts: [['xs', 'Under 10 s'], ['short', '10 – 30 s'], ['mid', '30 s – 2 min'], ['long', 'Over 2 min']] },
+    quality: { label: 'Quality', any: 'Any quality', opts: [['hd', 'Full HD and up'], ['4k', '4K']] },
+    shape: { label: 'Shape', opts: [['wide', 'Landscape'], ['tall', 'Vertical']] },
+    source: { label: 'Source', any: 'Everywhere', opts: [['pixabay', 'Pixabay'], ['internetarchive', 'Internet Archive'], ['nasa', 'NASA'], ['mine', 'My folders']] },
+    sort: { label: 'Sort', any: 'Best match', opts: [['popular', 'Most popular'], ['newest', 'Newest']] },
+  };
+  const LEN = { xs: [0, 10], short: [10, 30], mid: [30, 120], long: [120, Infinity] };
+  const searching = () => V.view.type === 'results';
+  function renderBar() {
+    const chip = (k) => {
+      const D = F[k], v = V.filters[k], name = v && (D.opts.find((o) => o[0] === v) || [])[1];
+      return `<button type="button" class="fchip${v ? ' on' : ''}" data-f="${k}" aria-haspopup="true" aria-expanded="${openFilter === k && openRow === 'vis'}"${D.note ? ` title="${esc(D.note)}"` : ''}><span>${v ? `${D.label}: <b>${esc(name)}</b>` : k === 'sort' ? 'Sort: Best match' : D.label}</span>${v ? `<span class="fx" data-clear="${k}" role="button" aria-label="Clear ${D.label}">×</span>` : CARET}</button>`;
+    };
+    const online = searching() || V.view.type === 'home';
+    const any = Object.keys(V.filters).length || V.commercial;
+    $('#visBar').innerHTML = ['bg', 'length', 'quality', 'shape'].map(chip).join('') + (online ? `<i class="fsep"></i>${chip('source')}${chip('sort')}<i class="fsep"></i>`
+      + `<button type="button" class="fchip toggle${V.commercial ? ' on' : ''}" data-toggle="commercial" aria-pressed="${V.commercial}" title="Hide licences that forbid commercial use (NC)">${V.commercial ? '✓ ' : ''}Commercial-safe</button>` : '')
+      + (any ? '<button type="button" class="linkish fclear" data-clear="all">Clear filters</button>' : '');
+  }
+  function setFilter(k, v) {
+    if (k === 'all') { V.filters = {}; V.commercial = false; }
+    else if (k === 'commercial') V.commercial = !V.commercial;
+    else if (v) V.filters[k] = v; else delete V.filters[k];
+    $('#vScroll').scrollTop = 0;
+    if (searching()) search(); else render();
+  }
+  FILTER_ROWS.vis = { bar: '#visBar', menu: '#visMenu', host: '.v-main', def: (k) => F[k], cur: (k) => V.filters[k], set: setFilter, render: renderBar };
+  function passes(it) {
+    const f = V.filters, short = Math.min(it.width || 0, it.height || 0);
+    if (f.bg && bgOf(it) !== f.bg) return false;
+    if (f.length) { const [lo, hi] = LEN[f.length]; if (it.duration == null || it.duration < lo || it.duration >= hi) return false; }
+    if (f.quality === 'hd' && short < 1080) return false;
+    if (f.quality === '4k' && short < 2160 && (it.width || 0) < 3840) return false;
+    if (f.shape === 'tall' && !(it.height > it.width)) return false;
+    if (f.shape === 'wide' && it.height > it.width) return false;
+    if (V.commercial && it.flags && !it.flags.commercial) return false;
+    return true;
+  }
+
+  // ---------- what's behind the subject: words first, then the picture itself ----------
+  const seenBg = new Map(), bgQ = [], bgAsked = new Set(); let bgBusy = 0;
+  const bgKey = (it) => (it.kind === 'local' ? `${it.path}|${it.mtime}` : it.id);
+  const bgOf = (it) => it.bg || seenBg.get(bgKey(it)) || null;
+  function askBg(items) {
+    for (const it of items) { const k = bgKey(it); if (it.bg || bgAsked.has(k)) continue; bgAsked.add(k); bgQ.push(it); }
+    while (bgBusy < 4 && bgQ.length) {
+      const it = bgQ.shift(); bgBusy++;
+      Promise.resolve(api.visualBackground(it.kind === 'local' ? { path: it.path } : { url: it.thumb })).catch(() => null).then((bg) => {
+        bgBusy--; seenBg.set(bgKey(it), bg);
+        if (bg) { if (V.filters.bg) renderSoon(); else { const el = nodes.get(it.id); if (el) decorate(el, it); if (V.sel && V.sel.id === it.id) renderPanelInfo(); } }
+        askBg([]);
+        if (!bgBusy && V.filters.bg) renderSoon();
+      });
+    }
+  }
+  const BG = { black: 'On black', green: 'Green screen', alpha: 'Transparent' };
+
+  // ---------- your folders ----------
+  async function rescan(quiet = true) {
+    if (V.scanning) { V.again = true; return; }
+    V.scanning = true; if (!quiet) renderStatus();
+    const list = await api.scanVisuals().catch(() => null);
+    V.scanning = false; V.scanned = true;
+    if (Array.isArray(list)) V.files = list;
+    if (V.sel && V.sel.kind === 'local') V.sel = V.files.find((f) => f.id === V.sel.id) || null;
+    renderSide(); render();
+    if (V.again) { V.again = false; rescan(); }
+  }
+  const words = () => V.query.toLowerCase().split(/\s+/).filter(Boolean);
+  function textMatch(it) {
+    const w = words(); if (!w.length) return true;
+    const hay = `${it.title} ${it.rel || ''} ${it.ext} ${(it.tags || []).join(' ')} ${it.creator || ''}`.toLowerCase().replace(/[_\-./\\]+/g, ' ');
+    return w.every((x) => (x.startsWith('-') && x.length > 1 ? !hay.includes(x.slice(1)) : hay.includes(x)));
+  }
+  const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  const sortLocal = (l) => [...l].sort((a, b) => (V.filters.sort === 'newest' ? b.mtime - a.mtime : byName.compare(a.title, b.title)));
+  const mine = () => sortLocal(V.files.filter((f) => (!V.cat || f.cats.includes(V.cat)) && textMatch(f)));
+
+  // ---------- online search: every library on its own, results as they arrive ----------
+  async function search() {
+    debounceSearch.cancel();
+    const o = V.on, seq = ++o.seq;
+    if (!V.query.trim() && !V.cat) { V.view = { type: 'home' }; Object.assign(o, { items: [], loading: false, failures: [], plan: [], needsKey: false }); renderSide(); render(); return; }
+    V.view = { type: 'results' }; V.pack = null; V.allLocal = false;
+    Object.assign(o, { items: [], failures: [], src: {}, plan: [], needsKey: false, dry: 0, loading: V.filters.source !== 'mine' });
+    renderSide(); render();
+    if (V.filters.source === 'mine') return;
+    const plan = (await api.planVisuals(query()).catch(() => [])) || [];
+    if (seq !== o.seq) return;
+    o.plan = plan; o.src = Object.fromEntries(plan.map((s) => [s, { page: 1, more: true, total: 0 }]));
+    await ask(plan, seq);
+  }
+  const query = () => ({ query: V.query.trim(), cat: V.cat, commercial: V.commercial, filters: { ...V.filters, source: undefined }, source: V.filters.source || 'all' });
+  async function ask(list, seq) {
+    const o = V.on; o.loading = list.length > 0;
+    let left = list.length, added = 0;
+    render();
+    await Promise.all(list.map(async (s) => {
+      const st = o.src[s];
+      const res = (await api.searchVisuals({ ...query(), source: s, page: st.page }).catch((e) => ({ items: [], error: e.message }))) || { items: [] };
+      if (seq !== o.seq) return;
+      left--;
+      if (res.error) { st.more = false; if (st.page === 1) { o.failures.push(`${F.source.opts.find((x) => x[0] === s)[1]}: ${res.error}`); o.needsKey = o.needsKey || !!res.needsKey; } }
+      else {
+        const have = new Set(o.items.map((i) => i.id)), fresh = (res.items || []).filter((i) => !have.has(i.id));
+        o.items.push(...fresh); added += fresh.length; st.more = !!res.hasMore; st.total = res.total || 0;
+      }
+      o.loading = left > 0;
+      render();
+    }));
+    if (seq === o.seq) { o.dry = added ? 0 : o.dry + 1; render(); }
+  }
+  const moreSources = () => V.on.plan.filter((s) => V.on.src[s] && V.on.src[s].more);
+  function loadMore() {
+    const o = V.on, list = moreSources();
+    if (!searching() || o.loading || !list.length) return;
+    list.forEach((s) => o.src[s].page++);
+    ask(list, o.seq);
+  }
+
+  // ---------- the grid ----------
+  const nodes = new Map(); // clip id → its tile, kept between redraws so pictures don't reload
+  const PAGE = 120; let limit = PAGE;
+  const fmtLen = (s) => (s == null ? '' : s < 60 ? `${s < 10 ? s.toFixed(1).replace(/\.0$/, '') : Math.round(s)} s` : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
+  const resName = (it) => { if (!it.width || !it.height) return ''; const s = Math.min(it.width, it.height); return s >= 2160 || Math.max(it.width, it.height) >= 3840 ? '4K' : s >= 1080 ? 'HD' : ''; };
+  const STAR = '<svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>';
+  const SAVE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+  const FOLDER = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+  const pathOf = (it) => (it.kind === 'local' ? it.path : it.localPath || null);
+  const isFav = (it) => V.favs.has(it.id);
+
+  function tile(it) {
+    let el = nodes.get(it.id);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'vt'; el.dataset.id = it.id; el.draggable = true; el.setAttribute('role', 'button'); el.tabIndex = -1;
+      el.innerHTML = '<div class="vt-pic"><span class="vt-bg"></span><span class="vt-len"></span><span class="vt-acts"><button type="button" data-act="fav"></button><button type="button" data-act="save"></button></span></div><div class="vt-name"></div><div class="vt-meta"></div>';
+      nodes.set(it.id, el);
+      watchPic.observe(el);
+    }
+    el.it = it;
+    decorate(el, it);
+    return el;
+  }
+  function decorate(el, it) {
+    const set = (q, html) => { const x = el.querySelector(q); if (x.innerHTML !== html) x.innerHTML = html; };
+    const job = V.saving.get(it.id), have = pathOf(it), bg = bgOf(it), res = resName(it);
+    el.classList.toggle('sel', !!V.sel && V.sel.id === it.id); el.classList.toggle('busy', !!job);
+    el.setAttribute('aria-label', it.title);
+    el.querySelector('.vt-bg').textContent = bg ? BG[bg] : ''; el.querySelector('.vt-bg').dataset.bg = bg || '';
+    el.querySelector('.vt-len').textContent = it.pack ? `${it.pack.count} clips` : it.media === 'image' ? it.ext.toUpperCase() : [res, fmtLen(it.duration)].filter(Boolean).join(' · ');
+    const f = el.querySelector('[data-act="fav"]'), s = el.querySelector('[data-act="save"]');
+    set('[data-act="fav"]', STAR); f.classList.toggle('on', isFav(it)); f.title = isFav(it) ? 'Remove from favorites' : `Add to favorites${kh('fav')}`; f.setAttribute('aria-label', f.title);
+    set('[data-act="save"]', job ? `<i class="vt-pct">${job.pct == null ? '…' : job.pct + '%'}</i>` : have ? FOLDER : SAVE);
+    s.title = job ? 'Saving…' : have ? REVEAL_LABEL : `Save to your computer${kh('download')}`; s.setAttribute('aria-label', s.title);
+    set('.vt-name', esc(it.title));
+    set('.vt-meta', it.kind === 'local' ? esc([it.codec, it.width ? `${it.width}×${it.height}` : ''].filter(Boolean).join(' · ') || it.ext.toUpperCase()) : `<b class="lic ${licClass(it)}">${esc(shortLic(it.license))}</b>${esc(it.sourceLabel)}`);
+  }
+  const shortLic = (l) => (l === 'Pixabay License' ? 'Free licence' : l || 'Unknown licence');
+
+  // Pictures load when their tile comes near the screen, a few of your own files at a time.
+  const picQ = []; let picBusy = 0;
+  const watchPic = new IntersectionObserver((ents) => { for (const e of ents) if (e.isIntersecting) { watchPic.unobserve(e.target); picture(e.target); } }, { root: $('#vScroll'), rootMargin: '400px 0px' });
+  function picture(el) {
+    const it = el.it, pic = el.querySelector('.vt-pic');
+    const img = (src, alt) => { const i = new Image(); i.className = 'vt-img'; i.alt = ''; i.draggable = false; i.onerror = () => { if (alt && alt !== src) { i.onerror = () => blank(pic, it, i); i.src = alt; } else blank(pic, it, i); }; i.onload = () => i.classList.add('in'); i.src = src; pic.prepend(i); };
+    if (it.kind === 'online') { if (it.thumb) img(it.thumb, it.thumbAlt); else blank(pic, it); askBg([it]); return; }
+    if (it.media === 'image') { img(it.url); return; }
+    picQ.push([el, img]); pumpPics();
+    askBg([it]);
+  }
+  function pumpPics() {
+    while (picBusy < 4 && picQ.length) {
+      const [el, img] = picQ.shift(), it = el.it, pic = el.querySelector('.vt-pic'); picBusy++;
+      Promise.resolve(api.visualPoster(it.path)).catch(() => null).then((d) => {
+        if (d) img(d);
+        else if (PLAYS.has(it.ext)) { // no still from the system: the clip's own first second
+          const v = document.createElement('video'); v.className = 'vt-img'; v.muted = true; v.preload = 'metadata';
+          v.onloadeddata = () => { v.classList.add('in'); learn(it, v); }; v.onerror = () => blank(pic, it, v);
+          v.src = `${it.url}#t=${Math.min(1, (it.duration || 2) / 2).toFixed(2)}`; pic.prepend(v);
+        } else blank(pic, it);
+      }).finally(() => { picBusy--; pumpPics(); });
+    }
+  }
+  function blank(pic, it, was) { if (was) was.remove(); if (pic.querySelector('.vt-none')) return; const b = document.createElement('div'); b.className = 'vt-none'; b.textContent = it.ext ? it.ext.toUpperCase() : 'No preview'; pic.prepend(b); }
+  function learn(it, v) { // what the file headers didn't say, the player knows
+    let ch = false;
+    if (it.duration == null && isFinite(v.duration)) { it.duration = v.duration; ch = true; }
+    if (!it.width && v.videoWidth) { it.width = v.videoWidth; it.height = v.videoHeight; ch = true; }
+    if (ch) { const el = nodes.get(it.id); if (el) decorate(el, it); if (V.sel === it) renderPanelInfo(); }
+  }
+
+  function sections() {
+    const t = V.view.type;
+    if (t === 'fav') return [{ items: [...V.favs.values()].filter((i) => textMatch(i) && passes(i)), base: V.favs.size }];
+    if (t === 'saved') { const l = V.files.filter((f) => f.saved); return [{ items: sortLocal(l.filter((i) => textMatch(i) && passes(i))), base: l.length }]; }
+    if (t === 'folder') { const l = V.files.filter((f) => f.root === V.view.root && (!V.view.rel || f.rel === V.view.rel || f.rel.startsWith(V.view.rel + S.sep))); return [{ items: sortLocal(l.filter((i) => textMatch(i) && passes(i))), base: l.length }]; }
+    if (t === 'pack') { const l = (V.pack && V.pack.items) || []; return [{ items: l.filter((i) => textMatch(i) && passes(i)), base: l.length }]; }
+    if (t === 'results') {
+      const l = !V.filters.source || V.filters.source === 'mine' ? mine() : [], local = l.filter(passes), online = V.on.items.filter(passes);
+      const cap = V.filters.source === 'mine' || V.allLocal ? Infinity : 6;
+      return [{ title: 'In your folders', items: local.slice(0, cap), all: local.length, base: l.length }, { title: 'Online', items: online, base: V.on.items.length }];
+    }
+    return [];
+  }
+
+  function render() {
+    if (S.tab !== 'visuals') return;
+    renderBar();
+    const body = $('#vBody');
+    if (V.view.type === 'home') { V.shown = []; stopHover(); if (body.dataset.page !== 'home' || body.dataset.key !== String(!!S.settings.pixabayKey)) { body.innerHTML = home(); body.dataset.page = 'home'; body.dataset.key = String(!!S.settings.pixabayKey); } renderStatus(); renderPanel(); return; }
+    if (V.filters.bg) askBg(V.view.type === 'results' ? [...V.on.items, ...(V.filters.source && V.filters.source !== 'mine' ? [] : mine())] : sections().flatMap(() => V.view.type === 'fav' ? [...V.favs.values()] : V.view.type === 'pack' ? V.pack.items : V.files));
+    const secs = sections(), shown = secs.flatMap((s) => s.items);
+    V.shown = shown;
+    if (body.dataset.page !== 'grid') { body.replaceChildren(); body.dataset.page = 'grid'; }
+    const parts = []; let room = limit;
+    if (V.view.type === 'pack') parts.push(headEl('pack', `<button type="button" class="linkish" data-go="back">← Back</button><b>${esc((V.pack && V.pack.title) || 'Pack')}</b>`));
+    for (const s of secs) {
+      if (!s.items.length) continue;
+      if (s.title && secs.filter((x) => x.items.length).length > 1) parts.push(headEl(s.title, `<b>${s.title}</b>${s.all > s.items.length ? `<button type="button" class="linkish" data-go="alllocal">Show all ${s.all}</button>` : ''}`));
+      const g = gridEl(s.title || 'g'); const want = s.items.slice(0, Math.max(0, room)).map(tile); room -= want.length;
+      if (want.length !== g.children.length || want.some((n, i) => g.children[i] !== n)) g.replaceChildren(...want);
+      parts.push(g);
+    }
+    const msg = message(shown.length); if (msg) parts.push(msg);
+    if (shown.length && (shown.length > limit || (searching() && moreSources().length))) parts.push(tail);
+    if (parts.length !== body.children.length || parts.some((n, i) => body.children[i] !== n)) body.replaceChildren(...parts);
+    if (tail.isConnected) tail.innerHTML = V.on.loading && searching() ? '<div class="spinner"></div>' : V.on.dry > 3 ? '<button type="button" class="btn" data-go="more">Load more</button>' : '';
+    if (hover && hover.el.isConnected && hover.v) hover.v.play().catch(() => {});
+    renderStatus(); renderPanel();
+    requestAnimationFrame(checkTail);
+  }
+  const renderSoon = debounce(render, 60);
+  const heads = new Map(), grids = new Map();
+  function headEl(k, html) { let h = heads.get(k); if (!h) { h = document.createElement('div'); h.className = 'v-head'; heads.set(k, h); } if (h.dataset.html !== html) { h.innerHTML = html; h.dataset.html = html; } return h; }
+  function gridEl(k) { let g = grids.get(k); if (!g) { g = document.createElement('div'); g.className = 'v-grid'; grids.set(k, g); } return g; }
+  const tail = document.createElement('div'); tail.className = 'v-tail';
+  const note = document.createElement('div');
+  function checkTail() { // near the end: more tiles, or the next page of results
+    if (S.tab !== 'visuals' || !tail.isConnected) return;
+    const sc = $('#vScroll');
+    if (tail.getBoundingClientRect().top > sc.getBoundingClientRect().bottom + 500) return;
+    if (V.shown.length > limit) { limit += PAGE; render(); } else if (V.on.dry <= 3) loadMore();
+  }
+
+  function home() {
+    return `<div class="v-home"><h3 class="tiles-title">Browse overlays &amp; effects</h3>${S.settings.pixabayKey ? '' : `<div class="v-note"><span><b>Add a free Pixabay key for far more choice.</b> Internet Archive and NASA work without one.</span><button type="button" class="btn" data-go="settings">Add key…</button></div>`}
+      <div class="vc-grid">${V.cats.map((c) => `<button type="button" class="vc" data-cat="${c.id}" style="--clip:${c.color}">${art(c.id)}<span><b>${esc(c.name)}</b><small>${esc(c.hint)}</small></span></button>`).join('')}</div></div>`;
+  }
+  function message(count) {
+    const t = V.view.type, o = V.on, filtered = Object.keys(V.filters).some((k) => !['source', 'sort'].includes(k)) || V.commercial;
+    const clear = '<button type="button" class="btn" data-go="clear">Clear filters</button>';
+    let h = '';
+    if (t === 'results' && o.failures.length && !o.loading && (count || !o.needsKey)) { if (!count) h = `<h3>Couldn't search online</h3><p>${esc(o.failures[0])}</p><button type="button" class="btn" data-go="retry">Try again</button>`; }
+    if (!h && !count) {
+      if (t === 'results') {
+        const what = V.query.trim() ? `“${esc(V.query.trim())}”` : cat(V.cat) ? esc(cat(V.cat).name.toLowerCase()) : 'this';
+        h = o.loading ? '<div class="spinner"></div><p>Searching…</p>'
+          : bgBusy && V.filters.bg ? '<div class="spinner"></div><p>Looking at the backgrounds…</p>'
+          : o.needsKey ? '<h3>Pixabay needs a free key</h3><p>Paste yours in Settings and search again.</p><button type="button" class="btn primary" data-go="settings">Add key…</button>'
+          : filtered && (o.items.length || o.plan.length) ? `<h3>Nothing matches these filters</h3><p>Loosen or clear the filters above.</p>${clear}`
+          : V.filters.source === 'mine' ? `<h3>No ${what} in your folders</h3><p>Search everywhere, or add a folder with overlays.</p><button type="button" class="btn" data-go="everywhere">Search online</button>`
+          : `<h3>No results for ${what}</h3><p>${S.settings.pixabayKey ? 'Try fewer or different words.' : 'A free Pixabay key adds a lot more to search.'}</p>${S.settings.pixabayKey ? '' : '<button type="button" class="btn primary" data-go="settings">Add key…</button>'}`;
+      } else if (t === 'pack') h = V.pack && V.pack.error ? `<h3>Couldn't open the pack</h3><p>${esc(V.pack.error)}</p>` : V.pack && V.pack.items ? `<h3>Nothing matches</h3>${clear}` : '<div class="spinner"></div><p>Opening the pack…</p>';
+      else if (V.scanning && !V.scanned) h = '<div class="spinner"></div><p>Looking through your folders…</p>';
+      else if (V.query || filtered) h = `<h3>Nothing matches</h3><p>Try fewer words, or clear the filters.</p>${filtered ? clear : ''}`;
+      else if (t === 'fav') h = `<h3>No favorites yet</h3><p>Click ☆ on any clip${KEYS.fav ? `, or press ${kbd('fav')}` : ''}.</p>`;
+      else if (t === 'saved') h = '<h3>Nothing saved yet</h3><p>Clips you save from the online libraries are listed here.</p>';
+      else h = '<h3>Nothing here</h3><p>This folder has no video or image files.</p>';
+    }
+    if (!h) return null;
+    note.className = 'v-empty'; if (note.dataset.html !== h) { note.innerHTML = h; note.dataset.html = h; }
+    return note;
+  }
+  function renderStatus() {
+    const t = V.view.type, o = V.on, c = V.shown.length; let s = '';
+    if (t === 'home') s = `${V.cats.length} kinds of effects · ${V.files.length.toLocaleString()} file${V.files.length === 1 ? '' : 's'} in your folders`;
+    else if (t === 'results') {
+      const from = o.plan.filter((x) => o.src[x] && o.src[x].total).map((x) => F.source.opts.find((y) => y[0] === x)[1]);
+      s = `${c.toLocaleString()} clip${c === 1 ? '' : 's'}${from.length ? ` · from ${from.join(', ')}` : ''}${o.loading ? ' · loading…' : ''}`;
+    } else s = `${c.toLocaleString()} clip${c === 1 ? '' : 's'}`;
+    if (V.scanning) s += ' · looking through your folders…';
+    const names = o.failures.map((x) => x.split(':')[0]).join(', ');
+    $('#vStatus').innerHTML = esc(s) + (t === 'results' && names && !o.loading ? ` · <span class="warn-note" title="${esc(o.failures.join('\n'))}">⚠ ${esc(names)} didn't answer</span>` : '');
+  }
+
+  // ---------- sidebar ----------
+  function renderSide() {
+    const t = V.view.type, on = (b, v) => b.classList.toggle('active', v);
+    on($('#vHome'), t === 'home'); on($('#vFav'), t === 'fav'); on($('#vSaved'), t === 'saved');
+    $('#cntVFav').textContent = V.favs.size.toLocaleString(); $('#cntVSaved').textContent = V.files.filter((f) => f.saved).length.toLocaleString();
+    const counts = {}; for (const f of V.files) for (const c of f.cats) counts[c] = (counts[c] || 0) + 1;
+    $('#visCats').innerHTML = V.cats.map((c) => `<button class="nav-item cat-item${t === 'results' && V.cat === c.id ? ' active' : ''}" data-cat="${c.id}" title="${esc(c.name)}"><span class="cat-ic" style="--clip:${c.color}">${icon(c.id)}</span><span class="label">${esc(c.name)}</span>${counts[c.id] ? `<em title="In your folders">${counts[c.id]}</em>` : ''}</button>`).join('');
+    $('#visTip').hidden = !!S.settings.pixabayKey;
+    renderTree();
+  }
+  function renderTree() {
+    let html = '';
+    for (const root of V.folders) {
+      const node = { name: baseName(root), rel: '', n: 0, kids: new Map() };
+      for (const f of V.files) {
+        if (f.root !== root) continue;
+        node.n++; let k = node, acc = '';
+        for (const p of f.rel ? f.rel.split(S.sep) : []) { acc = acc ? acc + S.sep + p : p; if (!k.kids.has(p)) k.kids.set(p, { name: p, rel: acc, n: 0, kids: new Map() }); k = k.kids.get(p); k.n++; }
+      }
+      const walk = (x, d) => {
+        const key = `${root}|${x.rel}`, open = V.expanded.has(key), act = V.view.type === 'folder' && V.view.root === root && V.view.rel === x.rel;
+        html += `<div class="tnode${d ? '' : ' root'}${act ? ' active' : ''}${open && x.kids.size ? ' open' : ''}" style="padding-left:${4 + d * 16}px" data-root="${esc(root)}" data-rel="${esc(x.rel)}" title="${esc(d ? x.rel : root)}"><span class="tw" data-tw="1">${x.kids.size ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>' : ''}</span><span class="fi">${FOLDER}</span><span class="tn"><span class="tnt">${esc(x.name)}</span></span><span class="tc">${x.n}</span>${d ? '' : `<button class="rm" data-rm="${esc(root)}" title="Remove from Visuals (the files stay where they are)">✕</button>`}</div>`;
+        if (open) [...x.kids.values()].sort((a, b) => byName.compare(a.name, b.name)).forEach((k) => walk(k, d + 1));
+      };
+      walk(node, 0);
+    }
+    $('#visTree').innerHTML = html || '<div class="tree-empty">Add a folder with your own overlays: click ＋.</div>';
+  }
+
+  // ---------- the panel on the right: a bigger preview and everything about the clip ----------
+  let media = null; // { id, v }: the video in the panel
+  function renderPanel() {
+    const p = $('#vPanel'), it = V.sel;
+    p.hidden = !it; $('#visuals').classList.toggle('has-panel', !!it);
+    if (!it) { if (media) { media.v && media.v.pause(); media = null; } p.replaceChildren(); return; }
+    if (media && media.id === it.id && media.src === srcOf(it)) { media.it = it; renderPanelInfo(); return; }
+    if (media && media.v) media.v.pause();
+    media = { id: it.id, src: srcOf(it), v: null, it };
+    p.innerHTML = `<div class="vp-top"><button type="button" class="icon-btn" data-go="close" title="Close (Esc)" aria-label="Close">✕</button></div><div class="vp-stage"></div><div class="vp-bar" hidden><button type="button" class="icon-btn" data-go="play" aria-label="Play or pause"></button><input type="range" min="0" max="1" step="0.001" value="0" aria-label="Position"><span class="vp-time"></span><button type="button" class="icon-btn" data-go="mute" aria-label="Sound"></button></div><div class="vp-info"></div>`;
+    const stage = p.querySelector('.vp-stage');
+    if (it.media === 'image') { const i = new Image(); i.src = it.url; i.alt = ''; stage.append(i); }
+    else {
+      const v = document.createElement('video'); media.v = v;
+      Object.assign(v, { loop: true, muted: V.muted !== false, autoplay: true, playsInline: true, preload: 'auto' });
+      const poster = (nodes.get(it.id) || document.createElement('i')).querySelector('img.vt-img'); if (poster) v.poster = poster.src;
+      v.src = srcOf(it);
+      v.addEventListener('loadedmetadata', () => { if (!media || media.v !== v) return; p.querySelector('.vp-bar').hidden = false; learn(it, v); tick(); });
+      v.addEventListener('timeupdate', tick); v.addEventListener('play', tick); v.addEventListener('pause', tick);
+      v.addEventListener('error', () => {
+        if (!media || media.v !== v) return; media.v = null; p.querySelector('.vp-bar').hidden = true;
+        const m = document.createElement('p'); m.className = 'vp-cant'; m.textContent = it.kind === 'local' ? `Soundbox can't play ${it.codec || it.ext.toUpperCase()} files. Your editor probably can: drag it in.` : 'The preview didn\'t load. You can still save the clip.';
+        const keep = poster ? Object.assign(new Image(), { src: poster.src, alt: '' }) : ''; stage.replaceChildren(...[keep, m].filter(Boolean));
+      });
+      v.addEventListener('click', () => playPause());
+      stage.append(v);
+    }
+    p.scrollTop = 0; renderPanelInfo();
+  }
+  const srcOf = (it) => (it.kind === 'local' ? it.url : it.localUrl || it.previewUrl);
+  const PP = { play: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>', pause: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>', on: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/></svg>', off: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/></svg>' };
+  let dragging = false;
+  function tick() {
+    const v = media && media.v, bar = $('#vPanel .vp-bar'); if (!v || !bar) return;
+    const d = isFinite(v.duration) ? v.duration : 0, r = bar.querySelector('input');
+    if (!dragging) r.value = d ? v.currentTime / d : 0;
+    r.style.setProperty('--p', `${(r.value * 100).toFixed(2)}%`);
+    const t = `${fmtTime(v.currentTime)} / ${fmtTime(d)}`, tm = bar.querySelector('.vp-time'); if (tm.textContent !== t) tm.textContent = t;
+    const set = (g, h, title) => { const b = bar.querySelector(`[data-go="${g}"]`); if (b.dataset.s !== title) { b.innerHTML = h; b.title = title; b.dataset.s = title; } };
+    set('play', v.paused ? PP.play : PP.pause, v.paused ? `Play${kh('playPause')}` : `Pause${kh('playPause')}`); set('mute', v.muted ? PP.off : PP.on, v.muted ? 'Turn sound on' : 'Turn sound off');
+  }
+  const TIP = {
+    black: 'On black: in your editor, set the clip\'s blend mode to <b>Screen</b> and the black disappears.',
+    green: 'Green screen: remove the green with your editor\'s keyer (Resolve: <b>Delta Keyer</b> or <b>3D Keyer</b>, Premiere: <b>Ultra Key</b>, Final Cut: <b>Keyer</b>).',
+    alpha: 'Transparent: put it on a track above your footage and it just works.',
+  };
+  function licenceSays(it) {
+    const l = String(it.license || '').toUpperCase(), out = [];
+    if (it.license === 'Pixabay License') return 'Free to use, also commercially. No credit needed. Don\'t pass the clip on by itself.';
+    if (l === 'CC0' || l === 'PUBLIC DOMAIN') return 'Free to use, no credit needed.';
+    if (l.includes('NC')) out.push('Not for commercial work.');
+    if (l.includes('ND')) out.push('No changes allowed: check with the maker before mixing it into other footage.');
+    if (l.includes('SA')) out.push('Your video may need to carry the same licence.');
+    if (l.includes('BY')) out.push('Credit the maker.');
+    return out.join(' ') || 'Check the source page before you use it.';
+  }
+  function renderPanelInfo() {
+    const box = $('#vPanel .vp-info'), it = V.sel; if (!box || !it) return;
+    const job = V.saving.get(it.id), have = pathOf(it), bg = bgOf(it);
+    const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : '');
+    const html = `<h3>${esc(it.title)}</h3>
+      <div class="vp-acts">${have ? `<button type="button" class="btn primary" data-go="reveal">${REVEAL_LABEL}</button>` : `<button type="button" class="btn primary" data-go="save"${job ? ' disabled' : ''}>${job ? `Saving… ${job.pct == null ? '' : job.pct + '%'}` : `Save${it.size ? ` · ${fmtSize(it.size)}` : ''}`}</button>`}
+        <button type="button" class="btn" data-go="fav" aria-pressed="${isFav(it)}">${isFav(it) ? '★ Favorite' : '☆ Favorite'}</button></div>
+      ${it.pack ? `<button type="button" class="btn vp-pack" data-go="pack">Show all ${it.pack.count} clips in this pack</button>` : ''}
+      <p class="vp-hint">${have ? 'Drag the clip or its tile onto your timeline.' : 'Save it, then drag it onto your timeline.'}</p>
+      ${bg ? `<p class="vp-tip">${TIP[bg]}</p>` : ''}
+      <dl>${row('Size', it.width ? `${it.width} × ${it.height}${resName(it) ? ` (${resName(it) === 'HD' ? 'Full HD' : '4K'})` : ''}` : '')}${row('Length', it.media === 'image' ? '' : fmtLen(it.duration))}${row('Frame rate', it.fps ? `${it.fps} fps` : '')}${row('File', esc([it.ext.toUpperCase(), it.codec && it.codec.toUpperCase() !== it.ext.toUpperCase() ? it.codec : '', it.size ? fmtSize(it.size) : ''].filter(Boolean).join(' · ')))}${it.kind === 'local' ? row('Folder', esc([baseName(it.root), it.rel].filter(Boolean).join(S.sep))) : row('By', esc(it.creator)) + row('From', esc(it.sourceLabel)) + row('Licence', `<b class="lic ${licClass(it)}">${esc(it.license || 'Unknown')}</b><small>${esc(licenceSays(it))}</small>`)}</dl>
+      ${it.kind === 'online' ? `<div class="vp-links"><button type="button" class="linkish" data-go="credit">Copy credit line</button><button type="button" class="linkish" data-go="page">Open source page</button></div>` : ''}`;
+    if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+  }
+
+  // ---------- doing things with a clip ----------
+  function select(it, { scroll = false } = {}) {
+    const was = V.sel; V.sel = it;
+    for (const x of [was, it]) { const el = x && nodes.get(x.id); if (el && el.it) decorate(el, el.it); }
+    stopHover(); renderPanel();
+    const el = it && nodes.get(it.id); if (scroll && el) el.scrollIntoView({ block: 'nearest' });
+  }
+  function playPause() { const v = media && media.v; if (!v) return; if (v.paused) v.play().catch(() => {}); else v.pause(); }
+  async function save(it) {
+    if (pathOf(it)) return pathOf(it);
+    if (V.saving.has(it.id)) return null;
+    V.saving.set(it.id, { pct: null }); touch(it);
+    try {
+      const r = await api.downloadVisual(plain(it));
+      if (!r) return null;
+      for (const x of [it, ...V.on.items, ...V.favs.values(), ...((V.pack && V.pack.items) || [])]) if (x.id === it.id) { x.localPath = r.path; x.localUrl = r.url; }
+      toast(`Saved “${it.title}” · ${it.license}`, 'ok');
+      rescan();
+      return r.path;
+    } catch (e) { toast(`Couldn't save it: ${String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`, 'err'); return null; }
+    finally { V.saving.delete(it.id); touch(it); }
+  }
+  const plain = (it) => JSON.parse(JSON.stringify(it));
+  function touch(it) { const el = nodes.get(it.id); if (el && el.it) decorate(el, el.it); if (V.sel && V.sel.id === it.id) renderPanelInfo(); }
+  api.on('visuals:progress', (p) => { const j = V.saving.get(p.id); if (!j) return; const pct = p.total ? Math.min(99, Math.floor(p.got / p.total * 100)) : null; if (pct !== j.pct) { j.pct = pct; const it = V.on.items.find((x) => x.id === p.id) || V.favs.get(p.id) || { id: p.id }; touch(it); } });
+  api.on('visuals:changed', () => { if (V.scanned) rescan(); });
+  const setFavs = (list) => { V.favs = new Map((list || []).map((i) => [i.id, i])); };
+  async function fav(it) { setFavs(await api.toggleVisualFav(plain(it))); renderSide(); if (V.view.type === 'fav') render(); touch(it); }
+  async function reveal(it) { let p = pathOf(it); if (!p) p = await save(it); if (p && !(await api.reveal(p))) toast('That file is no longer there. It may have been moved or deleted.', 'err'); }
+  async function openPack(it) {
+    const back = { view: V.view, top: $('#vScroll').scrollTop }, id = it.pack.id;
+    V.pack = { title: it.title, items: null, id, back }; V.view = { type: 'pack' }; limit = PAGE; $('#vScroll').scrollTop = 0; renderSide(); render();
+    const r = (await api.visualPack(id).catch((e) => ({ items: [], error: e.message }))) || { items: [] };
+    if (!V.pack || V.pack.id !== id) return;
+    Object.assign(V.pack, r); render();
+  }
+  function drag(it, e) {
+    e.preventDefault();
+    const p = pathOf(it);
+    if (p) { api.startDrag([p]); return; }
+    toast(`Saving “${it.title}”… drag again when it says Saved.`); save(it);
+  }
+
+  // ---------- playing a tile under the mouse ----------
+  let hover = null;
+  function stopHover() { if (!hover) return; clearTimeout(hover.t); if (hover.v) { hover.v.pause(); hover.v.removeAttribute('src'); hover.v.load(); hover.v.remove(); } hover.el.classList.remove('playing'); hover = null; }
+  function startHover(el) {
+    if (hover && hover.el === el) return;
+    stopHover();
+    const it = el.it; if (!it || it.media === 'image' || (it.kind === 'local' && !PLAYS.has(it.ext))) return;
+    const h = hover = { el, v: null, t: setTimeout(() => {
+      const v = document.createElement('video'); h.v = v; v.className = 'vt-vid'; v.muted = true; v.loop = true; v.playsInline = true;
+      v.addEventListener('loadedmetadata', () => { learn(it, v); if (v.duration > 40) v.currentTime = v.duration * 0.2; }); // long clips often start on a title or black
+      v.addEventListener('playing', () => el.classList.add('playing')); v.addEventListener('error', () => { if (hover === h) stopHover(); });
+      v.src = it.kind === 'local' ? it.url : it.localUrl || it.hoverUrl || it.previewUrl; el.querySelector('.vt-pic').append(v); v.play().catch(() => {});
+    }, 140) };
+  }
+
+  // ---------- events ----------
+  const sc = $('#vScroll');
+  const tileAt = (e) => { const el = e.target.closest('.vt'); return el && el.it ? el : null; };
+  sc.addEventListener('mouseover', (e) => { const el = tileAt(e); if (el) startHover(el); else if (hover && !e.target.closest('.vt')) stopHover(); });
+  sc.addEventListener('mouseleave', stopHover);
+  sc.addEventListener('scroll', () => requestAnimationFrame(checkTail), { passive: true });
+  sc.addEventListener('dragstart', (e) => { const el = tileAt(e); if (el) drag(el.it, e); });
+  sc.addEventListener('click', (e) => {
+    const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
+    const c = e.target.closest('.vc'); if (c) { openCat(c.dataset.cat); return; }
+    const el = tileAt(e); if (!el) return;
+    const a = e.target.closest('[data-act]');
+    if (a) { if (a.dataset.act === 'fav') fav(el.it); else if (pathOf(el.it)) reveal(el.it); else save(el.it); return; }
+    if (V.sel && V.sel.id === el.it.id) playPause(); else select(el.it);
+  });
+  sc.addEventListener('contextmenu', async (e) => {
+    const el = tileAt(e); if (!el) return; e.preventDefault();
+    const it = el.it, have = !!pathOf(it), on = it.kind === 'online'; select(it);
+    const act = await api.popupMenu([
+      { id: 'reveal', label: have ? REVEAL_LABEL : `Save and ${REVEAL_LABEL.toLowerCase()}` },
+      ...(on ? [{ id: 'save', label: have ? 'Saved' : 'Save to downloads', enabled: !have }] : []),
+      { id: 'fav', label: isFav(it) ? 'Remove from favorites' : 'Add to favorites' },
+      ...(it.pack ? [{ id: 'pack', label: `Show all ${it.pack.count} clips in this pack` }] : []),
+      ...(on ? [{ type: 'separator' }, { id: 'credit', label: 'Copy credit line' }, { id: 'page', label: 'Open source page', enabled: !!it.pageUrl }] : []),
+    ]);
+    if (act) go(act);
+  });
+  const panel = $('#vPanel');
+  panel.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go); });
+  panel.addEventListener('input', (e) => { if (e.target.matches('.vp-bar input') && media && media.v && isFinite(media.v.duration)) { dragging = true; media.v.currentTime = e.target.value * media.v.duration; tick(); } });
+  panel.addEventListener('change', () => { dragging = false; });
+  panel.addEventListener('dragstart', (e) => { if (V.sel && e.target.closest('.vp-stage')) drag(V.sel, e); });
+  panel.addEventListener('mousedown', (e) => { const st = e.target.closest('.vp-stage'); if (st) st.draggable = true; });
+  function go(a) {
+    const it = V.sel;
+    ({
+      close: () => select(null), play: playPause, mute: () => { if (media && media.v) { media.v.muted = !media.v.muted; V.muted = media.v.muted; tick(); } },
+      save: () => save(it), reveal: () => reveal(it), fav: () => fav(it), pack: () => openPack(it), credit: () => copyCredit(it), page: () => api.openUrl(it.pageUrl),
+      settings: () => openSettings({ tab: 'sources' }), clear: () => setFilter('all'), retry: () => search(), more: () => { V.on.dry = 0; loadMore(); },
+      alllocal: () => { V.allLocal = true; render(); }, everywhere: () => setFilter('source', null),
+      back: () => { const b = V.pack.back; V.view = b.view; V.pack = null; renderSide(); render(); $('#vScroll').scrollTop = b.top; },
+    })[a]?.();
+  }
+  $('#visSide').addEventListener('click', async (e) => {
+    const nav = e.target.closest('#vHome, #vFav, #vSaved');
+    if (e.target.closest('#vOpenDir')) { const err = await api.openDownloads('Visuals'); if (err) toast(`Couldn't open the folder: ${err}`, 'err'); return; }
+    if (e.target.closest('[data-go="settings"]')) { openSettings({ tab: 'sources' }); return; }
+    if (nav) { show(nav.id === 'vHome' ? { type: 'home' } : { type: nav.id === 'vFav' ? 'fav' : 'saved' }); return; }
+    const c = e.target.closest('.nav-item[data-cat]'); if (c) { openCat(c.dataset.cat); return; }
+    const rm = e.target.closest('[data-rm]');
+    if (rm) { V.folders = (await api.removeVisualFolder(rm.dataset.rm)) || []; if (V.view.root === rm.dataset.rm) V.view = { type: 'home' }; rescan(); return; }
+    const n = e.target.closest('.tnode'); if (!n) return;
+    const key = `${n.dataset.root}|${n.dataset.rel}`;
+    if (e.target.closest('[data-tw], .tnt')) V.expanded.has(key) ? V.expanded.delete(key) : V.expanded.add(key);
+    if (e.target.closest('[data-tw]')) { renderTree(); return; }
+    show({ type: 'folder', root: n.dataset.root, rel: n.dataset.rel });
+  });
+  $('#vAddFolder').addEventListener('click', async () => { const n = V.folders.length; V.folders = (await api.addVisualFolder()) || V.folders; for (const f of V.folders) V.expanded.add(f + '|'); if (V.folders.length !== n) { show({ type: 'folder', root: V.folders[V.folders.length - 1], rel: '' }); await rescan(false); } });
+  $('#vRescan').addEventListener('click', () => rescan(false).then(() => toast(`${V.files.length.toLocaleString()} clips and images`, 'ok')));
+
+  // Leaves the search behind: favorites, saved clips and folders have their own, empty search box.
+  function show(view) {
+    V.on.seq++; V.on.loading = false; V.view = view; V.cat = null; V.query = ''; V.pack = null; V.sel = null; limit = PAGE;
+    if (view.type === 'home') V.on.items = [];
+    $('#vScroll').scrollTop = 0; syncBox(); renderSide(); render();
+  }
+  function openCat(id) { V.cat = id; V.query = ''; V.sel = null; limit = PAGE; $('#vScroll').scrollTop = 0; syncBox(); search(); }
+  function syncBox() {
+    const q = $('#q'), c = V.cat && cat(V.cat), t = V.view.type;
+    q.value = V.query;
+    q.placeholder = c ? `Narrow down ${c.name.toLowerCase()}… (optional)` : t === 'fav' ? 'Search your favorites…' : t === 'saved' ? 'Search your saved clips…' : t === 'folder' ? 'Search this folder…' : t === 'pack' ? 'Search this pack…' : 'Search overlays, effects & footage… (Enter)';
+    $('#catChip').hidden = !c; $('#catChip').textContent = c ? c.name : ''; document.body.classList.toggle('has-cat', !!c);
+  }
+  const inPlace = () => ['fav', 'saved', 'folder', 'pack'].includes(V.view.type); // the box filters what's on screen
+
+  // Arrow keys walk over the tiles as they lie on screen.
+  function move(dx, dy) {
+    const L = V.shown.slice(0, limit); if (!L.length) return;
+    const i = V.sel ? L.findIndex((x) => x.id === V.sel.id) : -1;
+    if (i < 0) { select(L[0], { scroll: true }); return; }
+    let j = i + dx;
+    if (dy) {
+      const r = nodes.get(L[i].id).getBoundingClientRect(); let best = null;
+      for (let k = i + dy; k >= 0 && k < L.length; k += dy) {
+        const q = nodes.get(L[k].id).getBoundingClientRect(); if ((q.top - r.top) * dy < 8) continue;
+        if (best && Math.abs(q.top - best.top) > 8) break;
+        const d = Math.abs(q.left - r.left); if (!best || d < best.d) best = { d, k, top: q.top };
+      }
+      j = best ? best.k : i;
+    }
+    if (L[j] && j !== i) select(L[j], { scroll: true });
+  }
+
+  window.Visuals = {
+    // The tab was opened: the first time, read the folders and draw the start page.
+    async open() {
+      syncBox();
+      if (!V.ready) V.ready = (async () => {
+        const c = (await api.getVisuals()) || {};
+        V.cats = c.categories || []; V.folders = c.folders || []; V.dir = c.dir || ''; setFavs(c.favorites);
+        V.commercial = !!S.settings.commercialDefault;
+        V.folders.forEach((f) => V.expanded.add(f + '|'));
+        rescan(false);
+      })();
+      await V.ready;
+      if (S.tab !== 'visuals') return;
+      renderSide(); render(); syncBox();
+    },
+    close() { stopHover(); if (media && media.v) media.v.pause(); },
+    home() { show({ type: 'home' }); },
+    input(v) { V.query = v; if (inPlace()) { limit = PAGE; renderSoon(); } else debounceSearch(); },
+    enter(v) { V.query = v; if (inPlace()) render(); else { limit = PAGE; $('#vScroll').scrollTop = 0; search(); } },
+    clearCat() { V.cat = null; syncBox(); search(); },
+    focus() { $('#vScroll').focus(); move(0, 0); },
+    escape() { if (V.sel) { select(null); return; } if (V.view.type === 'pack') go('back'); },
+    key(act) {
+      const it = V.sel;
+      ({ playPause, restart: () => { if (media && media.v) { media.v.currentTime = 0; media.v.play().catch(() => {}); } }, back: () => move(-1, 0), forward: () => move(1, 0), prev: () => move(0, -1), next: () => move(0, 1),
+        fav: () => it && fav(it), download: () => it && it.kind === 'online' && save(it) })[act]?.();
+    },
+    settingsChanged({ commercial, folder } = {}) {
+      if (!V.ready) return;
+      if (commercial) V.commercial = !!S.settings.commercialDefault;
+      if (folder) rescan();
+      if (S.tab !== 'visuals') return;
+      renderSide(); if (searching()) search(); else render();
+    },
+    state: V,
+  };
+})();
