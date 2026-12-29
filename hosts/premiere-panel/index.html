@@ -19,7 +19,7 @@
 (function () {
   var cfg = window.SOUNDBOX || {};
   var base = 'http://127.0.0.1:' + cfg.port + '/premiere/';
-  var q = '?token=' + encodeURIComponent(cfg.token || '');
+  var q = '?token=' + encodeURIComponent(cfg.token || '') + '&v=2'; // v: what this panel can do (2: video)
   var state = document.getElementById('state');
   function show(ok) { state.textContent = ok ? 'Connected to Soundbox' : 'Waiting for Soundbox… (is it running?)'; state.className = ok ? 'on' : ''; }
   function poll() {

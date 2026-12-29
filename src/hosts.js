@@ -93,16 +93,32 @@ async function detect({ getFileIcon, cacheDir, icons = true }) {
 // ---------- Final Cut Pro: import via FCPXML ----------
 const RATES = { 32000: '32k', 44100: '44.1k', 48000: '48k', 88200: '88.2k', 96000: '96k', 176400: '176.4k', 192000: '192k' };
 const xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// One frame as a fraction of a second, the way Final Cut writes it: 23.98 → 1001/24000, 25 → 100/2500.
+function frameTime(fps) {
+  const f = fps > 1 && fps < 241 ? fps : 25, whole = Math.round(f);
+  return Math.abs(f - whole * 1000 / 1001) < Math.abs(f - whole) ? [1001, whole * 1000] : [100, whole * 100];
+}
+const frames = (f) => { const [n, d] = frameTime(f.fps); return `${Math.max(1, Math.floor((f.duration || 1) * d / n + 0.02)) * n}/${d}s`; }; // whole frames only
 function fcpxml(files, eventName) {
   const t = (sec) => `${Math.max(1, Math.round((sec || 1) * 48000))}/48000s`;
   const name = (f) => xmlEsc(path.basename(f.path, path.extname(f.path)));
+  const formats = [];
   const assets = files.map((f, i) => {
+    if (f.kind === 'video' || f.kind === 'image') { // picture: its size, and for video its frame rate
+      const still = f.kind === 'image', [num, den] = frameTime(f.fps), size = f.width && f.height ? ` width="${f.width}" height="${f.height}"` : '';
+      formats.push(`    <format id="f${i + 1}"${still ? ' name="FFVideoFormatRateUndefined"' : ` frameDuration="${num}/${den}s"`}${size}/>`);
+      const sound = !still && f.hasAudio ? ' hasAudio="1" audioSources="1" audioChannels="2"' : '';
+      return `    <asset id="a${i + 1}" name="${name(f)}" start="0s" duration="${still ? '0s' : frames(f)}" hasVideo="1" videoSources="1" format="f${i + 1}"${sound}>\n` +
+        `      <media-rep kind="original-media" src="${xmlEsc(pathToFileURL(f.path).href)}"/>\n    </asset>`;
+    }
     const rate = RATES[f.sampleRate] ? ` audioRate="${RATES[f.sampleRate]}"` : '';
     return `    <asset id="a${i + 1}" name="${name(f)}" start="0s" duration="${t(f.duration)}" hasAudio="1" audioSources="1" audioChannels="${f.channels || 2}"${rate}>\n` +
       `      <media-rep kind="original-media" src="${xmlEsc(pathToFileURL(f.path).href)}"/>\n    </asset>`;
   }).join('\n');
-  const clips = files.map((f, i) => `    <asset-clip ref="a${i + 1}" name="${name(f)}" duration="${t(f.duration)}" audioRole="${f.music ? 'music' : 'effects'}"/>`).join('\n');
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n<fcpxml version="1.9">\n  <resources>\n${assets}\n  </resources>\n` +
+  const clips = files.map((f, i) => f.kind === 'image' ? `    <clip name="${name(f)}" duration="5s" format="f${i + 1}">\n      <video ref="a${i + 1}" name="${name(f)}" offset="0s" duration="5s"/>\n    </clip>`
+    : f.kind === 'video' ? `    <asset-clip ref="a${i + 1}" name="${name(f)}" duration="${frames(f)}" format="f${i + 1}"/>`
+    : `    <asset-clip ref="a${i + 1}" name="${name(f)}" duration="${t(f.duration)}" audioRole="${f.music ? 'music' : 'effects'}"/>`).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n<fcpxml version="1.9">\n  <resources>\n${formats.length ? formats.join('\n') + '\n' : ''}${assets}\n  </resources>\n` +
     `  <event name="${xmlEsc(eventName)}">\n${clips}\n  </event>\n</fcpxml>\n`;
 }
 async function sendToFinalCut(files, eventName, tmpDir) {
@@ -114,14 +130,15 @@ async function sendToFinalCut(files, eventName, tmpDir) {
     const p = spawn('open', ['-a', 'Final Cut Pro', file]);
     p.on('error', (e) => resolve({ ok: false, error: `Could not open Final Cut Pro: ${e.message}` }));
     p.on('close', (code) => resolve(code === 0
-      ? { ok: true, message: `Sent ${files.length} sound${files.length > 1 ? 's' : ''} to Final Cut Pro. Pick a library if it asks; they go into the event "${eventName}".` }
+      ? { ok: true, message: `Sent ${files.length} ${files.some((f) => f.kind === 'video' || f.kind === 'image') ? 'clip' : 'sound'}${files.length > 1 ? 's' : ''} to Final Cut Pro. Pick a library if it asks; ${files.length > 1 ? 'they go' : 'it goes'} into the event "${eventName}".` }
       : { ok: false, error: 'Final Cut Pro did not open. Is it installed in Applications?' }));
   });
 }
 
 // ---------- Premiere Pro: talk to the Soundbox panel over localhost ----------
 // The panel (hosts/premiere-panel) polls /next for commands and posts back to /result.
-const premiere = { server: null, port: 47821, token: null, queue: [], waiting: new Map(), lastSeen: 0 };
+const premiere = { server: null, port: 47821, token: null, queue: [], waiting: new Map(), lastSeen: 0, panel: 0 };
+const PANEL_VERSION = 2; // 2: video. Same number as "&v=" in hosts/premiere-panel/index.html
 function startPremiereBridge(tokenFile) {
   if (premiere.server) return;
   try { premiere.token = fs.readFileSync(tokenFile, 'utf8').trim(); } catch {}
@@ -133,6 +150,7 @@ function startPremiereBridge(tokenFile) {
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     if (u.searchParams.get('token') !== premiere.token) { res.writeHead(403); return res.end(); }
     premiere.lastSeen = Date.now();
+    if (u.pathname === '/premiere/next') premiere.panel = +u.searchParams.get('v') || 1;
     if (u.pathname === '/premiere/next') {
       const cmd = premiere.queue.shift();
       if (!cmd) { res.writeHead(204); return res.end(); }
@@ -155,6 +173,9 @@ const premiereConnected = () => Date.now() - premiere.lastSeen < 3000;
 function sendToPremiere(payload) {
   if (!premiere.server) return Promise.resolve({ ok: false, error: `Soundbox couldn't open its connection for Premiere (port ${premiere.port} is in use).` });
   if (!premiereConnected()) return Promise.resolve({ ok: false, error: 'Open the Soundbox panel in Premiere Pro (Window → Extensions → Soundbox). Install it from Settings first if you haven\'t.' });
+  // Premiere is still running the panel from before video: it would put a picture on a sound track.
+  if (premiere.panel < PANEL_VERSION && (payload.files || []).some((f) => f.kind === 'video' || f.kind === 'image'))
+    return Promise.resolve({ ok: false, error: 'Restart Premiere Pro once: its Soundbox panel has been updated to handle video.' });
   const id = crypto.randomBytes(6).toString('hex');
   premiere.queue.push({ id, ...payload });
   return new Promise((resolve) => {
@@ -167,10 +188,25 @@ function sendToPremiere(payload) {
   });
 }
 
+const panelBase = () => process.env.SB_CEP_DIR || (MAC ? path.join(os.homedir(), 'Library', 'Application Support', 'Adobe', 'CEP', 'extensions') // (SB_CEP_DIR: tests)
+  : WIN ? path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Adobe', 'CEP', 'extensions') : null);
+// Premiere runs its own copy of the panel: bring one you installed earlier up to date with this
+// version of Soundbox. Premiere picks it up the next time it starts. Not installed: nothing happens.
+async function refreshPremierePanel(srcDir) {
+  const base = panelBase(); if (!base) return false;
+  const dest = path.join(base, 'com.soundbox.premiere');
+  let changed = false;
+  for (const f of ['index.html', 'host.jsx', path.join('CSXS', 'manifest.xml')]) {
+    const have = await fsp.readFile(path.join(dest, f)).catch(() => null), now = await fsp.readFile(path.join(srcDir, f));
+    if (!have) { if (f === 'index.html') return false; } else if (have.equals(now)) continue;
+    await fsp.mkdir(path.dirname(path.join(dest, f)), { recursive: true }); await fsp.writeFile(path.join(dest, f), now); changed = true;
+  }
+  return changed;
+}
+
 // Install the panel into Premiere's extensions folder and allow unsigned panels.
 async function installPremierePanel(srcDir) {
-  const base = MAC ? path.join(os.homedir(), 'Library', 'Application Support', 'Adobe', 'CEP', 'extensions')
-    : WIN ? path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Adobe', 'CEP', 'extensions') : null;
+  const base = panelBase();
   if (!base) return { ok: false, error: 'Premiere Pro runs on macOS and Windows only.' };
   const dest = path.join(base, 'com.soundbox.premiere');
   await fsp.rm(dest, { recursive: true, force: true });
@@ -186,4 +222,4 @@ async function installPremierePanel(srcDir) {
   return { ok: true, message: 'Installed. Restart Premiere Pro, then open Window → Extensions → Soundbox (keep it open, it can be tucked away).' };
 }
 
-module.exports = { HOSTS, BIN, macAppIcon, detect, fcpxml, sendToFinalCut, startPremiereBridge, sendToPremiere, premiereConnected, installPremierePanel, premiere };
+module.exports = { HOSTS, BIN, macAppIcon, detect, fcpxml, sendToFinalCut, startPremiereBridge, sendToPremiere, premiereConnected, installPremierePanel, refreshPremierePanel, premiere };

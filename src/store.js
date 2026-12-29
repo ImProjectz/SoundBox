@@ -17,6 +17,7 @@ const defaults = (docs) => ({
     jamendoClientId: '',
     europeanaKey: '',
     pixabayKey: '',
+    visualBlend: true,        // Visuals: the Playhead button blends clips on black with Screen
     xenocantoKey: '',
     downloadDir: path.join(docs, 'Soundbox Downloads'),
     pythonPath: '',

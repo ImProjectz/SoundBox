@@ -673,7 +673,7 @@
     listHosts: async () => ({ hosts: HOSTS.filter((h) => h.id !== 'fcp' || CFG.platform === 'darwin'), premiereConnected: false }),
     sendToHost: async ({ host, action, files }) => {
       const h = HOSTS.find((x) => x.id === host) || HOSTS[0], n = (files || []).length;
-      return { ok: true, message: `In the app, this ${action === 'playhead' ? 'places' : 'imports'} ${n === 1 ? 'the sound' : n + ' sounds'} ${action === 'playhead' ? 'at the playhead in' : 'into'} ${h.short}.` };
+      return { ok: true, message: `In the app, this ${action === 'playhead' ? 'places' : 'imports'} ${n !== 1 ? n + ' sounds' : files[0].kind ? 'the clip' : 'the sound'} ${action === 'playhead' ? 'at the playhead in' : 'into'} ${h.short}.` };
     },
     installPremierePanel: async () => ({ ok: false, error: 'In the app, this installs the Soundbox panel in Premiere.' }),
     premiereStatus: async () => false,

@@ -429,6 +429,11 @@
     green: 'Green screen: remove the green with your editor\'s keyer (Resolve: <b>Delta Keyer</b> or <b>3D Keyer</b>, Premiere: <b>Ultra Key</b>, Final Cut: <b>Keyer</b>).',
     alpha: 'Transparent: put it on a track above your footage and it just works.',
   };
+  // The tip for a clip on black: the Playhead button can blend it by itself.
+  const canBlend = () => curHost().playhead;
+  const blends = (it) => bgOf(it) === 'black' && canBlend() && S.settings.visualBlend !== false;
+  const tipFor = (it, bg) => (bg === 'black' && canBlend()
+    ? `On black: blended with <b>Screen</b>, only the bright parts show over your footage.<label class="check vp-blend"><input type="checkbox" data-blend${S.settings.visualBlend === false ? '' : ' checked'}> Playhead sets Screen for me</label>` : TIP[bg]);
   function licenceSays(it) {
     const l = String(it.license || '').toUpperCase(), out = [];
     if (it.license === 'Pixabay License') return 'Free to use, also commercially. No credit needed. Don\'t pass the clip on by itself.';
@@ -443,12 +448,18 @@
     const box = $('#vPanel .vp-info'), it = V.sel; if (!box || !it) return;
     const job = V.saving.get(it.id), have = pathOf(it), bg = bgOf(it);
     const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : '');
+    const h = curHost(), bin = S.settings.resolveBin || 'Soundbox', first = have ? '' : 'Saves the clip first, then ';
+    const say = (t) => esc(first ? first + t : t[0].toUpperCase() + t.slice(1)), off = job || V.sending ? ' disabled' : '';
+    const sendRow = `<div class="vp-send"><button type="button" class="host-btn" data-go="host" aria-haspopup="true" aria-expanded="${!$('#visHostMenu').hidden}" title="Editor: ${esc(h.name)}. Click to choose another." aria-label="Editor: ${esc(h.name)}"><span class="host-ic">${hostIcon(h, 22)}</span>${CARET}</button>
+        ${h.import ? `<button type="button" class="btn${h.playhead ? '' : ' primary'}" data-go="import" title="${say(`adds it to ${h.short}, in ${h.id === 'fcp' ? 'an event' : 'a bin'} called "${bin}"${kh('import')}.`)}"${off}>Import</button>` : ''}
+        ${h.playhead ? `<button type="button" class="btn primary" data-go="playhead" title="${say(`places it at ${h.short}'s playhead, on a video track above your footage and without its sound${kh('playhead')}.`)}"${off}>Playhead</button>` : ''}</div>`;
     const html = `<h3>${esc(it.title)}</h3>
-      <div class="vp-acts">${have ? `<button type="button" class="btn primary" data-go="reveal">${REVEAL_LABEL}</button>` : `<button type="button" class="btn primary" data-go="save"${job ? ' disabled' : ''}>${job ? `Saving… ${job.pct == null ? '' : job.pct + '%'}` : `Save${it.size ? ` · ${fmtSize(it.size)}` : ''}`}</button>`}
+      ${sendRow}
+      <div class="vp-acts">${have ? `<button type="button" class="btn" data-go="reveal">${REVEAL_LABEL}</button>` : `<button type="button" class="btn" data-go="save"${job ? ' disabled' : ''}>${job ? `Saving… ${job.pct == null ? '' : job.pct + '%'}` : `Save${it.size ? ` · ${fmtSize(it.size)}` : ''}`}</button>`}
         <button type="button" class="btn" data-go="fav" aria-pressed="${isFav(it)}">${isFav(it) ? '★ Favorite' : '☆ Favorite'}</button></div>
       ${it.pack ? `<button type="button" class="btn vp-pack" data-go="pack">Show all ${it.pack.count} clips in this pack</button>` : ''}
-      <p class="vp-hint">${have ? 'Drag the clip or its tile onto your timeline.' : 'Save it, then drag it onto your timeline.'}</p>
-      ${bg ? `<p class="vp-tip">${TIP[bg]}</p>` : ''}
+      <p class="vp-hint">${it.pack ? `You're seeing the first of ${it.pack.count} clips; the buttons use that one. ` : ''}${have ? 'Or drag the clip onto your timeline, in any editor.' : 'Or save it, then drag it onto your timeline.'}</p>
+      ${bg ? `<div class="vp-tip">${tipFor(it, bg)}</div>` : ''}
       <dl>${row('Size', it.width ? `${it.width} × ${it.height}${resName(it) ? ` (${resName(it) === 'HD' ? 'Full HD' : '4K'})` : ''}` : '')}${row('Length', it.media === 'image' ? '' : fmtLen(it.duration))}${row('Frame rate', it.fps ? `${it.fps} fps` : '')}${row('File', esc([it.ext.toUpperCase(), it.codec && it.codec.toUpperCase() !== it.ext.toUpperCase() ? it.codec : '', it.size ? fmtSize(it.size) : ''].filter(Boolean).join(' · ')))}${it.kind === 'local' ? row('Folder', esc([baseName(it.root), it.rel].filter(Boolean).join(S.sep))) : row('By', esc(it.creator)) + row('From', esc(it.sourceLabel)) + row('Licence', `<b class="lic ${licClass(it)}">${esc(it.license || 'Unknown')}</b><small>${esc(licenceSays(it))}</small>`)}</dl>
       ${it.kind === 'online' ? `<div class="vp-links"><button type="button" class="linkish" data-go="credit">Copy credit line</button><button type="button" class="linkish" data-go="page">Open source page</button></div>` : ''}`;
     if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
@@ -462,10 +473,31 @@
     const el = it && nodes.get(it.id); if (scroll && el) el.scrollIntoView({ block: 'nearest' });
   }
   function playPause() { const v = media && media.v; if (!v) return; if (v.paused) v.play().catch(() => {}); else v.pause(); }
-  async function save(it) {
-    if (pathOf(it)) return pathOf(it);
-    if (V.saving.has(it.id)) return null;
-    V.saving.set(it.id, { pct: null }); touch(it);
+  function save(it) {
+    if (pathOf(it)) return Promise.resolve(pathOf(it));
+    const job = V.saving.get(it.id); if (job) return job.done; // already on its way: the same answer
+    const j = { pct: null }; V.saving.set(it.id, j); touch(it);
+    return (j.done = saveNow(it));
+  }
+  // To the editor you picked: into its bin ('import'), or on the timeline ('playhead').
+  async function sendTo(it, action) {
+    const h = curHost(); if (V.sending) return;
+    if (!h[action]) { toast(`${h.name}: ${h.note}`); return; }
+    const p = await save(it); if (!p || V.sending) return;
+    V.sending = true; touch(it);
+    toast(action === 'playhead' ? `Placing it at ${h.short}'s playhead…` : `Sending it to ${h.short}…`);
+    const r = await api.sendToHost({ host: h.id, action, files: [{ path: p, kind: it.media, duration: it.duration }], blend: action === 'playhead' && blends(it) ? 'screen' : null }).catch((e) => ({ ok: false, error: e.message }));
+    V.sending = false; touch(it);
+    if (r) toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
+  }
+  function hostMenu(btn) {
+    const m = $('#visHostMenu');
+    if (!m.hidden) { closeHostMenu(); return; }
+    const r = btn.getBoundingClientRect(), box = $('#visuals').getBoundingClientRect();
+    m.style.top = `${Math.max(8, Math.min(r.bottom - box.top + 6, box.height - 300))}px`;
+    loadHosts().then(() => { m.hidden = false; $$('#vPanel .host-btn').forEach((b) => b.setAttribute('aria-expanded', 'true')); }); // looks again: an editor may have been installed since
+  }
+  async function saveNow(it) {
     try {
       const r = await api.downloadVisual(plain(it));
       if (!r) return null;
@@ -534,22 +566,29 @@
       { id: 'reveal', label: have ? REVEAL_LABEL : `Save and ${REVEAL_LABEL.toLowerCase()}` },
       ...(on ? [{ id: 'save', label: have ? 'Saved' : 'Save to downloads', enabled: !have }] : []),
       { id: 'fav', label: isFav(it) ? 'Remove from favorites' : 'Add to favorites' },
-      ...(it.pack ? [{ id: 'pack', label: `Show all ${it.pack.count} clips in this pack` }] : []),
+      { type: 'separator' },
+      ...(curHost().import ? [{ id: 'import', label: curHost().id === 'resolve' ? 'Import to Media Pool' : `Import to ${curHost().short}` }] : []),
+      ...(curHost().playhead ? [{ id: 'playhead', label: `Place at ${curHost().short} playhead` }] : []),
+      ...(it.pack ? [{ type: 'separator' }, { id: 'pack', label: `Show all ${it.pack.count} clips in this pack` }] : []),
       ...(on ? [{ type: 'separator' }, { id: 'credit', label: 'Copy credit line' }, { id: 'page', label: 'Open source page', enabled: !!it.pageUrl }] : []),
     ]);
     if (act) go(act);
   });
   const panel = $('#vPanel');
-  panel.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go); });
+  panel.addEventListener('click', (e) => {
+    const g = e.target.closest('[data-go]'); if (!g) return;
+    if (g.dataset.go === 'host') { e.stopPropagation(); hostMenu(g); } else go(g.dataset.go);
+  });
+  panel.addEventListener('scroll', () => closeHostMenu(), { passive: true });
   panel.addEventListener('input', (e) => { if (e.target.matches('.vp-bar input') && media && media.v && isFinite(media.v.duration)) { dragging = true; media.v.currentTime = e.target.value * media.v.duration; tick(); } });
-  panel.addEventListener('change', () => { dragging = false; });
+  panel.addEventListener('change', async (e) => { dragging = false; if (e.target.matches('[data-blend]')) S.settings = await api.setSettings({ visualBlend: e.target.checked }); });
   panel.addEventListener('dragstart', (e) => { if (V.sel && e.target.closest('.vp-stage')) drag(V.sel, e); });
   panel.addEventListener('mousedown', (e) => { const st = e.target.closest('.vp-stage'); if (st) st.draggable = true; });
   function go(a) {
     const it = V.sel;
     ({
       close: () => select(null), play: playPause, mute: () => { if (media && media.v) { media.v.muted = !media.v.muted; V.muted = media.v.muted; tick(); } },
-      save: () => save(it), reveal: () => reveal(it), fav: () => fav(it), pack: () => openPack(it), credit: () => copyCredit(it), page: () => api.openUrl(it.pageUrl),
+      save: () => save(it), import: () => sendTo(it, 'import'), playhead: () => sendTo(it, 'playhead'), reveal: () => reveal(it), fav: () => fav(it), pack: () => openPack(it), credit: () => copyCredit(it), page: () => api.openUrl(it.pageUrl),
       settings: () => openSettings({ tab: 'sources' }), clear: () => setFilter('all'), retry: () => search(), more: () => { V.on.dry = 0; loadMore(); },
       alllocal: () => { V.allLocal = true; render(); }, everywhere: () => setFilter('source', null),
       back: () => { const b = V.pack.back; V.view = b.view; V.pack = null; renderSide(); render(); $('#vScroll').scrollTop = b.top; },
@@ -626,12 +665,13 @@
     enter(v) { V.query = v; if (inPlace()) render(); else { limit = PAGE; $('#vScroll').scrollTop = 0; search(); } },
     clearCat() { V.cat = null; syncBox(); search(); },
     focus() { $('#vScroll').focus(); move(0, 0); },
-    escape() { if (V.sel) { select(null); return; } if (V.view.type === 'pack') go('back'); },
+    escape() { if (!$('#visHostMenu').hidden) { closeHostMenu(); return; } if (V.sel) { select(null); return; } if (V.view.type === 'pack') go('back'); },
     key(act) {
       const it = V.sel;
       ({ playPause, restart: () => { if (media && media.v) { media.v.currentTime = 0; media.v.play().catch(() => {}); } }, back: () => move(-1, 0), forward: () => move(1, 0), prev: () => move(0, -1), next: () => move(0, 1),
-        fav: () => it && fav(it), download: () => it && it.kind === 'online' && save(it) })[act]?.();
+        fav: () => it && fav(it), download: () => it && it.kind === 'online' && save(it), import: () => it && sendTo(it, 'import'), playhead: () => it && sendTo(it, 'playhead') })[act]?.();
     },
+    hostChanged() { if (V.sel) renderPanelInfo(); },
     settingsChanged({ commercial, folder } = {}) {
       if (!V.ready) return;
       if (commercial) V.commercial = !!S.settings.commercialDefault;

@@ -1175,7 +1175,7 @@ dialog .nb-sep select { width: auto; padding: 3px 6px; font-size: 12px; }
 /* ---------- Visuals tab ---------- */
 body.tab-visuals #app { grid-template-rows: 48px minmax(0, 1fr) 0; }
 body.tab-visuals .content, body.tab-visuals .player, body.tab-visuals #catSeg { display: none; }
-.visuals { grid-area: main; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
+.visuals { position: relative; grid-area: main; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
 .visuals.has-panel { grid-template-columns: minmax(0, 1fr) clamp(260px, 30vw, 360px); }
 .v-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .v-main .filterbar { flex: none; }
@@ -1239,6 +1239,9 @@ body.tab-visuals .content, body.tab-visuals .player, body.tab-visuals #catSeg { 
 .vp-bar input::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: var(--accent); }
 .vp-time { flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .vp-info h3 { margin: 12px 0 10px; font-size: 14.5px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; user-select: text; }
+#visHostMenu { bottom: auto; right: 14px; width: min(340px, calc(100% - 28px)); transform-origin: 20% top; }
+.vp-send { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .vp-send .btn { flex: 1 1 0; justify-content: center; min-width: 0; }
+.vp-tip .vp-blend { display: flex; margin-top: 8px; color: var(--text); white-space: normal; }
 .vp-acts { display: flex; flex-wrap: wrap; gap: 8px; } .vp-acts .btn { flex: 1 1 auto; justify-content: center; font-variant-numeric: tabular-nums; }
 .vp-pack { width: 100%; margin-top: 8px; }
 .vp-hint { margin: 8px 0 0; color: var(--dim); font-size: 11.5px; }

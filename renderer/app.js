@@ -1451,15 +1451,18 @@ function applyHost() {
   for (const id of ['hostBtn', 'dragChip', 'poolBtn', 'headBtn']) $('#' + id).setAttribute('aria-label', $('#' + id).title.split(':')[0]);
   document.body.dataset.host = h.id;
   renderHostMenu();
+  if (window.Visuals) window.Visuals.hostChanged();
 }
 function renderHostMenu() {
   const sel = curHost().id;
   const caps = (h) => ['Drag and drop', h.import && 'Import', h.playhead && 'Playhead'].filter(Boolean).join(', ');
   const state = (h) => h.unavailable || (h.installed ? 'Installed' : 'Not found on this computer');
-  $('#hostMenu').innerHTML = HOSTS.map((h) => `<button class="host-opt${h.id === sel ? ' on' : ''}${h.unavailable ? ' unavailable' : ''}" data-host="${h.id}" role="menuitemradio" aria-checked="${h.id === sel}">
+  const html = HOSTS.map((h) => `<button class="host-opt${h.id === sel ? ' on' : ''}${h.unavailable ? ' unavailable' : ''}" data-host="${h.id}" role="menuitemradio" aria-checked="${h.id === sel}">
       ${hostIcon(h, 28)}<span class="grow"><b>${esc(h.name)}</b><small>${esc(caps(h))}</small></span><em class="${h.installed ? 'yes' : ''}">${esc(state(h))}</em></button>`).join('') +
     `<p class="host-foot">${esc(curHost().note || '')}</p>`;
+  for (const id of HOST_MENUS) $(id).innerHTML = html;
 }
+const HOST_MENUS = ['#hostMenu', '#visHostMenu']; // in the player, and in the Visuals tab
 async function pickHost(id) {
   S.settings = await api.setSettings({ host: id });
   applyHost();
@@ -1467,14 +1470,14 @@ async function pickHost(id) {
   const h = curHost();
   toast(`Sending to ${h.name}. ${h.note}`, 'ok');
 }
-function closeHostMenu() { $('#hostMenu').hidden = true; $('#hostBtn').setAttribute('aria-expanded', 'false'); }
+function closeHostMenu() { for (const id of HOST_MENUS) $(id).hidden = true; $$('.host-btn').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
 $('#hostBtn').addEventListener('click', async (e) => {
   e.stopPropagation();
   const open = $('#hostMenu').hidden;
   if (open) await loadHosts(); // re-detect: you may have installed an editor since
   $('#hostMenu').hidden = !open; $('#hostBtn').setAttribute('aria-expanded', String(open));
 });
-$('#hostMenu').addEventListener('click', (e) => { e.stopPropagation(); const b = e.target.closest('[data-host]'); if (b && !b.classList.contains('unavailable')) pickHost(b.dataset.host); });
+for (const id of HOST_MENUS) $(id).addEventListener('click', (e) => { e.stopPropagation(); const b = e.target.closest('[data-host]'); if (b && !b.classList.contains('unavailable')) pickHost(b.dataset.host); });
 document.addEventListener('click', closeHostMenu);
 
 // Send the selected sounds to the chosen editor: 'import' or 'playhead'.
@@ -2110,7 +2113,7 @@ document.addEventListener('pointerdown', (e) => {
   const t = e.target;
   if (!$('#srcMenu').hidden && !t.closest('#srcDd')) closeSrcMenu();
   if (openFilter && !t.closest('#filterMenu, #visMenu, #filterBar, #favBar, #visBar')) closeFilterMenu();
-  if (!$('#hostMenu').hidden && !t.closest('.host-dd, #hostMenu')) closeHostMenu();
+  if (HOST_MENUS.some((id) => !$(id).hidden) && !t.closest('.host-btn, .host-menu')) closeHostMenu();
   if (!$('#moreMenu').hidden && !t.closest('#moreMenu, #moreBtn')) $('#moreMenu').hidden = true;
   if (!$('#keysPop').hidden && !t.closest('#keysPop, #keysBtn')) toggleKeys(false);
 }, true);
@@ -2681,7 +2684,10 @@ const FIXED_KEYS = {
   Home: () => setCursor(0), End: () => setCursor(S.list.length - 1),
 };
 document.addEventListener('keydown', (e) => {
-  if (e.target.matches('input, textarea, select') || $('#settings').open) return;
+  // Typing goes to the box you're in. A checkbox or slider only needs its own few keys: shortcuts keep working.
+  const small = e.target.matches('input[type="checkbox"], input[type="range"]');
+  if ((!small && e.target.matches('input, textarea, select')) || $('#settings').open) return;
+  if (small && /^( |Enter|Home|End|Page|Arrow)/.test(e.key)) return;
   const combo = comboFromEvent(e); if (!combo) return;
   const vis = S.tab === 'visuals';
   if (combo === 'Escape') { if (!$('#keysPop').hidden) toggleKeys(false, true); else if (vis) window.Visuals.escape(); else audio.pause(); return; }

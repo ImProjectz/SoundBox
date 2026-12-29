@@ -4,6 +4,8 @@ Bridge between Soundbox and DaVinci Resolve's scripting API.
 
 Reads one JSON request from stdin, prints one JSON line to stdout.
   {"action": "import" | "playhead", "files": [{"path": "...", "duration": 3.2}], "bin": "Soundbox"}
+  A file with "kind": "video" or "image" goes on a video track above the footage, without its sound;
+  "blend": "screen" also sets its composite mode to Screen (overlays on black).
 
 Requirements (Resolve's own rule, not ours):
   * DaVinci Resolve Studio, running, with a project open
@@ -134,6 +136,63 @@ def free_audio_track(tl, start, end):
     return (tl.GetTrackCount("audio") or 1)
 
 
+COMPOSITE_SCREEN = 5  # Resolve's scripting README: Normal 0, Add 1, Subtract 2, Difference 3, Multiply 4, Screen 5
+
+
+def locked(tl, kind, i):
+    return bool(tl.GetIsTrackLocked(kind, i)) if hasattr(tl, "GetIsTrackLocked") else False
+
+
+def video_track_above(tl, start, end):
+    """The first unlocked video track above everything between start and end: an overlay under the
+    footage wouldn't show. Adds a track on top when there is none."""
+    count = tl.GetTrackCount("video") or 0
+    top = 0
+    for i in range(1, count + 1):
+        for item in tl.GetItemListInTrack("video", i) or []:
+            if item.GetStart() < end and item.GetEnd() > start:
+                top = i
+                break
+    for i in range(top + 1, count + 1):
+        if not locked(tl, "video", i):
+            return i
+    if not tl.AddTrack("video") or (tl.GetTrackCount("video") or 0) <= count:
+        return None
+    return count + 1
+
+
+def place_visual(mp, tl, clip, f, record, fps, blend):
+    """Places one clip or picture at frame `record`. Returns (length in timeline frames, track, blended)."""
+    if f.get("kind") == "image":
+        src = length = max(1, int(round(fps * 5)))  # a still: five seconds
+    else:
+        try:
+            own = float(str(clip.GetClipProperty("FPS")).split()[0])  # start and end count the clip's own frames
+        except (TypeError, ValueError, IndexError):
+            own = 0
+        own = own or fps
+        try:
+            src = int(clip.GetClipProperty("Frames") or 0)
+        except (TypeError, ValueError):
+            src = 0
+        src = src or max(1, int(round(float(f.get("duration") or 5) * own)))
+        length = max(1, int(round(src * fps / own)))
+    track = video_track_above(tl, record, record + length)
+    if not track:
+        raise RuntimeError("Imported to the media pool, but Resolve wouldn't add a video track above your footage. Is the timeline locked?")
+    info = {"mediaPoolItem": clip, "startFrame": 0, "endFrame": src - 1, "mediaType": 1, "trackIndex": track, "recordFrame": record}
+    items = [i for i in (mp.AppendToTimeline([info]) or []) if i]
+    if not items:
+        return None
+    blended = False
+    if blend == "screen":
+        try:
+            blended = bool(items[0].SetProperty("CompositeMode", COMPOSITE_SCREEN))
+        except Exception:  # older Resolve versions: the clip is placed, only the blend mode is left to do
+            blended = False
+    return length, track, blended
+
+
 def main():
     req = json.loads(sys.stdin.read() or "{}")
     files = [f for f in req.get("files", []) if f.get("path") and os.path.exists(f["path"])]
@@ -149,7 +208,9 @@ def main():
     clips = import_files(mp, folder, [f["path"] for f in files])
     imported = sum(1 for c in clips if c)
     if not imported:
-        return out({"ok": False, "error": "Resolve refused to import the file(s). Is the format supported?"})
+        kinds = sorted({os.path.splitext(f["path"])[1].lstrip(".").upper() for f in files})
+        return out({"ok": False, "error": f"Resolve wouldn't import the {'/'.join(kinds)} file. It may not support this format."})
+    visual = any(f.get("kind") in ("video", "image") for f in files)
 
     if req.get("action") != "playhead":
         return out({"ok": True, "message": f"Imported {imported} clip(s) into bin '{folder.GetName()}'."})
@@ -159,6 +220,21 @@ def main():
         return out({"ok": False, "error": "Imported to the media pool, but no timeline is open to place the clip on."})
     fps = float(str(tl.GetSetting("timelineFrameRate")).split()[0] or 24)
     record = tc_to_frames(tl.GetCurrentTimecode(), fps)
+
+    if visual:
+        blend, done = req.get("blend"), []
+        for f, clip in zip(files, clips):
+            r = place_visual(mp, tl, clip, f, record, fps, blend) if clip else None
+            if r:
+                done.append(r)
+                record += r[0]
+        if not done:
+            return out({"ok": False, "error": "Imported to the media pool, but Resolve wouldn't place it on the timeline."})
+        what = "Placed at the playhead" if len(done) == 1 else f"Placed {len(done)} clips from the playhead"
+        note = ""
+        if blend == "screen":
+            note = ", blended with Screen" if all(d[2] for d in done) else ". Set its composite mode to Screen in the Inspector to hide the black"
+        return out({"ok": True, "message": f"{what} on V{done[0][1]}{note}."})
 
     placed = 0
     for f, clip in zip(files, clips):

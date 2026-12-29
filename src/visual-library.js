@@ -37,14 +37,15 @@ async function probeMp4(fh, fileSize) {
     if (size < 8) return null;
     if (type !== 'moov') { pos += size; continue; }
     if (size > 64e6) return null;
-    const b = await readAt(fh, pos, size), out = {};
+    const b = await readAt(fh, pos, size), out = { hasAudio: false };
     const sub = (box, t) => { for (const x of boxes(b, box.start, box.end)) if (x.type === t) return x; return null; };
     const time = (x) => { const v1 = b[x.start] === 1, scale = b.readUInt32BE(x.start + (v1 ? 20 : 12)), len = v1 ? Number(b.readBigUInt64BE(x.start + 24)) : b.readUInt32BE(x.start + 16); return scale ? len / scale : null; };
     for (const t of boxes(b, 8, b.length)) {
       if (t.type === 'mvhd') out.duration = time(t);
-      if (t.type !== 'trak' || out.width) continue;
-      const mdia = sub(t, 'mdia'), hdlr = mdia && sub(mdia, 'hdlr');
-      if (!hdlr || b.toString('latin1', hdlr.start + 8, hdlr.start + 12) !== 'vide') continue;
+      if (t.type !== 'trak') continue;
+      const mdia = sub(t, 'mdia'), hdlr = mdia && sub(mdia, 'hdlr'), kind = hdlr ? b.toString('latin1', hdlr.start + 8, hdlr.start + 12) : '';
+      if (kind === 'soun') out.hasAudio = true;
+      if (kind !== 'vide' || out.width) continue;
       const tkhd = sub(t, 'tkhd');
       if (tkhd) {
         let w = b.readUInt32BE(tkhd.end - 8) / 65536, hh = b.readUInt32BE(tkhd.end - 4) / 65536;

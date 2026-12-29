@@ -413,6 +413,7 @@ app.whenReady().then(() => {
   trimCache().catch((e) => log('Cache cleanup failed:', e.message));
   step('online sources', () => online.setFetch(process.env.SB_TEST_FETCH ? require(process.env.SB_TEST_FETCH) : (url, opts) => net.fetch(url, opts)));
   if (store.get().settings.host === 'premiere') step('Premiere connection', startPremiereBridge);
+  hosts.refreshPremierePanel(path.join(resourceDir('hosts'), 'premiere-panel')).then((did) => did && log('Updated the Premiere panel.')).catch((e) => log('Premiere panel update failed:', e.message));
   createWindow();
   startWatchers();
   win.webContents.on('did-finish-load', () => applyZoom(store.get().settings.uiScale));
@@ -1077,14 +1078,21 @@ ipcMain.handle('hosts:list', async () => ({
   }),
   premiereConnected: hosts.premiereConnected(),
 }));
-ipcMain.handle('host:send', async (_e, { host, action, files }) => {
+ipcMain.handle('host:send', async (_e, { host, action, files, blend }) => {
   const bin = store.get().settings.resolveBin || 'Soundbox';
-  const valid = (files || []).filter((f) => f && typeof f.path === 'string' && fs.existsSync(f.path));
+  let valid = (files || []).filter((f) => f && typeof f.path === 'string' && fs.existsSync(f.path));
   if (!valid.length) return { ok: false, error: 'No files to send (are they downloaded?).' };
-  if (host === 'resolve') return runBridge({ action, files: valid, bin });
-  if (host === 'premiere') { startPremiereBridge(); return hosts.sendToPremiere({ action, files: valid, bin }); }
+  // Clips and pictures from the Visuals tab: the facts come from the file itself (the download can differ from the preview).
+  valid = await Promise.all(valid.map(async (f) => {
+    if (f.kind !== 'video' && f.kind !== 'image') return f;
+    const p = (await visualLibrary.probe(f.path, path.extname(f.path).toLowerCase(), fs.statSync(f.path).size)) || {};
+    return { path: f.path, kind: f.kind, duration: p.duration || f.duration || null, width: p.width || null, height: p.height || null, fps: p.fps || null, ...(p.hasAudio === undefined ? {} : { hasAudio: p.hasAudio }) };
+  }));
+  const extra = blend === 'screen' ? { blend } : {};
+  if (host === 'resolve') return runBridge({ action, files: valid, bin, ...extra });
+  if (host === 'premiere') { startPremiereBridge(); return hosts.sendToPremiere({ action, files: valid, bin, ...extra }); }
   if (host === 'fcp' && action === 'import') return hosts.sendToFinalCut(valid, bin, path.join(app.getPath('temp'), 'soundbox'));
-  return { ok: false, error: 'This editor only accepts sounds by drag and drop.' };
+  return { ok: false, error: 'This editor only accepts files by drag and drop.' };
 });
 ipcMain.handle('premiere:install', async () => {
   try { startPremiereBridge(); return await hosts.installPremierePanel(path.join(resourceDir('hosts'), 'premiere-panel')); }
