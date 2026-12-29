@@ -695,6 +695,7 @@
     planVisuals: async (q) => (VS ? VS.plan({ ...q, keys: visKeys() }) : []),
     searchVisuals: async (q) => { try { const r = await VS.search({ ...q, keys: visKeys() }); visMark(r.items); return r; } catch (e) { return { items: [], hasMore: false, error: e.message || String(e), needsKey: !!e.needsKey }; } },
     visualPack: async (id) => { try { const r = await VS.pack(id); visMark(r.items); return r; } catch (e) { return { items: [], error: e.message || String(e) }; } },
+    overlayStart: async () => { say('In the app, this makes the video file on your computer.'); return null; },
     visualBackground: async () => null, visualPoster: async () => null, // a web page can't read these pictures
     toggleVisualFav: async (it) => { visFavs = visFavs.some((x) => x.id === it.id) ? visFavs.filter((x) => x.id !== it.id) : [it, ...visFavs]; return visMark(visFavs.map((x) => ({ ...x }))); },
     downloadVisual: async (it) => { // "saved" in the demo's list, still playing from the library it came from

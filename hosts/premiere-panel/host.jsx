@@ -1,7 +1,7 @@
 // Runs inside Premiere Pro (ExtendScript, ES3). Called by the Soundbox panel.
 // cmd = { action: 'import' | 'playhead', bin: 'Soundbox', files: [{ path, duration, kind, hasAudio }], blend }
 // kind 'video' or 'image': goes on a video track above the footage, without its sound; blend 'screen'
-// also sets its blend mode to Screen (overlays on black).
+// also sets its blend mode to Screen (overlays on black), 'overlay' to Overlay (film grain on grey).
 function soundboxRun(cmd) {
   try {
     var proj = app.project;
@@ -53,6 +53,7 @@ function sbDuration(it) {
 // Overlays, clips and pictures: on the first unlocked video track above everything at the playhead.
 function sbPlaceVisuals(seq, bin, items, blend) {
   var t = seq.getPlayerPosition().seconds, placed = 0, first = 0, blended = 0;
+  var mode = blend === 'screen' ? ['Screen', 22, 'black'] : blend === 'overlay' ? ['Overlay', 19, 'grey'] : null;
   for (var i = 0; i < items.length; i++) {
     var f = items[i].file, still = f.kind === 'image', it = items[i].item;
     var dur = still ? 5 : f.duration || sbDuration(it) || 5;
@@ -64,11 +65,11 @@ function sbPlaceVisuals(seq, bin, items, blend) {
       if (!it) return 'error:Imported to the bin, but Premiere Pro could not leave out its sound. Drag it onto the timeline instead.';
     }
     seq.videoTracks[n].overwriteClip(it, t);
-    if (blend === 'screen' && sbScreen(sbClipAt(seq.videoTracks[n], t))) blended++;
+    if (mode && sbBlend(sbClipAt(seq.videoTracks[n], t), mode[1])) blended++;
     if (!placed) first = n + 1;
     t += dur; placed++;
   }
-  var note = blend !== 'screen' ? '' : blended === placed ? ', blended with Screen' : '. Set its blend mode to Screen (Effect Controls → Opacity) to hide the black';
+  var note = !mode ? '' : blended === placed ? ', blended with ' + mode[0] : '. Set its blend mode to ' + mode[0] + ' (Effect Controls → Opacity) to hide the ' + mode[2];
   return 'ok:Placed ' + (placed > 1 ? placed + ' clips' : 'the clip') + ' at the playhead on V' + first + note + '.';
 }
 function sbTrackAbove(seq, a, b) { // index, or -1
@@ -96,9 +97,9 @@ function sbClipAt(track, t) {
   for (var i = 0; i < track.clips.numItems; i++) if (Math.abs(track.clips[i].start.seconds - t) < 0.05) return track.clips[i];
   return null;
 }
-// Premiere numbers its blend modes (Normal 18, Screen 22) without documenting it. Only touched when a
+// Premiere numbers its blend modes (Normal 18, Overlay 19, Screen 22) without documenting it. Only touched when a
 // fresh clip really says 18, and read back afterwards; otherwise the message says what to set.
-function sbScreen(clip) {
+function sbBlend(clip, number) {
   try {
     for (var c = 0; c < clip.components.numItems; c++) {
       var comp = clip.components[c];
@@ -106,8 +107,8 @@ function sbScreen(clip) {
       for (var p = 0; p < comp.properties.numItems; p++) {
         var prop = comp.properties[p];
         if (prop.getValue() !== 18) continue;
-        prop.setValue(22, true);
-        return prop.getValue() === 22;
+        prop.setValue(number, true);
+        return prop.getValue() === number;
       }
     }
   } catch (e) {}

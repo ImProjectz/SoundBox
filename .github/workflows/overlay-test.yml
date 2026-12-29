@@ -1,0 +1,28 @@
+# Checks that the app can make its own overlays on a real Mac and a real Windows computer, with the
+# video encoder those have. Actions → Overlay test → Run workflow. Also runs when that part changes.
+name: Overlay test
+on:
+  workflow_dispatch:
+  push:
+    paths: ['renderer/overlays.js', 'renderer/overlay-worker.js', 'src/mp4-writer.js', '.github/scripts/overlay-test.js', '.github/workflows/overlay-test.yml']
+permissions:
+  contents: read
+jobs:
+  make:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx electron -r ./.github/scripts/overlay-test.js .
+        env:
+          KEEP: made
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "overlays-${{ matrix.os }}", path: made, retention-days: 3 }

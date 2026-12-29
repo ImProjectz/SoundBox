@@ -11,6 +11,8 @@
     pack: null, allLocal: false,
     sel: null, shown: [], saving: new Map(),
   };
+  // Overlays Soundbox makes itself (overlays.js), shown as clips you can still change.
+  const OV = window.SBOverlays, MAKE = OV.LIST.map((T) => ({ id: `make:${T.id}`, kind: 'make', media: 'video', type: T.id, title: T.name, hint: T.hint, cats: T.cats, bg: T.bg, ext: 'mp4' }));
   const PLAYS = new Set(['mp4', 'm4v', 'mov', 'webm', 'ogv']); // formats the window may be able to play (a MOV depends on its codec)
   const cat = (id) => V.cats.find((c) => c.id === id);
   const debounceSearch = debounce(() => search(), 700);
@@ -60,6 +62,8 @@
       green: () => `<rect width="240" height="135" fill="#1fb141"/>` + glow(120, 40, 100, 50, '#4be26c', 0.7, 24) + `<path d="M120 34a20 20 0 0 1 20 20c0 10-5 18-10 22v7c20 5 35 14 38 52H72c3-38 18-47 38-52v-7c-5-4-10-12-10-22a20 20 0 0 1 20-20z" fill="#101413"/>` + many(4, (i) => { const x = i % 2 ? 214 : 26, y = i < 2 ? 22 : 113; return `<path d="M${x - 5} ${y}h10M${x} ${y - 5}v10" stroke="#fff" stroke-width="2" opacity=".9"/>`; }),
       count: () => `<rect width="240" height="135" fill="#1b2022"/><path d="M120 67.5L120 -60A130 130 0 0 1 240 110Z" fill="#33b5c9" opacity=".35"/><circle cx="120" cy="67.5" r="50" fill="none" stroke="#dff7fb" stroke-width="2"/><circle cx="120" cy="67.5" r="42" fill="none" stroke="#dff7fb" stroke-width="1.4"/><path d="M0 67.5H240M120 0V135" stroke="#dff7fb" stroke-width="1" opacity=".6"/><text x="120" y="93" text-anchor="middle" font-size="72" font-weight="750" fill="#fff" font-family="Archivo, sans-serif">3</text>`,
       loops: () => glow(50, 30, 90, 60, '#5b6cff', 0.95, 24) + glow(200, 40, 70, 60, '#d04bff', 0.85, 24) + glow(130, 125, 110, 50, '#17c8d8', 0.8, 24) + many(6, (i) => `<path d="M-10 ${52 + i * 12}C60 ${n(18 + i * 13)} 150 ${n(112 - i * 4)} 250 ${40 + i * 13}" fill="none" stroke="#fff" stroke-width="1.2" opacity="${n(0.55 - i * 0.07)}"/>`),
+      make: () => glow(30, 30, 80, 60, '#ff7a26', 0.85, 24) + glow(225, 120, 70, 50, '#6a4bff', 0.75, 24) + many(90, () => dot(R(0, 240), R(0, 135), R(0.3, 1), '#fff', R(0.15, 0.5)))
+        + `<path d="M96 104L150 50" stroke="#fff" stroke-width="9" stroke-linecap="round"/><path d="M140 60l10-10" stroke="#ff9a4d" stroke-width="9" stroke-linecap="round"/>` + [[168, 34, 11], [186, 58, 6], [150, 22, 5], [128, 36, 4]].map(([x, y, k]) => `<path d="M${x} ${y - k}L${n(x + k * 0.22)} ${n(y - k * 0.22)}L${x + k} ${y}L${n(x + k * 0.22)} ${n(y + k * 0.22)}L${x} ${y + k}L${n(x - k * 0.22)} ${n(y + k * 0.22)}L${x - k} ${y}L${n(x - k * 0.22)} ${n(y - k * 0.22)}Z" fill="#fff3d8"/>`).join(''),
       space: () => glow(170, 40, 70, 30, '#5a3fd0', 0.75, 24) + glow(70, 90, 70, 30, '#1c4fa8', 0.65, 24) + many(80, () => dot(R(0, 240), R(0, 135), R(0.3, 1.3), '#fff', R(0.4, 1))) + `<circle cx="176" cy="150" r="64" fill="#0c1730"/><path d="M116 128A64 64 0 0 1 238 134" fill="none" stroke="#a9ccff" stroke-width="2.4" ${blur(3)}/><path d="M116 128A64 64 0 0 1 238 134" fill="none" stroke="#e6f1ff" stroke-width="1"/>`,
     };
     return `<svg class="vart" viewBox="0 0 240 135" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>${[3, 6, 14, 24].map((b) => `<filter id="vb${b}-${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${b}"/></filter>`).join('')}</defs><rect width="240" height="135" fill="#0b0c0e"/>${(A[id] || A.loops)()}</svg>`;
@@ -67,7 +71,7 @@
 
   // ---------- filters (the row above the results; the menu itself is app.js's) ----------
   const F = {
-    bg: { label: 'Background', opts: [['black', 'On black'], ['green', 'Green screen'], ['alpha', 'Transparent']], note: 'Judged from the picture and the clip\'s name. Few free online clips are transparent; most overlays are on black.' },
+    bg: { label: 'Background', opts: [['black', 'On black'], ['green', 'Green screen'], ['grey', 'On grey'], ['alpha', 'Transparent']], note: 'Judged from the picture and the clip\'s name. Few free online clips are transparent; most overlays are on black.' },
     length: { label: 'Length', opts: [['xs', 'Under 10 s'], ['short', '10 – 30 s'], ['mid', '30 s – 2 min'], ['long', 'Over 2 min']] },
     quality: { label: 'Quality', any: 'Any quality', opts: [['hd', 'Full HD and up'], ['4k', '4K']] },
     shape: { label: 'Shape', opts: [['wide', 'Landscape'], ['tall', 'Vertical']] },
@@ -83,7 +87,8 @@
     };
     const online = searching() || V.view.type === 'home';
     const any = Object.keys(V.filters).length || V.commercial;
-    $('#visBar').innerHTML = ['bg', 'length', 'quality', 'shape'].map(chip).join('') + (online ? `<i class="fsep"></i>${chip('source')}${chip('sort')}<i class="fsep"></i>`
+    // nothing made yet: length, quality and shape would have nothing to choose from
+    $('#visBar').innerHTML = (V.view.type === 'make' && !V.files.some((f) => f.made) ? ['bg'] : ['bg', 'length', 'quality', 'shape']).map(chip).join('') + (online ? `<i class="fsep"></i>${chip('source')}${chip('sort')}<i class="fsep"></i>`
       + `<button type="button" class="fchip toggle${V.commercial ? ' on' : ''}" data-toggle="commercial" aria-pressed="${V.commercial}" title="Hide licences that forbid commercial use (NC)">${V.commercial ? '✓ ' : ''}Commercial-safe</button>` : '')
       + (any ? '<button type="button" class="linkish fclear" data-clear="all">Clear filters</button>' : '');
   }
@@ -123,7 +128,7 @@
       });
     }
   }
-  const BG = { black: 'On black', green: 'Green screen', alpha: 'Transparent' };
+  const BG = { black: 'On black', green: 'Green screen', alpha: 'Transparent', grey: 'On grey' };
 
   // ---------- your folders ----------
   async function rescan(quiet = true) {
@@ -139,7 +144,7 @@
   const words = () => V.query.toLowerCase().split(/\s+/).filter(Boolean);
   function textMatch(it) {
     const w = words(); if (!w.length) return true;
-    const hay = `${it.title} ${it.rel || ''} ${it.ext} ${(it.tags || []).join(' ')} ${it.creator || ''}`.toLowerCase().replace(/[_\-./\\]+/g, ' ');
+    const hay = `${it.title} ${it.hint || ''} ${it.rel || ''} ${it.ext} ${(it.tags || []).join(' ')} ${it.creator || ''}`.toLowerCase().replace(/[_\-./\\]+/g, ' ');
     return w.every((x) => (x.startsWith('-') && x.length > 1 ? !hay.includes(x.slice(1)) : hay.includes(x)));
   }
   const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -214,6 +219,10 @@
   }
   function decorate(el, it) {
     const set = (q, html) => { const x = el.querySelector(q); if (x.innerHTML !== html) x.innerHTML = html; };
+    if (it.kind === 'make') {
+      el.classList.add('make'); el.classList.toggle('sel', !!V.sel && V.sel.id === it.id); el.setAttribute('aria-label', `Make ${it.title}`);
+      el.querySelector('.vt-bg').textContent = ''; el.querySelector('.vt-len').textContent = 'Any size'; set('.vt-name', esc(it.title)); set('.vt-meta', esc(it.hint)); return;
+    }
     const job = V.saving.get(it.id), have = pathOf(it), bg = bgOf(it), res = resName(it);
     el.classList.toggle('sel', !!V.sel && V.sel.id === it.id); el.classList.toggle('busy', !!job);
     el.setAttribute('aria-label', it.title);
@@ -233,6 +242,7 @@
   const watchPic = new IntersectionObserver((ents) => { for (const e of ents) if (e.isIntersecting) { watchPic.unobserve(e.target); picture(e.target); } }, { root: $('#vScroll'), rootMargin: '400px 0px' });
   function picture(el) {
     const it = el.it, pic = el.querySelector('.vt-pic');
+    if (it.kind === 'make') { sketch(el, it); return; }
     const img = (src, alt) => { const i = new Image(); i.className = 'vt-img'; i.alt = ''; i.draggable = false; i.onerror = () => { if (alt && alt !== src) { i.onerror = () => blank(pic, it, i); i.src = alt; } else blank(pic, it, i); }; i.onload = () => i.classList.add('in'); i.src = src; pic.prepend(i); };
     if (it.kind === 'online') { if (it.thumb) img(it.thumb, it.thumbAlt); else blank(pic, it); askBg([it]); return; }
     if (it.media === 'image') { img(it.url); return; }
@@ -260,8 +270,10 @@
     if (ch) { const el = nodes.get(it.id); if (el) decorate(el, it); if (V.sel === it) renderPanelInfo(); }
   }
 
+  const madeFiles = () => sortLocal(V.files.filter((f) => f.made));
   function sections() {
     const t = V.view.type;
+    if (t === 'make') return [{ title: 'Pick one and make it yours', items: MAKE.filter((m) => textMatch(m) && (!V.filters.bg || m.bg === V.filters.bg)) }, { title: 'Made by you', items: madeFiles().filter((i) => textMatch(i) && passes(i)) }];
     if (t === 'fav') return [{ items: [...V.favs.values()].filter((i) => textMatch(i) && passes(i)), base: V.favs.size }];
     if (t === 'saved') { const l = V.files.filter((f) => f.saved); return [{ items: sortLocal(l.filter((i) => textMatch(i) && passes(i))), base: l.length }]; }
     if (t === 'folder') { const l = V.files.filter((f) => f.root === V.view.root && (!V.view.rel || f.rel === V.view.rel || f.rel.startsWith(V.view.rel + S.sep))); return [{ items: sortLocal(l.filter((i) => textMatch(i) && passes(i))), base: l.length }]; }
@@ -269,7 +281,8 @@
     if (t === 'results') {
       const l = !V.filters.source || V.filters.source === 'mine' ? mine() : [], local = l.filter(passes), online = V.on.items.filter(passes);
       const cap = V.filters.source === 'mine' || V.allLocal ? Infinity : 6;
-      return [{ title: 'In your folders', items: local.slice(0, cap), all: local.length, base: l.length }, { title: 'Online', items: online, base: V.on.items.length }];
+      const own = V.filters.source ? [] : MAKE.filter((m) => (!V.cat || m.cats.includes(V.cat)) && textMatch(m) && (!V.filters.bg || m.bg === V.filters.bg) && (V.cat || words().length));
+      return [{ title: 'Make your own', items: own }, { title: 'In your folders', items: local.slice(0, cap), all: local.length, base: l.length }, { title: 'Online', items: online, base: V.on.items.length }];
     }
     return [];
   }
@@ -280,19 +293,19 @@
     const body = $('#vBody');
     if (V.view.type === 'home') { V.shown = []; stopHover(); if (body.dataset.page !== 'home' || body.dataset.key !== String(!!S.settings.pixabayKey)) { body.innerHTML = home(); body.dataset.page = 'home'; body.dataset.key = String(!!S.settings.pixabayKey); } renderStatus(); renderPanel(); return; }
     if (V.filters.bg) askBg(V.view.type === 'results' ? [...V.on.items, ...(V.filters.source && V.filters.source !== 'mine' ? [] : mine())] : sections().flatMap(() => V.view.type === 'fav' ? [...V.favs.values()] : V.view.type === 'pack' ? V.pack.items : V.files));
-    const secs = sections(), shown = secs.flatMap((s) => s.items);
+    const t0 = V.view.type, secs = sections(), shown = secs.flatMap((s) => s.items);
     V.shown = shown;
     if (body.dataset.page !== 'grid') { body.replaceChildren(); body.dataset.page = 'grid'; }
     const parts = []; let room = limit;
     if (V.view.type === 'pack') parts.push(headEl('pack', `<button type="button" class="linkish" data-go="back">← Back</button><b>${esc((V.pack && V.pack.title) || 'Pack')}</b>`));
     for (const s of secs) {
       if (!s.items.length) continue;
-      if (s.title && secs.filter((x) => x.items.length).length > 1) parts.push(headEl(s.title, `<b>${s.title}</b>${s.all > s.items.length ? `<button type="button" class="linkish" data-go="alllocal">Show all ${s.all}</button>` : ''}`));
+      if (s.title && (t0 === 'make' || secs.filter((x) => x.items.length).length > 1)) parts.push(headEl(s.title, `<b>${s.title}</b>${s.all > s.items.length ? `<button type="button" class="linkish" data-go="alllocal">Show all ${s.all}</button>` : ''}`));
       const g = gridEl(s.title || 'g'); const want = s.items.slice(0, Math.max(0, room)).map(tile); room -= want.length;
       if (want.length !== g.children.length || want.some((n, i) => g.children[i] !== n)) g.replaceChildren(...want);
       parts.push(g);
     }
-    const msg = message(shown.length); if (msg) parts.push(msg);
+    const msg = message(shown.length - (t0 === 'results' ? shown.filter((x) => x.kind === 'make').length : 0)); if (msg) parts.push(msg);
     if (shown.length && (shown.length > limit || (searching() && moreSources().length))) parts.push(tail);
     if (parts.length !== body.children.length || parts.some((n, i) => body.children[i] !== n)) body.replaceChildren(...parts);
     if (tail.isConnected) tail.innerHTML = V.on.loading && searching() ? '<div class="spinner"></div>' : V.on.dry > 3 ? '<button type="button" class="btn" data-go="more">Load more</button>' : '';
@@ -315,7 +328,7 @@
 
   function home() {
     return `<div class="v-home"><h3 class="tiles-title">Browse overlays &amp; effects</h3>${S.settings.pixabayKey ? '' : `<div class="v-note"><span><b>Add a free Pixabay key for far more choice.</b> Internet Archive and NASA work without one.</span><button type="button" class="btn" data-go="settings">Add key…</button></div>`}
-      <div class="vc-grid">${V.cats.map((c) => `<button type="button" class="vc" data-cat="${c.id}" style="--clip:${c.color}">${art(c.id)}<span><b>${esc(c.name)}</b><small>${esc(c.hint)}</small></span></button>`).join('')}</div></div>`;
+      <div class="vc-grid"><button type="button" class="vc" data-go="make" style="--clip:#f08a3c">${art('make')}<span><b>Make your own</b><small>grain, light leaks, VHS, glitch…</small></span></button>${V.cats.map((c) => `<button type="button" class="vc" data-cat="${c.id}" style="--clip:${c.color}">${art(c.id)}<span><b>${esc(c.name)}</b><small>${esc(c.hint)}</small></span></button>`).join('')}</div></div>`;
   }
   function message(count) {
     const t = V.view.type, o = V.on, filtered = Object.keys(V.filters).some((k) => !['source', 'sort'].includes(k)) || V.commercial;
@@ -345,11 +358,13 @@
   function renderStatus() {
     const t = V.view.type, o = V.on, c = V.shown.length; let s = '';
     if (t === 'home') s = `${V.cats.length} kinds of effects · ${V.files.length.toLocaleString()} file${V.files.length === 1 ? '' : 's'} in your folders`;
+    else if (t === 'make') s = `${MAKE.length} overlays, made on your computer: any size, no licence to check`;
     else if (t === 'results') {
       const from = o.plan.filter((x) => o.src[x] && o.src[x].total).map((x) => F.source.opts.find((y) => y[0] === x)[1]);
       s = `${c.toLocaleString()} clip${c === 1 ? '' : 's'}${from.length ? ` · from ${from.join(', ')}` : ''}${o.loading ? ' · loading…' : ''}`;
     } else s = `${c.toLocaleString()} clip${c === 1 ? '' : 's'}`;
     if (V.scanning) s += ' · looking through your folders…';
+    if (V.job) s += ` · making ${OV.byId[V.job.o.type].name.toLowerCase()} ${V.job.pct}%`;
     const names = o.failures.map((x) => x.split(':')[0]).join(', ');
     $('#vStatus').innerHTML = esc(s) + (t === 'results' && names && !o.loading ? ` · <span class="warn-note" title="${esc(o.failures.join('\n'))}">⚠ ${esc(names)} didn't answer</span>` : '');
   }
@@ -357,7 +372,7 @@
   // ---------- sidebar ----------
   function renderSide() {
     const t = V.view.type, on = (b, v) => b.classList.toggle('active', v);
-    on($('#vHome'), t === 'home'); on($('#vFav'), t === 'fav'); on($('#vSaved'), t === 'saved');
+    on($('#vHome'), t === 'home'); on($('#vMake'), t === 'make'); on($('#vFav'), t === 'fav'); on($('#vSaved'), t === 'saved');
     $('#cntVFav').textContent = V.favs.size.toLocaleString(); $('#cntVSaved').textContent = V.files.filter((f) => f.saved).length.toLocaleString();
     const counts = {}; for (const f of V.files) for (const c of f.cats) counts[c] = (counts[c] || 0) + 1;
     $('#visCats').innerHTML = V.cats.map((c) => `<button class="nav-item cat-item${t === 'results' && V.cat === c.id ? ' active' : ''}" data-cat="${c.id}" title="${esc(c.name)}"><span class="cat-ic" style="--clip:${c.color}">${icon(c.id)}</span><span class="label">${esc(c.name)}</span>${counts[c.id] ? `<em title="In your folders">${counts[c.id]}</em>` : ''}</button>`).join('');
@@ -388,9 +403,10 @@
   function renderPanel() {
     const p = $('#vPanel'), it = V.sel;
     p.hidden = !it; $('#visuals').classList.toggle('has-panel', !!it);
-    if (!it) { if (media) { media.v && media.v.pause(); media = null; } p.replaceChildren(); return; }
+    if (!it) { if (media) { endMedia(); media = null; } p.replaceChildren(); return; }
+    if (it.kind === 'make') { if (!media || media.id !== it.id) { if (media) endMedia(); renderMaker(it); } else renderMakerInfo(); return; }
     if (media && media.id === it.id && media.src === srcOf(it)) { media.it = it; renderPanelInfo(); return; }
-    if (media && media.v) media.v.pause();
+    if (media) endMedia();
     media = { id: it.id, src: srcOf(it), v: null, it };
     p.innerHTML = `<div class="vp-top"><button type="button" class="icon-btn" data-go="close" title="Close (Esc)" aria-label="Close">✕</button></div><div class="vp-stage"></div><div class="vp-bar" hidden><button type="button" class="icon-btn" data-go="play" aria-label="Play or pause"></button><input type="range" min="0" max="1" step="0.001" value="0" aria-label="Position"><span class="vp-time"></span><button type="button" class="icon-btn" data-go="mute" aria-label="Sound"></button></div><div class="vp-info"></div>`;
     const stage = p.querySelector('.vp-stage');
@@ -412,6 +428,7 @@
     }
     p.scrollTop = 0; renderPanelInfo();
   }
+  const endMedia = () => { if (media.v) media.v.pause(); if (media.stop) media.stop(); };
   const srcOf = (it) => (it.kind === 'local' ? it.url : it.localUrl || it.previewUrl);
   const PP = { play: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>', pause: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>', on: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/></svg>', off: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/></svg>' };
   let dragging = false;
@@ -426,14 +443,16 @@
   }
   const TIP = {
     black: 'On black: in your editor, set the clip\'s blend mode to <b>Screen</b> and the black disappears.',
+    grey: 'On grey: in your editor, set the clip\'s blend mode to <b>Overlay</b> and only the grain stays.',
     green: 'Green screen: remove the green with your editor\'s keyer (Resolve: <b>Delta Keyer</b> or <b>3D Keyer</b>, Premiere: <b>Ultra Key</b>, Final Cut: <b>Keyer</b>).',
     alpha: 'Transparent: put it on a track above your footage and it just works.',
   };
   // The tip for a clip on black: the Playhead button can blend it by itself.
   const canBlend = () => curHost().playhead;
-  const blends = (it) => bgOf(it) === 'black' && canBlend() && S.settings.visualBlend !== false;
-  const tipFor = (it, bg) => (bg === 'black' && canBlend()
-    ? `On black: blended with <b>Screen</b>, only the bright parts show over your footage.<label class="check vp-blend"><input type="checkbox" data-blend${S.settings.visualBlend === false ? '' : ' checked'}> Playhead sets Screen for me</label>` : TIP[bg]);
+  const MODE = { black: ['screen', 'Screen', 'On black: blended with <b>Screen</b>, only the bright parts show over your footage.'], grey: ['overlay', 'Overlay', 'On grey: blended with <b>Overlay</b>, the grey disappears and only the grain stays.'] };
+  const blendFor = (it) => (canBlend() && S.settings.visualBlend !== false && MODE[bgOf(it)] ? MODE[bgOf(it)][0] : null);
+  const tipFor = (it, bg) => (MODE[bg] && canBlend()
+    ? `${MODE[bg][2]}<label class="check vp-blend"><input type="checkbox" data-blend${S.settings.visualBlend === false ? '' : ' checked'}> Playhead sets ${MODE[bg][1]} for me</label>` : TIP[bg]);
   function licenceSays(it) {
     const l = String(it.license || '').toUpperCase(), out = [];
     if (it.license === 'Pixabay License') return 'Free to use, also commercially. No credit needed. Don\'t pass the clip on by itself.';
@@ -444,17 +463,22 @@
     if (l.includes('BY')) out.push('Credit the maker.');
     return out.join(' ') || 'Check the source page before you use it.';
   }
-  function renderPanelInfo() {
-    const box = $('#vPanel .vp-info'), it = V.sel; if (!box || !it) return;
-    const job = V.saving.get(it.id), have = pathOf(it), bg = bgOf(it);
-    const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : '');
-    const h = curHost(), bin = S.settings.resolveBin || 'Soundbox', first = have ? '' : 'Saves the clip first, then ';
-    const say = (t) => esc(first ? first + t : t[0].toUpperCase() + t.slice(1)), off = job || V.sending ? ' disabled' : '';
-    const sendRow = `<div class="vp-send"><button type="button" class="host-btn" data-go="host" aria-haspopup="true" aria-expanded="${!$('#visHostMenu').hidden}" title="Editor: ${esc(h.name)}. Click to choose another." aria-label="Editor: ${esc(h.name)}"><span class="host-ic">${hostIcon(h, 22)}</span>${CARET}</button>
+  // The row with your editor, Import and Playhead. first: what happens before that, if anything.
+  function sendButtons(first, busy) {
+    const h = curHost(), bin = S.settings.resolveBin || 'Soundbox', off = busy ? ' disabled' : '';
+    const say = (t) => esc(first ? first + t : t[0].toUpperCase() + t.slice(1));
+    return `<div class="vp-send"><button type="button" class="host-btn" data-go="host" aria-haspopup="true" aria-expanded="${!$('#visHostMenu').hidden}" title="Editor: ${esc(h.name)}. Click to choose another." aria-label="Editor: ${esc(h.name)}"><span class="host-ic">${hostIcon(h, 22)}</span>${CARET}</button>
         ${h.import ? `<button type="button" class="btn${h.playhead ? '' : ' primary'}" data-go="import" title="${say(`adds it to ${h.short}, in ${h.id === 'fcp' ? 'an event' : 'a bin'} called "${bin}"${kh('import')}.`)}"${off}>Import</button>` : ''}
         ${h.playhead ? `<button type="button" class="btn primary" data-go="playhead" title="${say(`places it at ${h.short}'s playhead, on a video track above your footage and without its sound${kh('playhead')}.`)}"${off}>Playhead</button>` : ''}</div>`;
+  }
+  function renderPanelInfo() {
+    const box = $('#vPanel .vp-info'), it = V.sel; if (!box || !it) return;
+    if (it.kind === 'make') { renderMakerInfo(); return; }
+    const job = V.saving.get(it.id), have = pathOf(it), bg = bgOf(it);
+    const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : '');
     const html = `<h3>${esc(it.title)}</h3>
-      ${sendRow}
+      ${sendButtons(have ? '' : 'Saves the clip first, then ', job || V.sending)}
+      ${it.made ? `<button type="button" class="btn vp-pack" data-go="remake">Change its settings…</button>` : ''}
       <div class="vp-acts">${have ? `<button type="button" class="btn" data-go="reveal">${REVEAL_LABEL}</button>` : `<button type="button" class="btn" data-go="save"${job ? ' disabled' : ''}>${job ? `Saving… ${job.pct == null ? '' : job.pct + '%'}` : `Save${it.size ? ` · ${fmtSize(it.size)}` : ''}`}</button>`}
         <button type="button" class="btn" data-go="fav" aria-pressed="${isFav(it)}">${isFav(it) ? '★ Favorite' : '☆ Favorite'}</button></div>
       ${it.pack ? `<button type="button" class="btn vp-pack" data-go="pack">Show all ${it.pack.count} clips in this pack</button>` : ''}
@@ -463,6 +487,138 @@
       <dl>${row('Size', it.width ? `${it.width} × ${it.height}${resName(it) ? ` (${resName(it) === 'HD' ? 'Full HD' : '4K'})` : ''}` : '')}${row('Length', it.media === 'image' ? '' : fmtLen(it.duration))}${row('Frame rate', it.fps ? `${it.fps} fps` : '')}${row('File', esc([it.ext.toUpperCase(), it.codec && it.codec.toUpperCase() !== it.ext.toUpperCase() ? it.codec : '', it.size ? fmtSize(it.size) : ''].filter(Boolean).join(' · ')))}${it.kind === 'local' ? row('Folder', esc([baseName(it.root), it.rel].filter(Boolean).join(S.sep))) : row('By', esc(it.creator)) + row('From', esc(it.sourceLabel)) + row('Licence', `<b class="lic ${licClass(it)}">${esc(it.license || 'Unknown')}</b><small>${esc(licenceSays(it))}</small>`)}</dl>
       ${it.kind === 'online' ? `<div class="vp-links"><button type="button" class="linkish" data-go="credit">Copy credit line</button><button type="button" class="linkish" data-go="page">Open source page</button></div>` : ''}`;
     if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+  }
+
+  // ---------- making an overlay ----------
+  const STORE = 'soundbox.overlays';
+  let kept = {}; try { kept = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch {}
+  const keep = () => { try { localStorage.setItem(STORE, JSON.stringify(kept)); } catch {} };
+  // An overlay's settings as you left them; size and frame rate are the same for all of them.
+  function makeOpts(type) {
+    const f = kept.format || {}, fps = OV.RATES.includes(+f.fps) ? +f.fps : OV.RATES.includes(+S.settings.fps) ? +S.settings.fps : 25;
+    return OV.clean({ seed: 7, ...(kept[type] || {}), type, w: f.w, h: f.h, fps });
+  }
+  function setMake(type, patch) {
+    const { w, h, fps, ...own } = { ...makeOpts(type), ...patch };
+    kept[type] = own; kept.format = { w, h, fps }; keep();
+  }
+  // What's behind the overlay in previews: a small landscape at dusk, dark enough to see light on.
+  const scenes = new Map();
+  function scene(w, h) {
+    const k = `${w}x${h}`; if (scenes.has(k)) return scenes.get(k);
+    const c = new OffscreenCanvas(w, h), g = c.getContext('2d'), fill = (y0, y1, stops) => { const q = g.createLinearGradient(0, y0 * h, 0, y1 * h); stops.forEach(([a, b]) => q.addColorStop(a, b)); return q; };
+    g.fillStyle = fill(0, 0.68, [[0, '#16233c'], [0.55, '#4a4a68'], [0.85, '#a8695a'], [1, '#d99a62']]); g.fillRect(0, 0, w, h);
+    const sun = g.createRadialGradient(w * 0.66, h * 0.6, 0, w * 0.66, h * 0.6, h * 0.42); sun.addColorStop(0, 'rgba(255,224,170,.95)'); sun.addColorStop(0.09, 'rgba(255,206,140,.75)'); sun.addColorStop(1, 'rgba(255,170,90,0)'); g.fillStyle = sun; g.fillRect(0, 0, w, h);
+    const hill = (base, amp, f, ph, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, h); for (let x = 0; x < w + 8; x += Math.max(2, w / 160)) { const t = x / w; g.lineTo(x, h * (base - amp * (0.5 + 0.32 * Math.sin(t * f + ph) + 0.18 * Math.sin(t * f * 2.7 + ph * 3) + 0.05 * Math.sin(t * f * 9 + ph)))); } g.lineTo(w, h); g.fill(); };
+    hill(0.72, 0.17, 5, 0.6, '#4d4458'); hill(0.76, 0.13, 7.5, 2.4, '#352f45'); hill(0.86, 0.15, 6, 4.4, '#211e2f'); hill(1.0, 0.16, 9, 1.2, '#12111b');
+    if (scenes.size > 8) scenes.clear(); scenes.set(k, c); return c;
+  }
+  const OVER = { black: 'screen', grey: 'overlay' };
+  function paint(ctx, layer, m, T, i, over = true) {
+    m.draw(layer.getContext('2d'), i); const { width: w, height: h } = ctx.canvas;
+    ctx.globalCompositeOperation = 'source-over';
+    if (over && T.bg) { ctx.drawImage(scene(w, h), 0, 0); ctx.globalCompositeOperation = OVER[T.bg]; }
+    ctx.drawImage(layer, 0, 0, w, h); ctx.globalCompositeOperation = 'source-over';
+  }
+  // Plays an overlay on a canvas until the function it returns is called.
+  function animate(canvas, { m, T, layer, over = () => true, from = 0 }) {
+    const ctx = canvas.getContext('2d'), t0 = performance.now() - from / m.fps * 1000; let id = 0, last = -1;
+    const step = () => { const i = Math.floor((performance.now() - t0) / 1000 * m.fps) % m.frames; if (i !== last) { last = i; paint(ctx, layer, m, T, i, over()); } id = requestAnimationFrame(step); };
+    step(); return () => { cancelAnimationFrame(id); return last; };
+  }
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function sketch(el, it) { // a tile's picture: the overlay itself, small
+    const T = OV.byId[it.type], w = 400, h = 225, c = document.createElement('canvas'); c.width = w; c.height = h; c.className = 'vt-img in';
+    const o = makeOpts(it.type), m = OV.make({ ...o, w: 1920, h: 1080 }, { w, h, small: true }), layer = new OffscreenCanvas(w, h), at = OV.posterFrame(m, T, layer.getContext('2d', { willReadFrequently: true }), w, h);
+    paint(c.getContext('2d'), layer, m, T, at); el.sketch = c; el.sketchOf = { m, T, layer, from: at };
+    const old = el.querySelector('.vt-img'); if (old) old.replaceWith(c); else el.querySelector('.vt-pic').prepend(c);
+  }
+  let overScene = true;
+  function renderMaker(it) {
+    const p = $('#vPanel');
+    p.innerHTML = '<div class="vp-top"><button type="button" class="icon-btn" data-go="close" title="Close (Esc)" aria-label="Close">✕</button></div><div class="vp-stage mk-stage"><canvas></canvas></div><div class="vp-info"></div>';
+    media = { id: it.id, src: null, v: null, it }; p.scrollTop = 0; renderMakerInfo(); playMaker();
+  }
+  function playMaker() { // (re)starts the live preview with the settings as they are now
+    const it = V.sel, st = $('#vPanel .mk-stage'); if (!it || it.kind !== 'make' || !st) return;
+    const from = media.stop ? media.stop() : 0, T = OV.byId[it.type], o = makeOpts(it.type), c = st.querySelector('canvas');
+    const box = Math.min(720, Math.round((st.clientWidth || 330) * Math.min(2, devicePixelRatio || 1))), tall = o.h >= o.w, bh = Math.round(box * 9 / 16), h = tall ? bh : Math.round(box * o.h / o.w), w = tall ? Math.round(bh * o.w / o.h) : box;
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const run = { m: OV.make(o, { w, h, small: true }), T, layer: new OffscreenCanvas(w, h), over: () => overScene, from: Math.max(0, from) };
+    if (calm()) { paint(c.getContext('2d'), run.layer, run.m, T, OV.posterFrame(run.m, T, run.layer.getContext('2d', { willReadFrequently: true }), w, h), overScene); media.stop = () => 0; } else media.stop = animate(c, run);
+  }
+  const DICE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h4v4M4 20L20 4M20 16v4h-4M14.5 14.500L20 20M4 4l5.500 5.500"/></svg>';
+  function renderMakerInfo() {
+    const box = $('#vPanel .vp-info'), it = V.sel; if (!box || !it || it.kind !== 'make') return;
+    const T = OV.byId[it.type], o = makeOpts(it.type), job = V.job, busy = !!job, mb = OV.bitrate(o) * o.dur / 8e6, have = madeAlready(o);
+    const row = (name, html) => `<div class="mk-row"><span>${name}</span>${html}</div>`;
+    const controls = T.controls.map((c) => row(c.name, c.kind === 'range' ? `<input type="range" min="0" max="100" value="${o[c.id]}" data-mk="${c.id}" aria-label="${c.name}" style="--p:${o[c.id]}%">`
+      : c.kind === 'color' ? `<div class="mk-sw" role="radiogroup" aria-label="${c.name}">${c.opts.map(([v, n, hex]) => `<button type="button" role="radio" aria-checked="${o[c.id] === v}" title="${esc(n)}" aria-label="${esc(n)}" data-mkset="${c.id}" data-v="${v}" style="--c:${hex}"></button>`).join('')}</div>`
+      : `<div class="mk-seg" role="radiogroup" aria-label="${c.name}">${c.opts.map(([v, n]) => `<button type="button" role="radio" aria-checked="${o[c.id] === v}" data-mkset="${c.id}" data-v="${v}">${esc(n)}</button>`).join('')}</div>`)).join('');
+    const sel = (id, name, opts, cur) => `<label><span>${name}</span><select data-mkfmt="${id}">${opts.map(([v, n]) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
+    const html = `<h3>${esc(T.name)}</h3>
+      ${T.bg ? `<label class="check mk-over"><input type="checkbox" data-over${overScene ? ' checked' : ''}> Show over a picture${T.detail ? ', at actual size' : ''}</label>` : ''}
+      <div class="mk">${controls}
+        <button type="button" class="btn mk-dice" data-go="shuffle">${DICE} New variation</button>
+        <div class="mk-fmt">${sel('size', 'Size', OV.SIZES.map(([w, h, n]) => [`${w}x${h}`, `${n} · ${w}×${h}`]), `${o.w}x${o.h}`)}${sel('fps', 'Frame rate', OV.RATES.map((r) => [r, `${r} fps`]), o.fps)}${sel('dur', 'Length', (T.lengths || OV.LENGTHS).map((l) => [l, `${l} s`]), o.dur)}</div>
+      </div>
+      ${sendButtons(have ? '' : 'Makes the file first, then ', busy || V.sending)}
+      <div class="vp-acts">${busy ? `<button type="button" class="btn" data-go="stopmake">Cancel</button>` : `<button type="button" class="btn" data-go="create">${have ? 'Show the file' : 'Create file'}</button>`}</div>
+      ${busy ? `<div class="mk-prog" role="progressbar" aria-valuenow="${job.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${job.pct}%"></i></div>` : ''}
+      <p class="vp-hint">${busy ? `Making ${esc(OV.byId[job.o.type].name.toLowerCase())}… ${job.pct}%${job.left ? ` · ${job.left}` : ''}` : have ? 'You already made this one.' : `Up to ${mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : Math.max(1, Math.round(mb)) + ' MB'}. ${T.loops === false ? 'Starts and ends on black: put the middle on your cut.' : 'Loops without a jump: repeat it to make it longer.'}`}</p>
+      ${T.bg ? `<div class="vp-tip">${tipFor(it, T.bg)}</div>` : '<div class="vp-tip">It covers the whole picture: use it between two shots, or lower its opacity.</div>'}
+      <p class="vp-hint">Made on your computer, so it's yours: no licence and no credit.</p>`;
+    if (box.dataset.html === html) return;
+    const act = document.activeElement, on = act && box.contains(act) ? act.dataset.mk ? `[data-mk="${act.dataset.mk}"]` : act.dataset.mkfmt ? `[data-mkfmt="${act.dataset.mkfmt}"]` : act.dataset.go ? `[data-go="${act.dataset.go}"]` : act.dataset.mkset ? `[data-mkset="${act.dataset.mkset}"][data-v="${act.dataset.v}"]` : null : null;
+    if (sliding) return; // redrawing would take the slider out of your hand
+    box.innerHTML = html; box.dataset.html = html; if (on && box.querySelector(on)) box.querySelector(on).focus({ preventScroll: true });
+  }
+  let sliding = false;
+  const changed = () => { renderMakerInfo(); playMaker(); redraw(V.sel); };
+  const redraw = debounce((it) => { const el = it && nodes.get(it.id); if (el && el.sketch && !(hover && hover.el === el)) sketch(el, it); }, 400); // its tile follows
+  const madeAlready = (o) => { const k = OV.key(o); return V.files.find((f) => f.made && OV.key(f.made.opts) === k) || null; };
+  // Makes the file in the background. Gives its path, or null when it was cancelled or failed (and says so).
+  async function makeFile(o) {
+    const had = madeAlready(o); if (had) return had.path;
+    if (V.job) { toast('One overlay at a time: this one starts when the other is ready.'); return null; }
+    const T = OV.byId[o.type], info = OV.make(o, { w: 16, h: 16, small: true }), start = () => api.overlayStart({ width: o.w, height: o.h, num: info.num, den: info.den, bg: T.bg, opts: o, name: OV.title(o) });
+    const job = V.job = { o, pct: 0, t0: performance.now() }; renderPanelInfo(); renderStatus();
+    let id = null;
+    try {
+      id = await start(); if (!id) return null; // the website's demo
+      const r = await new Promise((ok, no) => {
+        const w = job.worker = new Worker('overlay-worker.js'); let line = Promise.resolve(), n = 0, attempt = 0, avcC = null;
+        const then = (f) => { line = line.then(f); line.catch(no); };
+        job.stop = () => { w.terminate(); no(new Error('stopped')); };
+        w.onerror = (e) => no(new Error(e.message || 'the encoder didn\'t start'));
+        w.onmessage = ({ data: d }) => {
+          if (d.chunk) { if (d.avcC) avcC = d.avcC; then(() => api.overlayFrame(id, d.chunk, { frame: d.frame, key: d.key })); then(() => { n++; w.postMessage({ cmd: 'ack', n, attempt }); }); }
+          else if (d.restart) then(async () => { await api.overlayCancel(id); id = await start(); n = 0; attempt = d.attempt; });
+          else if (d.done) then(async () => ok(await api.overlayFinish(id, avcC)));
+          else if (d.error) no(new Error(d.error));
+          else if (d.progress) {
+            const pct = Math.min(99, Math.floor(d.progress * 100)), s = (performance.now() - job.t0) / 1000, left = s > 3 && d.progress > 0.05 ? s / d.progress - s : 0;
+            const text = left > 90 ? `about ${Math.round(left / 60)} min left` : left > 8 ? `about ${Math.round(left / 5) * 5} s left` : '';
+            if (pct !== job.pct || text !== job.left) { job.pct = pct; job.left = text; renderPanelInfo(); renderStatus(); }
+          }
+        };
+        w.postMessage({ cmd: 'make', opts: o });
+      });
+      id = null; toast(`Made “${OV.title(o)}”`, 'ok');
+      await freshScan();
+      return r.path;
+    } catch (e) {
+      if (e.message !== 'stopped') toast(`Couldn't make it: ${String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`, 'err');
+      return null;
+    } finally {
+      if (job.worker) job.worker.terminate(); if (id) api.overlayCancel(id);
+      V.job = null; renderPanelInfo(); renderStatus();
+    }
+  }
+  async function freshScan() { while (V.scanning) await new Promise((r) => setTimeout(r, 60)); await rescan(); }
+  async function create() {
+    const it = V.sel, o = makeOpts(it.type), p = await makeFile(o); if (!p) return;
+    const f = V.files.find((x) => x.path === p); if (f && V.sel && V.sel.id === it.id) { select(f); render(); }
   }
 
   // ---------- doing things with a clip ----------
@@ -483,10 +639,10 @@
   async function sendTo(it, action) {
     const h = curHost(); if (V.sending) return;
     if (!h[action]) { toast(`${h.name}: ${h.note}`); return; }
-    const p = await save(it); if (!p || V.sending) return;
+    const p = await (it.kind === 'make' ? makeFile(makeOpts(it.type)) : save(it)); if (!p || V.sending) return;
     V.sending = true; touch(it);
     toast(action === 'playhead' ? `Placing it at ${h.short}'s playhead…` : `Sending it to ${h.short}…`);
-    const r = await api.sendToHost({ host: h.id, action, files: [{ path: p, kind: it.media, duration: it.duration }], blend: action === 'playhead' && blends(it) ? 'screen' : null }).catch((e) => ({ ok: false, error: e.message }));
+    const r = await api.sendToHost({ host: h.id, action, files: [{ path: p, kind: it.media, duration: it.duration }], blend: action === 'playhead' ? blendFor(it) : null }).catch((e) => ({ ok: false, error: e.message }));
     V.sending = false; touch(it);
     if (r) toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
   }
@@ -524,6 +680,10 @@
   }
   function drag(it, e) {
     e.preventDefault();
+    if (it.kind === 'make') {
+      const o = makeOpts(it.type), f = madeAlready(o); if (f) { api.startDrag([f.path]); return; }
+      if (!V.job) toast(`Making “${it.title}”… drag again when it says Made.`); makeFile(o); return;
+    }
     const p = pathOf(it);
     if (p) { api.startDrag([p]); return; }
     toast(`Saving “${it.title}”… drag again when it says Saved.`); save(it);
@@ -531,11 +691,13 @@
 
   // ---------- playing a tile under the mouse ----------
   let hover = null;
-  function stopHover() { if (!hover) return; clearTimeout(hover.t); if (hover.v) { hover.v.pause(); hover.v.removeAttribute('src'); hover.v.load(); hover.v.remove(); } hover.el.classList.remove('playing'); hover = null; }
+  function stopHover() { if (!hover) return; clearTimeout(hover.t); if (hover.stop) hover.stop(); if (hover.v) { hover.v.pause(); hover.v.removeAttribute('src'); hover.v.load(); hover.v.remove(); } hover.el.classList.remove('playing'); hover = null; }
   function startHover(el) {
     if (hover && hover.el === el) return;
     stopHover();
-    const it = el.it; if (!it || it.media === 'image' || (it.kind === 'local' && !PLAYS.has(it.ext))) return;
+    const it = el.it;
+    if (it && it.kind === 'make') { const h = hover = { el, v: null, t: setTimeout(() => { h.stop = animate(el.sketch, el.sketchOf); }, 140) }; return; }
+    if (!it || it.media === 'image' || (it.kind === 'local' && !PLAYS.has(it.ext))) return;
     const h = hover = { el, v: null, t: setTimeout(() => {
       const v = document.createElement('video'); h.v = v; v.className = 'vt-vid'; v.muted = true; v.loop = true; v.playsInline = true;
       v.addEventListener('loadedmetadata', () => { learn(it, v); if (v.duration > 40) v.currentTime = v.duration * 0.2; }); // long clips often start on a title or black
@@ -561,7 +723,7 @@
   });
   sc.addEventListener('contextmenu', async (e) => {
     const el = tileAt(e); if (!el) return; e.preventDefault();
-    const it = el.it, have = !!pathOf(it), on = it.kind === 'online'; select(it);
+    const it = el.it, have = !!pathOf(it), on = it.kind === 'online'; select(it); if (it.kind === 'make') return;
     const act = await api.popupMenu([
       { id: 'reveal', label: have ? REVEAL_LABEL : `Save and ${REVEAL_LABEL.toLowerCase()}` },
       ...(on ? [{ id: 'save', label: have ? 'Saved' : 'Save to downloads', enabled: !have }] : []),
@@ -576,10 +738,22 @@
   });
   const panel = $('#vPanel');
   panel.addEventListener('click', (e) => {
+    const m = e.target.closest('[data-mkset]'); if (m) { setMake(V.sel.type, { [m.dataset.mkset]: m.dataset.v }); changed(); return; }
     const g = e.target.closest('[data-go]'); if (!g) return;
     if (g.dataset.go === 'host') { e.stopPropagation(); hostMenu(g); } else go(g.dataset.go);
   });
   panel.addEventListener('scroll', () => closeHostMenu(), { passive: true });
+  panel.addEventListener('input', (e) => {
+    const k = e.target.dataset.mk; if (!k) return;
+    sliding = true; e.target.style.setProperty('--p', `${e.target.value}%`); setMake(V.sel.type, { [k]: +e.target.value }); playMaker();
+  });
+  panel.addEventListener('change', (e) => {
+    const t = e.target, it = V.sel; if (!it || it.kind !== 'make') return;
+    if (t.dataset.mk) { sliding = false; changed(); }
+    if (t.dataset.mkfmt) { const v = t.value; setMake(it.type, t.dataset.mkfmt === 'size' ? { w: +v.split('x')[0], h: +v.split('x')[1] } : { [t.dataset.mkfmt]: +v }); changed(); }
+    if (t.matches('[data-over]')) { overScene = t.checked; renderMakerInfo(); if (calm()) playMaker(); }
+  });
+  panel.addEventListener('pointerup', () => { sliding = false; });
   panel.addEventListener('input', (e) => { if (e.target.matches('.vp-bar input') && media && media.v && isFinite(media.v.duration)) { dragging = true; media.v.currentTime = e.target.value * media.v.duration; tick(); } });
   panel.addEventListener('change', async (e) => { dragging = false; if (e.target.matches('[data-blend]')) S.settings = await api.setSettings({ visualBlend: e.target.checked }); });
   panel.addEventListener('dragstart', (e) => { if (V.sel && e.target.closest('.vp-stage')) drag(V.sel, e); });
@@ -590,15 +764,17 @@
       close: () => select(null), play: playPause, mute: () => { if (media && media.v) { media.v.muted = !media.v.muted; V.muted = media.v.muted; tick(); } },
       save: () => save(it), import: () => sendTo(it, 'import'), playhead: () => sendTo(it, 'playhead'), reveal: () => reveal(it), fav: () => fav(it), pack: () => openPack(it), credit: () => copyCredit(it), page: () => api.openUrl(it.pageUrl),
       settings: () => openSettings({ tab: 'sources' }), clear: () => setFilter('all'), retry: () => search(), more: () => { V.on.dry = 0; loadMore(); },
+      make: () => show({ type: 'make' }), create, stopmake: () => V.job && V.job.stop && V.job.stop(), shuffle: () => { setMake(it.type, { seed: 1 + Math.floor(Math.random() * 999999) }); changed(); },
+      remake: () => { const o = OV.clean(it.made.opts); if (!o) return; setMake(o.type, o); select(MAKE.find((x) => x.type === o.type)); },
       alllocal: () => { V.allLocal = true; render(); }, everywhere: () => setFilter('source', null),
       back: () => { const b = V.pack.back; V.view = b.view; V.pack = null; renderSide(); render(); $('#vScroll').scrollTop = b.top; },
     })[a]?.();
   }
   $('#visSide').addEventListener('click', async (e) => {
-    const nav = e.target.closest('#vHome, #vFav, #vSaved');
+    const nav = e.target.closest('#vHome, #vMake, #vFav, #vSaved');
     if (e.target.closest('#vOpenDir')) { const err = await api.openDownloads('Visuals'); if (err) toast(`Couldn't open the folder: ${err}`, 'err'); return; }
     if (e.target.closest('[data-go="settings"]')) { openSettings({ tab: 'sources' }); return; }
-    if (nav) { show(nav.id === 'vHome' ? { type: 'home' } : { type: nav.id === 'vFav' ? 'fav' : 'saved' }); return; }
+    if (nav) { show({ type: { vHome: 'home', vMake: 'make', vFav: 'fav', vSaved: 'saved' }[nav.id] }); return; }
     const c = e.target.closest('.nav-item[data-cat]'); if (c) { openCat(c.dataset.cat); return; }
     const rm = e.target.closest('[data-rm]');
     if (rm) { V.folders = (await api.removeVisualFolder(rm.dataset.rm)) || []; if (V.view.root === rm.dataset.rm) V.view = { type: 'home' }; rescan(); return; }
@@ -621,10 +797,10 @@
   function syncBox() {
     const q = $('#q'), c = V.cat && cat(V.cat), t = V.view.type;
     q.value = V.query;
-    q.placeholder = c ? `Narrow down ${c.name.toLowerCase()}… (optional)` : t === 'fav' ? 'Search your favorites…' : t === 'saved' ? 'Search your saved clips…' : t === 'folder' ? 'Search this folder…' : t === 'pack' ? 'Search this pack…' : 'Search overlays, effects & footage… (Enter)';
+    q.placeholder = c ? `Narrow down ${c.name.toLowerCase()}… (optional)` : t === 'fav' ? 'Search your favorites…' : t === 'saved' ? 'Search your saved clips…' : t === 'make' ? 'Search these overlays…' : t === 'folder' ? 'Search this folder…' : t === 'pack' ? 'Search this pack…' : 'Search overlays, effects & footage… (Enter)';
     $('#catChip').hidden = !c; $('#catChip').textContent = c ? c.name : ''; document.body.classList.toggle('has-cat', !!c);
   }
-  const inPlace = () => ['fav', 'saved', 'folder', 'pack'].includes(V.view.type); // the box filters what's on screen
+  const inPlace = () => ['fav', 'saved', 'folder', 'pack', 'make'].includes(V.view.type); // the box filters what's on screen
 
   // Arrow keys walk over the tiles as they lie on screen.
   function move(dx, dy) {
@@ -657,9 +833,9 @@
       })();
       await V.ready;
       if (S.tab !== 'visuals') return;
-      renderSide(); render(); syncBox();
+      renderSide(); render(); syncBox(); playMaker();
     },
-    close() { stopHover(); if (media && media.v) media.v.pause(); },
+    close() { stopHover(); if (media && media.v) media.v.pause(); if (media && media.stop) media.stop(); },
     home() { show({ type: 'home' }); },
     input(v) { V.query = v; if (inPlace()) { limit = PAGE; renderSoon(); } else debounceSearch(); },
     enter(v) { V.query = v; if (inPlace()) render(); else { limit = PAGE; $('#vScroll').scrollTop = 0; search(); } },
@@ -669,7 +845,7 @@
     key(act) {
       const it = V.sel;
       ({ playPause, restart: () => { if (media && media.v) { media.v.currentTime = 0; media.v.play().catch(() => {}); } }, back: () => move(-1, 0), forward: () => move(1, 0), prev: () => move(0, -1), next: () => move(0, 1),
-        fav: () => it && fav(it), download: () => it && it.kind === 'online' && save(it), import: () => it && sendTo(it, 'import'), playhead: () => it && sendTo(it, 'playhead') })[act]?.();
+        fav: () => it && it.kind !== 'make' && fav(it), download: () => it && (it.kind === 'make' ? create() : it.kind === 'online' && save(it)), import: () => it && sendTo(it, 'import'), playhead: () => it && sendTo(it, 'playhead') })[act]?.();
     },
     hostChanged() { if (V.sel) renderPanelInfo(); },
     settingsChanged({ commercial, folder } = {}) {

@@ -138,7 +138,7 @@ async function sendToFinalCut(files, eventName, tmpDir) {
 // ---------- Premiere Pro: talk to the Soundbox panel over localhost ----------
 // The panel (hosts/premiere-panel) polls /next for commands and posts back to /result.
 const premiere = { server: null, port: 47821, token: null, queue: [], waiting: new Map(), lastSeen: 0, panel: 0 };
-const PANEL_VERSION = 2; // 2: video. Same number as "&v=" in hosts/premiere-panel/index.html
+const PANEL_VERSION = 3; // 2: video, 3: more blend modes. Same number as "&v=" in hosts/premiere-panel/index.html
 function startPremiereBridge(tokenFile) {
   if (premiere.server) return;
   try { premiere.token = fs.readFileSync(tokenFile, 'utf8').trim(); } catch {}

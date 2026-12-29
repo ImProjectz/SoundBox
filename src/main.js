@@ -14,6 +14,7 @@ const hosts = require('./hosts');
 const updater = require('./updater');
 const visuals = require('./visuals');
 const visualLibrary = require('./visual-library');
+const { Mp4Writer } = require('./mp4-writer');
 const { VISUAL_CATEGORIES, byId: VISUAL_CAT, guess: guessVisual } = require('./visual-categories');
 // Donate link: the "funding" url in package.json. Empty: the Donate button stays hidden.
 const DONATE_URL = (() => { try { const f = require('../package.json').funding; const u = typeof f === 'string' ? f : f && f.url; return /^https:\/\//.test(u || '') ? u : ''; } catch { return ''; } })();
@@ -423,7 +424,8 @@ app.whenReady().then(() => {
 }).catch((e) => log('Startup failed:', e));
 app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') log('Helper process stopped:', d.type, d.reason, `exit code ${d.exitCode}`); });
 app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => { if (thumbs.dirty && thumbs.file) writeThumbs(); });
+app.on('will-quit', () => { for (const m of making.values()) try { fs.rmSync(m.part, { force: true }); } catch {} // an overlay that wasn't finished
+  if (thumbs.dirty && thumbs.file) writeThumbs(); });
 
 // ---------- IPC ----------
 ipcMain.handle('config:get', () => {
@@ -1026,6 +1028,33 @@ ipcMain.handle('visuals:fav', (_e, item) => {
   }
   return visualFavs();
 });
+// ---------- overlays Soundbox makes itself (renderer/overlays.js): the window sends encoded frames ----------
+const making = new Map(); // id → { writer, part, name }
+const whole = (v, lo, hi) => { const n = Math.round(+v); if (!(n >= lo && n <= hi)) throw new Error('Unexpected overlay settings.'); return n; };
+ipcMain.handle('overlay:start', async (_e, o) => {
+  const info = { width: whole(o.width, 16, 8192), height: whole(o.height, 16, 8192), num: whole(o.num, 1, 240000), den: whole(o.den, 1, 2000), info: { v: 1, bg: ['black', 'grey'].includes(o.bg) ? o.bg : null, opts: o.opts } };
+  if (JSON.stringify(info.info).length > 3000) throw new Error('Unexpected overlay settings.');
+  const dir = path.join(visualDir(), 'My overlays'), id = crypto.randomBytes(6).toString('hex');
+  await fsp.mkdir(dir, { recursive: true });
+  const part = path.join(dir, `.${id}.part`);
+  making.set(id, { writer: await Mp4Writer.open(part, info), part, dir, name: safeName(o.name) });
+  return id;
+});
+ipcMain.handle('overlay:frame', async (_e, id, data, info) => { const m = making.get(id); if (m) await m.writer.add(Buffer.from(data.buffer || data, data.byteOffset || 0, data.byteLength), { frame: whole(info.frame, 0, 1e6), key: info.key }); });
+ipcMain.handle('overlay:finish', async (_e, id, avcC) => {
+  const m = making.get(id); if (!m) throw new Error('This overlay was cancelled.');
+  making.delete(id);
+  try {
+    await m.writer.finish(avcC);
+    let file = path.join(m.dir, `${m.name}.mp4`);
+    for (let n = 2; fs.existsSync(file); n++) file = path.join(m.dir, `${m.name} (${n}).mp4`);
+    await fsp.rename(m.part, file);
+    return { path: file, url: pathToFileURL(file).href };
+  } catch (e) { await m.writer.abort(); throw e; }
+});
+const cancelOverlay = async (id) => { const m = making.get(id); if (m) { making.delete(id); await m.writer.abort(); } };
+ipcMain.handle('overlay:cancel', (_e, id) => cancelOverlay(id));
+
 const visualJobs = new Map(); // id → the save that's running
 ipcMain.handle('visuals:download', (_e, item) => {
   if (!item || typeof item.id !== 'string' || !VISUAL_HOST.test(item.downloadUrl || '')) throw new Error('No downloadable file for this result.');
@@ -1088,7 +1117,7 @@ ipcMain.handle('host:send', async (_e, { host, action, files, blend }) => {
     const p = (await visualLibrary.probe(f.path, path.extname(f.path).toLowerCase(), fs.statSync(f.path).size)) || {};
     return { path: f.path, kind: f.kind, duration: p.duration || f.duration || null, width: p.width || null, height: p.height || null, fps: p.fps || null, ...(p.hasAudio === undefined ? {} : { hasAudio: p.hasAudio }) };
   }));
-  const extra = blend === 'screen' ? { blend } : {};
+  const extra = blend === 'screen' || blend === 'overlay' ? { blend } : {};
   if (host === 'resolve') return runBridge({ action, files: valid, bin, ...extra });
   if (host === 'premiere') { startPremiereBridge(); return hosts.sendToPremiere({ action, files: valid, bin, ...extra }); }
   if (host === 'fcp' && action === 'import') return hosts.sendToFinalCut(valid, bin, path.join(app.getPath('temp'), 'soundbox'));

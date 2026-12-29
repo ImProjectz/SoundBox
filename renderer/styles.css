@@ -1252,3 +1252,24 @@ body.tab-visuals .content, body.tab-visuals .player, body.tab-visuals #catSeg { 
 @media (max-width: 900px) { .tabs { gap: 0; } .tab { padding-left: 6px; padding-right: 6px; } .topbar .search { min-width: 104px; } } /* three tabs */
 @media (max-width: 1000px) { .visuals.has-panel .v-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .vc, .vt-img, .vt-acts { transition: none; } .vc:hover, .vc:active, .vt-acts button:active { transform: none; } }
+
+/* making an overlay */
+.vt.make .vt-acts { display: none; }
+.mk-stage { display: grid; place-items: center; background: #0b0c0e; cursor: default; } .mk-stage canvas { max-width: 100%; max-height: 100%; display: block; }
+.mk-over { margin: -2px 0 12px; font-size: 12px; }
+.mk { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.mk-row { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 28px; font-size: 12px; } .mk-row > span { color: var(--muted); }
+.mk-row input[type="range"] { width: 100%; height: 20px; margin: 0; appearance: none; background: none; cursor: pointer; }
+.mk-row input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--p, 0%), var(--line-2) var(--p, 0%)); }
+.mk-row input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--accent); }
+.mk-row input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.mk-seg { display: flex; border: 1px solid var(--line-2); border-radius: 7px; overflow: hidden; } .mk-seg button { flex: 1; min-width: 0; height: 28px; padding: 0 6px; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; white-space: nowrap; }
+.mk-seg button + button { border-left: 1px solid var(--line-2); } .mk-seg button:hover { color: var(--text); } .mk-seg button[aria-checked="true"] { background: var(--sel); color: var(--accent-2); font-weight: 600; }
+.mk-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mk-sw { display: flex; gap: 9px; } .mk-sw button { width: 24px; height: 24px; padding: 0; border: 2px solid var(--panel); border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px var(--line-2); cursor: pointer; } .mk-sw button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.mk-sw button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.mk-dice { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.mk-fmt { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); } .mk-fmt label { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--muted); font-size: 11.5px; } .mk-fmt label:first-child { grid-column: 1 / -1; }
+.mk-fmt select { width: 100%; height: 30px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; }
+.mk-prog { height: 4px; margin-top: 10px; border-radius: 2px; background: var(--line-2); overflow: hidden; } .mk-prog i { display: block; height: 100%; background: var(--accent); transition: width .2s linear; }
+@media (prefers-reduced-motion: reduce) { .mk-prog i { transition: none; } }

@@ -5,7 +5,7 @@ Bridge between Soundbox and DaVinci Resolve's scripting API.
 Reads one JSON request from stdin, prints one JSON line to stdout.
   {"action": "import" | "playhead", "files": [{"path": "...", "duration": 3.2}], "bin": "Soundbox"}
   A file with "kind": "video" or "image" goes on a video track above the footage, without its sound;
-  "blend": "screen" also sets its composite mode to Screen (overlays on black).
+  "blend": "screen" also sets its composite mode to Screen (overlays on black), "overlay" to Overlay (film grain on grey).
 
 Requirements (Resolve's own rule, not ours):
   * DaVinci Resolve Studio, running, with a project open
@@ -136,7 +136,8 @@ def free_audio_track(tl, start, end):
     return (tl.GetTrackCount("audio") or 1)
 
 
-COMPOSITE_SCREEN = 5  # Resolve's scripting README: Normal 0, Add 1, Subtract 2, Difference 3, Multiply 4, Screen 5
+# Resolve's scripting README: Normal 0, Add 1, Subtract 2, Difference 3, Multiply 4, Screen 5, Overlay 6
+COMPOSITE = {"screen": ("Screen", 5, "the black"), "overlay": ("Overlay", 6, "the grey")}
 
 
 def locked(tl, kind, i):
@@ -185,9 +186,9 @@ def place_visual(mp, tl, clip, f, record, fps, blend):
     if not items:
         return None
     blended = False
-    if blend == "screen":
+    if blend in COMPOSITE:
         try:
-            blended = bool(items[0].SetProperty("CompositeMode", COMPOSITE_SCREEN))
+            blended = bool(items[0].SetProperty("CompositeMode", COMPOSITE[blend][1]))
         except Exception:  # older Resolve versions: the clip is placed, only the blend mode is left to do
             blended = False
     return length, track, blended
@@ -232,8 +233,9 @@ def main():
             return out({"ok": False, "error": "Imported to the media pool, but Resolve wouldn't place it on the timeline."})
         what = "Placed at the playhead" if len(done) == 1 else f"Placed {len(done)} clips from the playhead"
         note = ""
-        if blend == "screen":
-            note = ", blended with Screen" if all(d[2] for d in done) else ". Set its composite mode to Screen in the Inspector to hide the black"
+        if blend in COMPOSITE:
+            mode, _, back = COMPOSITE[blend]
+            note = f", blended with {mode}" if all(d[2] for d in done) else f". Set its composite mode to {mode} in the Inspector to hide {back}"
         return out({"ok": True, "message": f"{what} on V{done[0][1]}{note}."})
 
     placed = 0

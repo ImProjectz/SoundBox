@@ -42,6 +42,7 @@ async function probeMp4(fh, fileSize) {
     const time = (x) => { const v1 = b[x.start] === 1, scale = b.readUInt32BE(x.start + (v1 ? 20 : 12)), len = v1 ? Number(b.readBigUInt64BE(x.start + 24)) : b.readUInt32BE(x.start + 16); return scale ? len / scale : null; };
     for (const t of boxes(b, 8, b.length)) {
       if (t.type === 'mvhd') out.duration = time(t);
+      if (t.type === 'udta') { const x = sub(t, 'sbox'); if (x && x.end - x.start < 4000) try { out.made = JSON.parse(b.toString('utf8', x.start, x.end)); } catch {} } // made by Soundbox: its settings (mp4-writer.js)
       if (t.type !== 'trak') continue;
       const mdia = sub(t, 'mdia'), hdlr = mdia && sub(mdia, 'hdlr'), kind = hdlr ? b.toString('latin1', hdlr.start + 8, hdlr.start + 12) : '';
       if (kind === 'soun') out.hasAudio = true;
@@ -134,8 +135,8 @@ async function scan(roots, indexFile) {
       list[k] = {
         id: f.full, kind: 'local', media: IMAGE.has(f.ext) ? 'image' : 'video', path: f.full, url: pathToFileURL(f.full).href, title: name, ext: f.ext.slice(1),
         root: f.root, rel, size: st.size, mtime: st.mtimeMs, duration: p.duration || null, width: p.width || null, height: p.height || null,
-        codec: p.codec || null, fps: p.fps || null, alpha: !!p.alpha,
-        cats: guess(name, rel.split(path.sep).reverse().join(' '), path.basename(f.root)), bg: p.alpha ? 'alpha' : backgroundWords(`${name} ${rel}`, f.ext.slice(1)),
+        codec: p.codec || null, fps: p.fps || null, alpha: !!p.alpha, made: p.made && p.made.opts ? p.made : null,
+        cats: guess(name, rel.split(path.sep).reverse().join(' '), path.basename(f.root)), bg: p.alpha ? 'alpha' : p.made && p.made.opts ? (['black', 'grey'].includes(p.made.bg) ? p.made.bg : null) : backgroundWords(`${name} ${rel}`, f.ext.slice(1)),
       };
     }
   }));
