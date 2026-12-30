@@ -26,17 +26,10 @@
         <button type="button" class="mode-card" role="menuitemradio" data-mode="visuals"><svg class="mode-art" viewBox="8 0 188 104" aria-hidden="true"><g class="fr f1"><rect x="55" y="23" width="94" height="58" rx="7" fill="currentColor" opacity=".28"/></g><g class="fr f2"><rect x="55" y="23" width="94" height="58" rx="7" fill="currentColor" opacity=".55"/></g><g class="fr f3"><rect x="55" y="23" width="94" height="58" rx="7" fill="currentColor"/><path d="M94 40.500v23l19.500-11.500z" fill="var(--mode-ink)" stroke="var(--mode-ink)" stroke-width="4" stroke-linejoin="round"/></g><path class="sp s1" d="M168 18l2.600 6.900 6.900 2.600-6.900 2.600-2.600 6.900-2.600-6.900-6.900-2.600 6.900-2.600z" fill="currentColor"/><path class="sp s2" d="M35 72l1.900 5.100 5.100 1.900-5.100 1.900L35 86l-1.900-5.100L28 79l5.100-1.900z" fill="currentColor"/></svg><span><b>Visuals</b><small>Overlays and footage</small></span><svg class="mode-tick" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></button>
       </div>
     </div>
-    <nav class="tabs" role="tablist" aria-label="Audio">
-      <button class="tab active" data-tab="library" role="tab">Library</button>
-      <button class="tab" data-tab="online" role="tab">Online</button>
-      <button class="tab-home" id="homeBtn" type="button" title="Online home: browse by category" aria-label="Online home">
-        <svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 11l8-7 8 7M6 9.5V20h4.5v-5.5h3V20H18V9.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
-      </button>
-    </nav>
     <label class="search">
       <svg viewBox="0 0 24 24" width="15" height="15"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" fill="none"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <button type="button" id="catChip" class="cat-chip" hidden title="Clear category"></button>
-      <input id="q" type="search" spellcheck="false" autocomplete="off" placeholder="Search your sounds…" />
+      <input id="q" type="search" spellcheck="false" autocomplete="off" placeholder="Search your folders and online…" />
       <kbd>/</kbd>
     </label>
     <div class="online-only src-dd" id="srcDd">
@@ -65,22 +58,15 @@
 
   <div class="side-resizer" id="sideResizer" role="separator" aria-orientation="vertical" aria-label="Resize the sidebar" title="Drag to resize the sidebar. Double-click to reset."></div>
   <aside class="sidebar" id="sidebar">
-    <section id="libSide">
-      <div class="nav">
-        <button class="nav-item active" data-view="all" title="All sounds">
-          <svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>
-          <span class="label">All sounds</span><em id="cntAll">0</em></button>
-        <button class="nav-item" data-view="fav" title="Favorites">
-          <svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
-          <span class="label">Favorites</span><em id="cntFav">0</em></button>
-        <button class="nav-item" data-view="downloads" title="Downloaded">
-          <svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
-          <span class="label">Downloaded</span>
-          <span class="open-dl" id="openDlBtn" role="button" title="Open the downloads folder">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-          </span><em id="cntDl">0</em></button>
+    <!-- The audio browser. The visuals browser below has the same pages in the same order. -->
+    <section id="audSide">
+      <div class="nav" id="audNav">
+        <button class="nav-item" data-view="browse" title="Browse by category"><svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span class="label">Browse</span></button>
+        <button class="nav-item" data-view="fav" title="Favorites"><svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg><span class="label">Favorites</span><em id="cntFav">0</em></button>
+        <button class="nav-item" data-view="downloads" title="Downloaded"><svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="label">Downloaded</span><span class="open-dl" id="openDlBtn" role="button" title="Open the folder with your downloads"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><em id="cntDl">0</em></button>
+        <button class="nav-item" data-view="all" title="My folders: every sound in your own folders"><svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="label">My folders</span><em id="cntAll">0</em></button>
       </div>
-
+    <div id="libSide" hidden>
       <div class="side-sec" data-sec="folders">
         <div class="side-head">
           <button class="sec-toggle" data-sec="folders"><svg class="chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg><span>Folders</span></button>
@@ -104,10 +90,9 @@
         <div class="side-head"><button class="sec-toggle" data-sec="libmusic" title="Sorted automatically from folder names, file names and genre tags"><svg class="chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg><span>Music</span></button><label class="side-check" title="Hide categories with no sounds in your folders"><span>Hide empty</span><input type="checkbox" class="hide-empty" role="switch"></label></div>
         <div class="sec-body"><div id="libCatsMusic" class="nav"></div></div>
       </div>
-    </section>
+    </div>
 
-    <section id="onSide" hidden>
-      <div class="nav"><button class="nav-item" id="onFavs" title="Online sounds you've starred"><svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg><span class="label">Favorites</span><em id="cntOnFav">0</em></button></div>
+    <div id="onSide">
       <div class="side-sec" data-sec="sfx">
         <div class="side-head"><button class="sec-toggle" data-sec="sfx"><svg class="chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg><span>Sound effects</span></button></div>
         <div class="sec-body"><div id="onCatsSfx" class="nav"></div></div>
@@ -117,16 +102,18 @@
         <div class="sec-body"><div id="onCatsMusic" class="nav"></div></div>
       </div>
       <p class="side-tip" id="fsTip" hidden>Add a free <b>Freesound</b> key in Settings for bigger categories, sorted by most downloaded.</p>
+    </div>
     </section>
 
     <section id="visSide" hidden>
-      <div class="nav">
-        <button class="nav-item" id="vHome" title="Browse effects"><svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span class="label">Browse</span></button>
-        <button class="nav-item" id="vMake" title="Make your own overlays"><svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20L15.500 8.500M13 6l5 5"/><path d="M15.500 8.500l2-2a1.800 1.800 0 0 0-2.500-2.500l-2 2"/><path d="M6 4v4M4 6h4M19 15v4M17 17h4"/></svg><span class="label">Make your own</span></button>
+      <div class="nav" id="visNav">
+        <button class="nav-item" id="vHome" title="Browse by effect"><svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span class="label">Browse</span></button>
         <button class="nav-item" id="vFav" title="Favorites"><svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg><span class="label">Favorites</span><em id="cntVFav">0</em></button>
-        <button class="nav-item" id="vSaved" title="Saved clips"><svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="label">Saved</span><span class="open-dl" id="vOpenDir" role="button" title="Open the folder with saved clips"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><em id="cntVSaved">0</em></button>
+        <button class="nav-item" id="vSaved" title="Downloaded"><svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="label">Downloaded</span><span class="open-dl" id="vOpenDir" role="button" title="Open the folder with your downloads"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><em id="cntVSaved">0</em></button>
+        <button class="nav-item" id="vMine" title="My folders: every clip and image in your own folders"><svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="label">My folders</span><em id="cntVMine">0</em></button>
+        <button class="nav-item" id="vMake" title="Make your own overlays"><svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20L15.500 8.500M13 6l5 5"/><path d="M15.500 8.500l2-2a1.800 1.800 0 0 0-2.500-2.500l-2 2"/><path d="M6 4v4M4 6h4M19 15v4M17 17h4"/></svg><span class="label">Make your own</span></button>
       </div>
-      <div class="side-sec" data-sec="visfolders">
+      <div class="side-sec" data-sec="visfolders" id="visFoldersSec" hidden>
         <div class="side-head"><button class="sec-toggle" data-sec="visfolders"><svg class="chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg><span>Folders</span></button>
           <div class="side-actions">
             <button class="mini" id="vRescan" title="Rescan folders"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
@@ -134,8 +121,12 @@
           </div></div>
         <div class="sec-body"><div id="visTree" class="tree"></div></div>
       </div>
+      <div class="side-sec" data-sec="vistags" id="visTagsSec" hidden>
+        <div class="side-head"><button class="sec-toggle" data-sec="vistags" title="Your own tags. Right-click a clip or press T to tag it."><svg class="chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg><span>Tags</span></button></div>
+        <div class="sec-body"><div id="visTags" class="nav"></div></div>
+      </div>
       <div class="side-sec" data-sec="visfx">
-        <div class="side-head"><button class="sec-toggle" data-sec="visfx"><svg class="chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg><span>Effects</span></button></div>
+        <div class="side-head"><button class="sec-toggle" data-sec="visfx"><svg class="chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg><span>Effects</span></button><label class="side-check" id="visHideEmpty" title="Hide effects with no clips in your folders" hidden><span>Hide empty</span><input type="checkbox" class="hide-empty" role="switch"></label></div>
         <div class="sec-body"><div id="visCats" class="nav"></div></div>
       </div>
       <p class="side-tip" id="visTip" hidden>Add a free <b>Pixabay</b> key for far more overlays and clips. <button type="button" class="linkish" data-go="settings">Add key…</button></p>
@@ -255,7 +246,7 @@
               <select name="theme"><option value="system">Match my computer</option><option value="dark">Dark</option><option value="light">Light</option></select>
             </label>
             <label>Open Soundbox on
-              <select name="startTab"><option value="library">Audio: Library</option><option value="online">Audio: Online</option><option value="visuals">Visuals</option></select>
+              <select name="startTab"><option value="browse">Audio</option><option value="mine">Audio: My folders</option><option value="visuals">Visuals</option><option value="visuals-mine">Visuals: My folders</option></select>
             </label>
             <label>Interface size
               <select name="uiScale"><option value="0.9">Small (90%)</option><option value="1">Normal (100%)</option><option value="1.1">Larger (110%)</option><option value="1.25">Large (125%)</option><option value="1.4">Extra large (140%)</option><option value="1.6">Largest (160%)</option></select>

@@ -1,13 +1,15 @@
-/* Soundbox — the Visuals tab: overlays, effects and footage, online and in your own folders.
+/* Soundbox — the visuals browser: overlays, effects and footage, online and in your own folders.
+   It has the same pages as the audio browser: Browse, Favorites, Downloaded, My folders.
    Uses the helpers of app.js ($, esc, toast, S, KEYS…); app.js calls it through window.Visuals. */
 'use strict';
 (function () {
   const V = {
-    ready: null, cats: [], dir: '', folders: [], files: [], scanned: false, scanning: false,
+    ready: null, cats: [], dir: '', folders: [], files: [], byId: new Map(), scanned: false, scanning: false,
     favs: new Map(), expanded: new Set(),
-    view: { type: 'home' },       // home, results (a search or category), fav, saved, folder, pack
+    view: { type: 'home' },       // Browse: home, results (a search or category), pack. Then fav, saved, make, and My folders: mine (with cat or tag), folder
+    left: null,                   // the search you left on Browse, for when you come back
     cat: null, query: '', filters: {}, commercial: false,
-    on: { items: [], plan: [], src: {}, seq: 0, loading: false, failures: [], needsKey: false, dry: 0 },
+    on: { items: [], plan: [], src: {}, seq: 0, loading: false, failures: [], needsKey: false, dry: 0, key: null, savedHere: new Set() },
     pack: null, allLocal: false,
     sel: null, shown: [], saving: new Map(),
   };
@@ -77,19 +79,21 @@
     shape: { label: 'Shape', opts: [['wide', 'Landscape'], ['tall', 'Vertical']] },
     source: { label: 'Source', any: 'Everywhere', opts: [['pixabay', 'Pixabay'], ['internetarchive', 'Internet Archive'], ['nasa', 'NASA'], ['mine', 'My folders']] },
     sort: { label: 'Sort', any: 'Best match', opts: [['popular', 'Most popular'], ['newest', 'Newest']] },
+    order: { label: 'Sort', any: 'Name', opts: [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['shortest', 'Shortest first'], ['longest', 'Longest first'], ['big', 'Largest files first']] }, // your own files
   };
   const LEN = { xs: [0, 10], short: [10, 30], mid: [30, 120], long: [120, Infinity] };
   const searching = () => V.view.type === 'results';
   function renderBar() {
     const chip = (k) => {
       const D = F[k], v = V.filters[k], name = v && (D.opts.find((o) => o[0] === v) || [])[1];
-      return `<button type="button" class="fchip${v ? ' on' : ''}" data-f="${k}" aria-haspopup="true" aria-expanded="${openFilter === k && openRow === 'vis'}"${D.note ? ` title="${esc(D.note)}"` : ''}><span>${v ? `${D.label}: <b>${esc(name)}</b>` : k === 'sort' ? 'Sort: Best match' : D.label}</span>${v ? `<span class="fx" data-clear="${k}" role="button" aria-label="Clear ${D.label}">×</span>` : CARET}</button>`;
+      return `<button type="button" class="fchip${v ? ' on' : ''}" data-f="${k}" aria-haspopup="true" aria-expanded="${openFilter === k && openRow === 'vis'}"${D.note ? ` title="${esc(D.note)}"` : ''}><span>${v ? `${D.label}: <b>${esc(name)}</b>` : k === 'sort' || k === 'order' ? `Sort: ${D.any}` : D.label}</span>${v ? `<span class="fx" data-clear="${k}" role="button" aria-label="Clear ${D.label}">×</span>` : CARET}</button>`;
     };
     const online = searching() || V.view.type === 'home';
     const any = Object.keys(V.filters).length || V.commercial;
     // nothing made yet: length, quality and shape would have nothing to choose from
     $('#visBar').innerHTML = (V.view.type === 'make' && !V.files.some((f) => f.made) ? ['bg'] : ['bg', 'length', 'quality', 'shape']).map(chip).join('') + (online ? `<i class="fsep"></i>${chip('source')}${chip('sort')}<i class="fsep"></i>`
       + `<button type="button" class="fchip toggle${V.commercial ? ' on' : ''}" data-toggle="commercial" aria-pressed="${V.commercial}" title="Hide licences that forbid commercial use (NC)">${V.commercial ? '✓ ' : ''}Commercial-safe</button>` : '')
+      + (ownPage() || V.view.type === 'saved' ? `<i class="fsep"></i>${chip('order')}` : '')
       + (any ? '<button type="button" class="linkish fclear" data-clear="all">Clear filters</button>' : '');
   }
   function setFilter(k, v) {
@@ -136,7 +140,7 @@
     V.scanning = true; if (!quiet) renderStatus();
     const list = await api.scanVisuals().catch(() => null);
     V.scanning = false; V.scanned = true;
-    if (Array.isArray(list)) V.files = list;
+    if (Array.isArray(list)) { V.files = list.map((f) => ({ ...f, utags: f.utags || [] })); V.byId = new Map(V.files.map((f) => [f.id, f])); }
     if (V.sel && V.sel.kind === 'local') V.sel = V.files.find((f) => f.id === V.sel.id) || null;
     renderSide(); render();
     if (V.again) { V.again = false; rescan(); }
@@ -144,21 +148,39 @@
   const words = () => V.query.toLowerCase().split(/\s+/).filter(Boolean);
   function textMatch(it) {
     const w = words(); if (!w.length) return true;
-    const hay = `${it.title} ${it.hint || ''} ${it.rel || ''} ${it.ext} ${(it.tags || []).join(' ')} ${it.creator || ''}`.toLowerCase().replace(/[_\-./\\]+/g, ' ');
+    const hay = `${it.title} ${it.hint || ''} ${it.rel || ''} ${it.ext} ${(it.tags || []).join(' ')} ${(it.utags || []).join(' ')} ${it.creator || ''}`.toLowerCase().replace(/[_\-./\\]+/g, ' ');
     return w.every((x) => (x.startsWith('-') && x.length > 1 ? !hay.includes(x.slice(1)) : hay.includes(x)));
   }
   const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-  const sortLocal = (l) => [...l].sort((a, b) => (V.filters.sort === 'newest' ? b.mtime - a.mtime : byName.compare(a.title, b.title)));
-  const mine = () => sortLocal(V.files.filter((f) => (!V.cat || f.cats.includes(V.cat)) && textMatch(f)));
+  function sortLocal(l) {
+    const by = V.view.type === 'results' ? V.filters.sort : V.filters.order, name = (a, b) => byName.compare(a.title, b.title);
+    const f = { newest: (a, b) => b.mtime - a.mtime, oldest: (a, b) => a.mtime - b.mtime, shortest: (a, b) => (a.duration ?? Infinity) - (b.duration ?? Infinity) || name(a, b), longest: (a, b) => (b.duration ?? -1) - (a.duration ?? -1) || name(a, b), big: (a, b) => b.size - a.size }[by];
+    return [...l].sort(f || name);
+  }
+  // Browse: your own files that fit. One saved from these very results stays where it is, with its tick.
+  const mine = () => sortLocal(V.files.filter((f) => !V.on.savedHere.has(f.path) && (!V.cat || f.cats.includes(V.cat)) && textMatch(f)));
+  // My folders: everything, or one folder, tag or category.
+  const ownPage = (v = V.view) => v.type === 'mine' || v.type === 'folder';
+  const inOwn = (f, v = V.view) => (v.type === 'folder' ? f.root === v.root && (!v.rel || f.rel === v.rel || f.rel.startsWith(v.rel + S.sep)) : v.cat ? f.cats.includes(v.cat) : v.tag ? f.utags.includes(v.tag) : true);
 
   // ---------- online search: every library on its own, results as they arrive ----------
-  async function search() {
-    debounceSearch.cancel();
-    const o = V.on, seq = ++o.seq;
-    if (!V.query.trim() && !V.cat) { V.view = { type: 'home' }; Object.assign(o, { items: [], loading: false, failures: [], plan: [], needsKey: false }); renderSide(); render(); return; }
-    V.view = { type: 'results' }; V.pack = null; V.allLocal = false;
-    Object.assign(o, { items: [], failures: [], src: {}, plan: [], needsKey: false, dry: 0, loading: V.filters.source !== 'mine' });
+  function begin() { // a new search: your own files show at once
+    const o = V.on;
+    V.view = { type: 'results' }; V.pack = null; V.allLocal = false; o.seq++; o.savedHere.clear();
+    Object.assign(o, { items: [], failures: [], src: {}, plan: [], needsKey: false, dry: 0, key: null, loading: V.filters.source !== 'mine' });
     renderSide(); render();
+    return o.seq;
+  }
+  const searchKey = () => JSON.stringify([query(), S.settings.pixabayKey]);
+  const typing = debounce(() => { // your own files follow while you type; the libraries are asked after a short pause
+    if (S.tab !== 'visuals' || inPlace()) return;
+    if (!V.query.trim() && !V.cat) search(); else if (searchKey() !== V.on.key) { limit = PAGE; $('#vScroll').scrollTop = 0; begin(); }
+  }, 120);
+  async function search() {
+    debounceSearch.cancel(); typing.cancel();
+    const o = V.on;
+    if (!V.query.trim() && !V.cat) { o.seq++; V.view = { type: 'home' }; Object.assign(o, { items: [], loading: false, failures: [], plan: [], needsKey: false, key: null }); renderSide(); render(); return; }
+    const seq = begin(); o.key = searchKey();
     if (V.filters.source === 'mine') return;
     const plan = (await api.planVisuals(query()).catch(() => [])) || [];
     if (seq !== o.seq) return;
@@ -177,7 +199,8 @@
       left--;
       if (res.error) { st.more = false; if (st.page === 1) { o.failures.push(`${F.source.opts.find((x) => x[0] === s)[1]}: ${res.error}`); o.needsKey = o.needsKey || !!res.needsKey; } }
       else {
-        const have = new Set(o.items.map((i) => i.id)), fresh = (res.items || []).filter((i) => !have.has(i.id));
+        const have = new Set(o.items.map((i) => i.id)), own = new Set(V.filters.source ? [] : mine().map((f) => f.path)); // saved earlier: already listed in your folders
+        const fresh = (res.items || []).filter((i) => !have.has(i.id) && !(i.localPath && own.has(i.localPath)));
         o.items.push(...fresh); added += fresh.length; st.more = !!res.hasMore; st.total = res.total || 0;
       }
       o.loading = left > 0;
@@ -233,7 +256,7 @@
     set('[data-act="save"]', job ? `<i class="vt-pct">${job.pct == null ? '…' : job.pct + '%'}</i>` : have ? FOLDER : SAVE);
     s.title = job ? 'Saving…' : have ? REVEAL_LABEL : `Save to your computer${kh('download')}`; s.setAttribute('aria-label', s.title);
     set('.vt-name', esc(it.title));
-    set('.vt-meta', it.kind === 'local' ? esc([it.codec, it.width ? `${it.width}×${it.height}` : ''].filter(Boolean).join(' · ') || it.ext.toUpperCase()) : `<b class="lic ${licClass(it)}">${esc(shortLic(it.license))}</b>${esc(it.sourceLabel)}`);
+    set('.vt-meta', it.kind === 'local' ? (it.utags || []).map((t) => `<span class="utag">${esc(t)}</span>`).join('') + esc([it.codec, it.width ? `${it.width}×${it.height}` : ''].filter(Boolean).join(' · ') || it.ext.toUpperCase()) : `<b class="lic ${licClass(it)}">${esc(shortLic(it.license))}</b>${esc(it.sourceLabel)}`);
   }
   const shortLic = (l) => (l === 'Pixabay License' ? 'Free licence' : l || 'Unknown licence');
 
@@ -274,15 +297,15 @@
   function sections() {
     const t = V.view.type;
     if (t === 'make') return [{ title: 'Pick one and make it yours', items: MAKE.filter((m) => textMatch(m) && (!V.filters.bg || m.bg === V.filters.bg)) }, { title: 'Made by you', items: madeFiles().filter((i) => textMatch(i) && passes(i)) }];
-    if (t === 'fav') return [{ items: [...V.favs.values()].filter((i) => textMatch(i) && passes(i)), base: V.favs.size }];
+    if (t === 'fav') return [{ items: [...V.favs.values()].map((i) => V.byId.get(i.id) || i).filter((i) => textMatch(i) && passes(i)), base: V.favs.size }];
     if (t === 'saved') { const l = V.files.filter((f) => f.saved); return [{ items: sortLocal(l.filter((i) => textMatch(i) && passes(i))), base: l.length }]; }
-    if (t === 'folder') { const l = V.files.filter((f) => f.root === V.view.root && (!V.view.rel || f.rel === V.view.rel || f.rel.startsWith(V.view.rel + S.sep))); return [{ items: sortLocal(l.filter((i) => textMatch(i) && passes(i))), base: l.length }]; }
+    if (ownPage()) { const l = V.files.filter((f) => inOwn(f)); return [{ items: sortLocal(l.filter((i) => textMatch(i) && passes(i))), base: l.length }]; }
     if (t === 'pack') { const l = (V.pack && V.pack.items) || []; return [{ items: l.filter((i) => textMatch(i) && passes(i)), base: l.length }]; }
     if (t === 'results') {
       const l = !V.filters.source || V.filters.source === 'mine' ? mine() : [], local = l.filter(passes), online = V.on.items.filter(passes);
       const cap = V.filters.source === 'mine' || V.allLocal ? Infinity : 6;
       const own = V.filters.source ? [] : MAKE.filter((m) => (!V.cat || m.cats.includes(V.cat)) && textMatch(m) && (!V.filters.bg || m.bg === V.filters.bg) && (V.cat || words().length));
-      return [{ title: 'Make your own', items: own }, { title: 'In your folders', items: local.slice(0, cap), all: local.length, base: l.length }, { title: 'Online', items: online, base: V.on.items.length }];
+      return [{ title: 'Make your own', items: own }, { title: 'In your folders', items: local.slice(0, cap), all: local.length, more: local.length > 6 && cap === Infinity && V.filters.source !== 'mine', base: l.length }, { title: 'Online', items: online, base: V.on.items.length }];
     }
     return [];
   }
@@ -298,9 +321,15 @@
     if (body.dataset.page !== 'grid') { body.replaceChildren(); body.dataset.page = 'grid'; }
     const parts = []; let room = limit;
     if (V.view.type === 'pack') parts.push(headEl('pack', `<button type="button" class="linkish" data-go="back">← Back</button><b>${esc((V.pack && V.pack.title) || 'Pack')}</b>`));
+    // Headings as soon as there's something above the online clips, so nothing jumps when those arrive.
+    const full = secs.filter((x) => x.items.length), titled = t0 === 'make' || full.length > 1 || (t0 === 'results' && !V.filters.source && full.some((x) => x.title !== 'Online'));
     for (const s of secs) {
-      if (!s.items.length) continue;
-      if (s.title && (t0 === 'make' || secs.filter((x) => x.items.length).length > 1)) parts.push(headEl(s.title, `<b>${s.title}</b>${s.all > s.items.length ? `<button type="button" class="linkish" data-go="alllocal">Show all ${s.all}</button>` : ''}`));
+      if (!s.items.length) {
+        const o = V.on, bad = !o.loading && o.failures.length === o.plan.length && o.failures[0]; // your own clips are there; what about online?
+        if (s.title === 'Online' && !V.filters.source && full.some((x) => x.title === 'In your folders')) parts.push(headEl(s.title, `<b>Online</b>${o.loading ? '<div class="spinner"></div><span>Searching…</span>' : bad ? `<span>${esc(bad)}</span><button type="button" class="linkish" data-go="${o.needsKey ? 'settings' : 'retry'}">${o.needsKey ? 'Add key…' : 'Try again'}</button>` : `<span>${s.base ? 'Nothing matches these filters' : 'Nothing found'}</span>`}`));
+        continue;
+      }
+      if (s.title && titled) parts.push(headEl(s.title, `<b>${s.title}</b>${s.all > s.items.length || s.more ? `<button type="button" class="linkish" data-go="alllocal">${s.more ? 'Show fewer' : `Show all ${s.all}`}</button>` : ''}`));
       const g = gridEl(s.title || 'g'); const want = s.items.slice(0, Math.max(0, room)).map(tile); room -= want.length;
       if (want.length !== g.children.length || want.some((n, i) => g.children[i] !== n)) g.replaceChildren(...want);
       parts.push(g);
@@ -331,7 +360,7 @@
       <div class="vc-grid"><button type="button" class="vc" data-go="make" style="--clip:#f08a3c">${art('make')}<span><b>Make your own</b><small>grain, light leaks, VHS, glitch…</small></span></button>${V.cats.map((c) => `<button type="button" class="vc" data-cat="${c.id}" style="--clip:${c.color}">${art(c.id)}<span><b>${esc(c.name)}</b><small>${esc(c.hint)}</small></span></button>`).join('')}</div></div>`;
   }
   function message(count) {
-    const t = V.view.type, o = V.on, filtered = Object.keys(V.filters).some((k) => !['source', 'sort'].includes(k)) || V.commercial;
+    const t = V.view.type, o = V.on, filtered = Object.keys(V.filters).some((k) => !['source', 'sort', 'order'].includes(k)) || V.commercial;
     const clear = '<button type="button" class="btn" data-go="clear">Clear filters</button>';
     let h = '';
     if (t === 'results' && o.failures.length && !o.loading && (count || !o.needsKey)) { if (!count) h = `<h3>Couldn't search online</h3><p>${esc(o.failures[0])}</p><button type="button" class="btn" data-go="retry">Try again</button>`; }
@@ -346,10 +375,11 @@
           : `<h3>No results for ${what}</h3><p>${S.settings.pixabayKey ? 'Try fewer or different words.' : 'A free Pixabay key adds a lot more to search.'}</p>${S.settings.pixabayKey ? '' : '<button type="button" class="btn primary" data-go="settings">Add key…</button>'}`;
       } else if (t === 'pack') h = V.pack && V.pack.error ? `<h3>Couldn't open the pack</h3><p>${esc(V.pack.error)}</p>` : V.pack && V.pack.items ? `<h3>Nothing matches</h3>${clear}` : '<div class="spinner"></div><p>Opening the pack…</p>';
       else if (V.scanning && !V.scanned) h = '<div class="spinner"></div><p>Looking through your folders…</p>';
-      else if (V.query || filtered) h = `<h3>Nothing matches</h3><p>Try fewer words, or clear the filters.</p>${filtered ? clear : ''}`;
+      else if (V.query || filtered) h = `<h3>Nothing matches</h3><p>${filtered ? 'Try fewer words, or clear the filters.' : ownPage() ? 'Try fewer words, or look online too.' : 'Try fewer words.'}</p>${filtered ? clear : ownPage() && V.query.trim() ? `<button type="button" class="btn" data-go="online">Search “${esc(V.query.trim())}” online</button>` : ''}`;
       else if (t === 'fav') h = `<h3>No favorites yet</h3><p>Click ☆ on any clip${KEYS.fav ? `, or press ${kbd('fav')}` : ''}.</p>`;
-      else if (t === 'saved') h = '<h3>Nothing saved yet</h3><p>Clips you save from the online libraries are listed here.</p>';
-      else h = '<h3>Nothing here</h3><p>This folder has no video or image files.</p>';
+      else if (t === 'saved') h = '<h3>Nothing downloaded yet</h3><p>Clips you save from the online libraries are listed here.</p>';
+      else if (!V.folders.length && !V.files.length) h = '<h3>Add your own overlays</h3><p>Choose the folders where you keep overlays, clips and images, subfolders included. Search then finds them along with the online ones.</p><button type="button" class="btn primary" data-go="addfolder">Add folder…</button>';
+      else h = `<h3>Nothing here</h3><p>${t === 'folder' ? 'This folder has no video or image files.' : 'None of your clips are filed here.'}</p>${V.view.cat ? `<button type="button" class="btn" data-go="online">Browse ${esc(cat(V.view.cat).name.toLowerCase())} online</button>` : ''}`;
     }
     if (!h) return null;
     note.className = 'v-empty'; if (note.dataset.html !== h) { note.innerHTML = h; note.dataset.html = h; }
@@ -362,7 +392,7 @@
     else if (t === 'results') {
       const from = o.plan.filter((x) => o.src[x] && o.src[x].total).map((x) => F.source.opts.find((y) => y[0] === x)[1]);
       s = `${c.toLocaleString()} clip${c === 1 ? '' : 's'}${from.length ? ` · from ${from.join(', ')}` : ''}${o.loading ? ' · loading…' : ''}`;
-    } else s = `${c.toLocaleString()} clip${c === 1 ? '' : 's'}`;
+    } else s = ownPage() ? `${c.toLocaleString()} of ${V.files.length.toLocaleString()} clips and images` : `${c.toLocaleString()} clip${c === 1 ? '' : 's'}`;
     if (V.scanning) s += ' · looking through your folders…';
     if (V.job) s += ` · making ${OV.byId[V.job.o.type].name.toLowerCase()} ${V.job.pct}%`;
     const names = o.failures.map((x) => x.split(':')[0]).join(', ');
@@ -371,11 +401,19 @@
 
   // ---------- sidebar ----------
   function renderSide() {
-    const t = V.view.type, on = (b, v) => b.classList.toggle('active', v);
-    on($('#vHome'), t === 'home'); on($('#vMake'), t === 'make'); on($('#vFav'), t === 'fav'); on($('#vSaved'), t === 'saved');
-    $('#cntVFav').textContent = V.favs.size.toLocaleString(); $('#cntVSaved').textContent = V.files.filter((f) => f.saved).length.toLocaleString();
-    const counts = {}; for (const f of V.files) for (const c of f.cats) counts[c] = (counts[c] || 0) + 1;
-    $('#visCats').innerHTML = V.cats.map((c) => `<button class="nav-item cat-item${t === 'results' && V.cat === c.id ? ' active' : ''}" data-cat="${c.id}" title="${esc(c.name)}"><span class="cat-ic" style="--clip:${c.color}">${icon(c.id)}</span><span class="label">${esc(c.name)}</span>${counts[c.id] ? `<em title="In your folders">${counts[c.id]}</em>` : ''}</button>`).join('');
+    const t = V.view.type, own = ownPage(), page = own ? '#vMine' : { fav: '#vFav', saved: '#vSaved', make: '#vMake' }[t] || '#vHome';
+    const inside = own ? t === 'folder' || V.view.cat || V.view.tag : t === 'results' && V.cat; // something below it is lit instead
+    for (const id of ['#vHome', '#vFav', '#vSaved', '#vMine', '#vMake']) {
+      const b = $(id), on = id === page; b.classList.toggle('active', on && !inside); b.classList.toggle('within', on && !!inside);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    }
+    $('#cntVFav').textContent = V.favs.size.toLocaleString(); $('#cntVSaved').textContent = V.files.filter((f) => f.saved).length.toLocaleString(); $('#cntVMine').textContent = V.files.length.toLocaleString();
+    // Folders, tags and counts belong to My folders; everywhere else the effects are plain ways into Browse.
+    const counts = {}, tags = new Map(); if (own) for (const f of V.files) { for (const c of f.cats) counts[c] = (counts[c] || 0) + 1; for (const x of f.utags) tags.set(x, (tags.get(x) || 0) + 1); }
+    const lit = own ? V.view.cat : t === 'results' && V.cat;
+    $('#visCats').innerHTML = V.cats.filter((c) => !own || !S.settings.hideEmptyCats || counts[c.id] || c.id === lit).map((c) => `<button class="nav-item cat-item${lit === c.id ? ' active' : ''}${own && !counts[c.id] ? ' zero' : ''}" data-cat="${c.id}" title="${esc(own && !counts[c.id] ? `${c.name}: none in your folders yet` : c.name)}"><span class="cat-ic" style="--clip:${c.color}">${icon(c.id)}</span><span class="label">${esc(c.name)}</span>${own ? `<em>${(counts[c.id] || 0).toLocaleString()}</em>` : ''}</button>`).join('');
+    $('#visTags').innerHTML = [...tags].sort((a, b) => byName.compare(a[0], b[0])).map(([x, n]) => `<button class="nav-item tag-item${V.view.tag === x ? ' active' : ''}" data-tag="${esc(x)}" title="Clips tagged “${esc(x)}”"><span class="cat-ic tag-ic">#</span><span class="label">${esc(x)}</span><em>${n}</em></button>`).join('');
+    $('#visFoldersSec').hidden = !own; $('#visTagsSec').hidden = !tags.size; $('#visHideEmpty').hidden = !own; $('#visHideEmpty input').checked = !!S.settings.hideEmptyCats;
     $('#visTip').hidden = !!S.settings.pixabayKey;
     renderTree();
   }
@@ -484,7 +522,7 @@
       ${it.pack ? `<button type="button" class="btn vp-pack" data-go="pack">Show all ${it.pack.count} clips in this pack</button>` : ''}
       <p class="vp-hint">${it.pack ? `You're seeing the first of ${it.pack.count} clips; the buttons use that one. ` : ''}${have ? 'Or drag the clip onto your timeline, in any editor.' : 'Or save it, then drag it onto your timeline.'}</p>
       ${bg ? `<div class="vp-tip">${tipFor(it, bg)}</div>` : ''}
-      <dl>${row('Size', it.width ? `${it.width} × ${it.height}${resName(it) ? ` (${resName(it) === 'HD' ? 'Full HD' : '4K'})` : ''}` : '')}${row('Length', it.media === 'image' ? '' : fmtLen(it.duration))}${row('Frame rate', it.fps ? `${it.fps} fps` : '')}${row('File', esc([it.ext.toUpperCase(), it.codec && it.codec.toUpperCase() !== it.ext.toUpperCase() ? it.codec : '', it.size ? fmtSize(it.size) : ''].filter(Boolean).join(' · ')))}${it.kind === 'local' ? row('Folder', esc([baseName(it.root), it.rel].filter(Boolean).join(S.sep))) : row('By', esc(it.creator)) + row('From', esc(it.sourceLabel)) + row('Licence', `<b class="lic ${licClass(it)}">${esc(it.license || 'Unknown')}</b><small>${esc(licenceSays(it))}</small>`)}</dl>
+      <dl>${row('Size', it.width ? `${it.width} × ${it.height}${resName(it) ? ` (${resName(it) === 'HD' ? 'Full HD' : '4K'})` : ''}` : '')}${row('Length', it.media === 'image' ? '' : fmtLen(it.duration))}${row('Frame rate', it.fps ? `${it.fps} fps` : '')}${row('File', esc([it.ext.toUpperCase(), it.codec && it.codec.toUpperCase() !== it.ext.toUpperCase() ? it.codec : '', it.size ? fmtSize(it.size) : ''].filter(Boolean).join(' · ')))}${row('Tags', (it.utags || []).map((x) => `<span class="utag">${esc(x)}</span>`).join(''))}${it.kind === 'local' ? row('Folder', esc([baseName(it.root), it.rel].filter(Boolean).join(S.sep))) : row('By', esc(it.creator)) + row('From', esc(it.sourceLabel)) + row('Licence', `<b class="lic ${licClass(it)}">${esc(it.license || 'Unknown')}</b><small>${esc(licenceSays(it))}</small>`)}</dl>
       ${it.kind === 'online' ? `<div class="vp-links"><button type="button" class="linkish" data-go="credit">Copy credit line</button><button type="button" class="linkish" data-go="page">Open source page</button></div>` : ''}`;
     if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
   }
@@ -658,6 +696,7 @@
       const r = await api.downloadVisual(plain(it));
       if (!r) return null;
       for (const x of [it, ...V.on.items, ...V.favs.values(), ...((V.pack && V.pack.items) || [])]) if (x.id === it.id) { x.localPath = r.path; x.localUrl = r.url; }
+      if (V.view.type === 'results' || V.view.type === 'pack') V.on.savedHere.add(r.path);
       toast(`Saved “${it.title}” · ${it.license}`, 'ok');
       rescan();
       return r.path;
@@ -677,6 +716,34 @@
     const r = (await api.visualPack(id).catch((e) => ({ items: [], error: e.message }))) || { items: [] };
     if (!V.pack || V.pack.id !== id) return;
     Object.assign(V.pack, r); render();
+  }
+  // Managing your own files, as in the audio browser: rename, tags, and a category of your choice.
+  function rename(it) {
+    const el = it && it.kind === 'local' && nodes.get(it.id); if (!el || !el.isConnected) return;
+    inlineEdit(el.querySelector('.vt-name'), it.title, { scroller: '#vScroll', width: 220, title: `Rename the file (the .${it.ext} stays). Enter to save, Esc to cancel.`, onCommit: async (name) => {
+      if (V.sel && V.sel.id === it.id) select(null); stopHover(); // let go of the file (Windows won't rename an open one)
+      const r = (await api.renameVisual(it.path, name.trim()).catch((e) => ({ error: e.message }))) || { error: 'That didn\'t work.' };
+      if (r.error) { toast(r.error, 'err'); return; }
+      if (r.favorites) setFavs(r.favorites);
+      if (V.on.savedHere.delete(it.path)) V.on.savedHere.add(r.path);
+      for (const x of V.on.items) if (x.localPath === it.path) x.localPath = r.path;
+      await rescan(); const f = V.files.find((x) => x.path === r.path); if (f) select(f, { scroll: true });
+      toast(`Renamed to ${baseName(r.path)}`, 'ok');
+    } });
+  }
+  function tag(it) {
+    const el = it && it.kind === 'local' && nodes.get(it.id); if (!el || !el.isConnected) return;
+    inlineEdit(el.querySelector('.vt-meta'), it.utags.join(', '), { scroller: '#vScroll', width: 260, placeholder: 'Tags, separated by commas (e.g. intro, warm)', title: 'Enter to save, Esc to cancel', onCommit: async (text) => {
+      S.tags = await api.setTags({ [it.path]: text.split(',').map((x) => x.trim()).filter(Boolean) });
+      for (const f of V.files) f.utags = S.tags[f.path] || [];
+      if (V.view.tag && !V.files.some((f) => f.utags.includes(V.view.tag))) V.view = { type: 'mine' };
+      renderSide(); render();
+    } });
+  }
+  const catMenu = (it) => [{ id: 'cat:auto', label: `Automatic (${(it.autoCats || []).map((id) => cat(id).name).join(', ') || 'no category'})`, checked: !it.catSet }, { type: 'separator' }, ...V.cats.map((c) => ({ id: `cat:${c.id}`, label: c.name, checked: it.catSet && it.cats[0] === c.id }))];
+  async function setCat(it, id) {
+    await api.setVisualCats({ [it.path]: id === 'auto' ? null : id }); await rescan();
+    toast(id === 'auto' ? `“${it.title}” sorted automatically again` : `Moved “${it.title}” to ${cat(id).name}`, 'ok');
   }
   function drag(it, e) {
     e.preventDefault();
@@ -728,13 +795,14 @@
       { id: 'reveal', label: have ? REVEAL_LABEL : `Save and ${REVEAL_LABEL.toLowerCase()}` },
       ...(on ? [{ id: 'save', label: have ? 'Saved' : 'Save to downloads', enabled: !have }] : []),
       { id: 'fav', label: isFav(it) ? 'Remove from favorites' : 'Add to favorites' },
+      ...(on ? [] : [{ label: 'Category', submenu: catMenu(it) }, { id: 'rename', label: 'Rename…' }, { id: 'tags', label: 'Edit tags…' }]),
       { type: 'separator' },
       ...(curHost().import ? [{ id: 'import', label: curHost().id === 'resolve' ? 'Import to Media Pool' : `Import to ${curHost().short}` }] : []),
       ...(curHost().playhead ? [{ id: 'playhead', label: `Place at ${curHost().short} playhead` }] : []),
       ...(it.pack ? [{ type: 'separator' }, { id: 'pack', label: `Show all ${it.pack.count} clips in this pack` }] : []),
       ...(on ? [{ type: 'separator' }, { id: 'credit', label: 'Copy credit line' }, { id: 'page', label: 'Open source page', enabled: !!it.pageUrl }] : []),
     ]);
-    if (act) go(act);
+    if (act && act.startsWith('cat:')) setCat(it, act.slice(4)); else if (act) go(act);
   });
   const panel = $('#vPanel');
   panel.addEventListener('click', (e) => {
@@ -766,18 +834,20 @@
       settings: () => openSettings({ tab: 'sources' }), clear: () => setFilter('all'), retry: () => search(), more: () => { V.on.dry = 0; loadMore(); },
       make: () => show({ type: 'make' }), create, stopmake: () => V.job && V.job.stop && V.job.stop(), shuffle: () => { setMake(it.type, { seed: 1 + Math.floor(Math.random() * 999999) }); changed(); },
       remake: () => { const o = OV.clean(it.made.opts); if (!o) return; setMake(o.type, o); select(MAKE.find((x) => x.type === o.type)); },
-      alllocal: () => { V.allLocal = true; render(); }, everywhere: () => setFilter('source', null),
+      alllocal: () => { V.allLocal = !V.allLocal; if (!V.allLocal) $('#vScroll').scrollTop = 0; render(); }, addfolder: () => $('#vAddFolder').click(),
+      online: () => { const { cat: c } = V.view, q = V.query; openCat(c || null, q); }, rename: () => rename(it), tags: () => tag(it), everywhere: () => setFilter('source', null),
       back: () => { const b = V.pack.back; V.view = b.view; V.pack = null; renderSide(); render(); $('#vScroll').scrollTop = b.top; },
     })[a]?.();
   }
   $('#visSide').addEventListener('click', async (e) => {
-    const nav = e.target.closest('#vHome, #vMake, #vFav, #vSaved');
+    const nav = e.target.closest('#vHome, #vMake, #vFav, #vSaved, #vMine');
     if (e.target.closest('#vOpenDir')) { const err = await api.openDownloads('Visuals'); if (err) toast(`Couldn't open the folder: ${err}`, 'err'); return; }
     if (e.target.closest('[data-go="settings"]')) { openSettings({ tab: 'sources' }); return; }
-    if (nav) { show({ type: { vHome: 'home', vMake: 'make', vFav: 'fav', vSaved: 'saved' }[nav.id] }); return; }
-    const c = e.target.closest('.nav-item[data-cat]'); if (c) { openCat(c.dataset.cat); return; }
+    if (nav) { if (nav.id === 'vHome') browse(); else show({ type: { vMake: 'make', vFav: 'fav', vSaved: 'saved', vMine: 'mine' }[nav.id] }); return; }
+    const tg = e.target.closest('.nav-item[data-tag]'); if (tg) { show({ type: 'mine', tag: tg.dataset.tag }); return; }
+    const c = e.target.closest('.nav-item[data-cat]'); if (c) { if (ownPage()) show({ type: 'mine', cat: c.dataset.cat }); else openCat(c.dataset.cat); return; }
     const rm = e.target.closest('[data-rm]');
-    if (rm) { V.folders = (await api.removeVisualFolder(rm.dataset.rm)) || []; if (V.view.root === rm.dataset.rm) V.view = { type: 'home' }; rescan(); return; }
+    if (rm) { V.folders = (await api.removeVisualFolder(rm.dataset.rm)) || []; if (V.view.root === rm.dataset.rm) V.view = { type: 'mine' }; rescan(); return; }
     const n = e.target.closest('.tnode'); if (!n) return;
     const key = `${n.dataset.root}|${n.dataset.rel}`;
     if (e.target.closest('[data-tw], .tnt')) V.expanded.has(key) ? V.expanded.delete(key) : V.expanded.add(key);
@@ -787,20 +857,31 @@
   $('#vAddFolder').addEventListener('click', async () => { const n = V.folders.length; V.folders = (await api.addVisualFolder()) || V.folders; for (const f of V.folders) V.expanded.add(f + '|'); if (V.folders.length !== n) { show({ type: 'folder', root: V.folders[V.folders.length - 1], rel: '' }); await rescan(false); } });
   $('#vRescan').addEventListener('click', () => rescan(false).then(() => toast(`${V.files.length.toLocaleString()} clips and images`, 'ok')));
 
-  // Leaves the search behind: favorites, saved clips and folders have their own, empty search box.
+  // Every page has its own, empty search box; inside My folders your search goes along. The search you
+  // leave on Browse is kept, so coming back shows it again.
   function show(view) {
-    V.on.seq++; V.on.loading = false; V.view = view; V.cat = null; V.query = ''; V.pack = null; V.sel = null; limit = PAGE;
-    if (view.type === 'home') V.on.items = [];
+    const was = V.view, back = was.type === 'pack' && V.pack ? V.pack.back.view : was;
+    debounceSearch.cancel(); typing.cancel();
+    if (back.type === 'results') V.left = { cat: V.cat, query: V.query, key: V.on.loading ? null : V.on.key, top: $('#vScroll').scrollTop }; else if (back.type === 'home') V.left = null;
+    if (!(ownPage(was) && ownPage(view))) V.query = '';
+    V.on.seq++; V.on.loading = false; V.view = view; V.cat = null; V.pack = null; V.sel = null; limit = PAGE;
+    if (view.type === 'home') { V.on.items = []; V.on.key = null; V.left = null; }
     $('#vScroll').scrollTop = 0; syncBox(); renderSide(); render();
   }
-  function openCat(id) { V.cat = id; V.query = ''; V.sel = null; limit = PAGE; $('#vScroll').scrollTop = 0; syncBox(); search(); }
+  const onBrowse = () => ['home', 'results', 'pack'].includes(V.view.type);
+  function browse() { // the Browse button: back to the search you left; pressed while you're there, the start page
+    const l = V.left; if (onBrowse() || !l) { show({ type: 'home' }); return; }
+    V.left = null; V.cat = l.cat; V.query = l.query; V.sel = null; V.view = { type: 'results' }; syncBox();
+    if (l.key && l.key === searchKey()) { renderSide(); render(); $('#vScroll').scrollTop = l.top; } else search();
+  }
+  function openCat(id, q = '') { V.cat = id; V.query = q; V.sel = null; limit = PAGE; $('#vScroll').scrollTop = 0; V.view = { type: 'results' }; syncBox(); search(); }
   function syncBox() {
     const q = $('#q'), c = V.cat && cat(V.cat), t = V.view.type;
     q.value = V.query;
-    q.placeholder = c ? `Narrow down ${c.name.toLowerCase()}… (optional)` : t === 'fav' ? 'Search your favorites…' : t === 'saved' ? 'Search your saved clips…' : t === 'make' ? 'Search these overlays…' : t === 'folder' ? 'Search this folder…' : t === 'pack' ? 'Search this pack…' : 'Search overlays, effects & footage… (Enter)';
+    q.placeholder = c ? `Narrow down ${c.name.toLowerCase()}… (optional)` : t === 'fav' ? 'Search your favorites…' : t === 'saved' ? 'Search your downloads…' : t === 'mine' ? 'Search your folders…' : t === 'make' ? 'Search these overlays…' : t === 'folder' ? 'Search this folder…' : t === 'pack' ? 'Search this pack…' : 'Search your folders and online…';
     $('#catChip').hidden = !c; $('#catChip').textContent = c ? c.name : ''; document.body.classList.toggle('has-cat', !!c);
   }
-  const inPlace = () => ['fav', 'saved', 'folder', 'pack', 'make'].includes(V.view.type); // the box filters what's on screen
+  const inPlace = () => ['fav', 'saved', 'mine', 'folder', 'pack', 'make'].includes(V.view.type); // the box filters what's on screen
 
   // Arrow keys walk over the tiles as they lie on screen.
   function move(dx, dy) {
@@ -821,7 +902,7 @@
   }
 
   window.Visuals = {
-    // The tab was opened: the first time, read the folders and draw the start page.
+    // The browser was opened: the first time, read the folders and draw the start page.
     async open() {
       syncBox();
       if (!V.ready) V.ready = (async () => {
@@ -836,8 +917,8 @@
       renderSide(); render(); syncBox(); playMaker();
     },
     close() { stopHover(); if (media && media.v) media.v.pause(); if (media && media.stop) media.stop(); },
-    home() { show({ type: 'home' }); },
-    input(v) { V.query = v; if (inPlace()) { limit = PAGE; renderSoon(); } else debounceSearch(); },
+    browse, mine() { if (!ownPage()) show({ type: 'mine' }); }, sidebar() { if (V.ready && S.tab === 'visuals') renderSide(); },
+    input(v) { V.query = v; if (inPlace()) { limit = PAGE; renderSoon(); } else { typing(); debounceSearch(); } },
     enter(v) { V.query = v; if (inPlace()) render(); else { limit = PAGE; $('#vScroll').scrollTop = 0; search(); } },
     clearCat() { V.cat = null; syncBox(); search(); },
     focus() { $('#vScroll').focus(); move(0, 0); },
@@ -845,7 +926,7 @@
     key(act) {
       const it = V.sel;
       ({ playPause, restart: () => { if (media && media.v) { media.v.currentTime = 0; media.v.play().catch(() => {}); } }, back: () => move(-1, 0), forward: () => move(1, 0), prev: () => move(0, -1), next: () => move(0, 1),
-        fav: () => it && it.kind !== 'make' && fav(it), download: () => it && (it.kind === 'make' ? create() : it.kind === 'online' && save(it)), import: () => it && sendTo(it, 'import'), playhead: () => it && sendTo(it, 'playhead') })[act]?.();
+        fav: () => it && it.kind !== 'make' && fav(it), download: () => it && (it.kind === 'make' ? create() : it.kind === 'online' && save(it)), import: () => it && sendTo(it, 'import'), playhead: () => it && sendTo(it, 'playhead'), rename: () => rename(it), tags: () => tag(it) })[act]?.();
     },
     hostChanged() { if (V.sel) renderPanelInfo(); },
     settingsChanged({ commercial, folder } = {}) {

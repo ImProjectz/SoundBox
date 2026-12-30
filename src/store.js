@@ -10,8 +10,9 @@ const defaults = (docs) => ({
   folders: [],
   favorites: [],
   downloads: {},
-  visualFolders: [],          // Visuals tab: your own folders with overlays, clips and images
+  visualFolders: [],          // Visuals: your own folders with overlays, clips and images
   visualFavorites: [],        // …and its favorites (online results as they were found, or your files)
+  visualCats: {},             // …and the categories you picked yourself, by path
   settings: {
     freesoundKey: '',
     jamendoClientId: '',
@@ -32,7 +33,8 @@ const defaults = (docs) => ({
     showTimecode: true,
     host: 'resolve',
     sources: 'all',
-    startTab: 'library',      // which tab Soundbox opens on
+    searchMine: true,         // Browse also looks in your own folders (the sources menu)
+    startTab: 'browse',       // where Soundbox opens: browse, mine (My folders), visuals or visuals-mine
     uiScale: 1,               // interface size (zoom of the whole window)
     commercialDefault: false, // Commercial-safe switched on at start
     fileNaming: 'title-creator-library',

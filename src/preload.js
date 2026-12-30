@@ -43,6 +43,8 @@ contextBridge.exposeInMainWorld('api', {
   scanVisuals: () => ipcRenderer.invoke('visuals:scan'),
   addVisualFolder: () => ipcRenderer.invoke('visuals:addFolder'),
   removeVisualFolder: (dir) => ipcRenderer.invoke('visuals:removeFolder', dir),
+  renameVisual: (p, name) => ipcRenderer.invoke('visuals:rename', { path: p, name }),
+  setVisualCats: (changes) => ipcRenderer.invoke('visuals:cats', changes),
   planVisuals: (q) => ipcRenderer.invoke('visuals:plan', q),
   searchVisuals: (q) => ipcRenderer.invoke('visuals:search', q),
   visualPack: (id) => ipcRenderer.invoke('visuals:pack', id),

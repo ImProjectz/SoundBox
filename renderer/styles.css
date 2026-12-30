@@ -112,10 +112,6 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; }
 .topbar .brand, .topbar .spacer { -webkit-app-region: drag; } /* not controls: the window moves when you drag them */
 .topbar .spacer { flex: 1; -webkit-app-region: drag; }
 .brand { color: var(--accent); display: grid; place-items: center; width: 24px; }
-.tabs { display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 2px; }
-.tab { background: none; border: 0; padding: 5px 14px; border-radius: 5px; color: var(--muted); cursor: pointer; font-weight: 500; }
-.tab:hover { color: var(--text); }
-.tab.active { background: var(--panel-2); color: var(--text); box-shadow: 0 0 0 1px var(--line-2) inset; }
 .search {
   display: flex; align-items: center; gap: 8px;
   width: min(460px, 38vw);
@@ -487,7 +483,7 @@ dialog label:has(.src-status) { position: relative; }
 
 /* Narrow windows: the search box gives way first; the source/category controls never squash. */
 .topbar .search { flex: 0 1 460px; width: auto; min-width: 150px; }
-.topbar .src-dd, .topbar .seg, .topbar .check, .topbar .tabs { flex: none; }
+.topbar .src-dd, .topbar .seg, .topbar .check { flex: none; }
 @media (max-width: 1240px) {
   .topbar .check span { display: none; }
   .src-dd-btn { width: 160px; }
@@ -579,12 +575,6 @@ button, input { font-family: inherit; }
 /* top bar */
 .brand { width: auto; gap: 8px; display: inline-flex; align-items: center; padding-right: 6px; }
 .wordmark { font-weight: 650; font-stretch: var(--w-wide); font-size: 14px; color: var(--text); letter-spacing: .01em; }
-.tabs { background: none; border: 0; padding: 0; gap: 4px; }
-.tab { border-radius: 0; padding: 14px 8px 12px; color: var(--muted); font-weight: 550; border-bottom: 2px solid transparent; }
-.tab.active { background: none; box-shadow: none; color: var(--text); border-bottom-color: var(--text); }
-.tab-home { display: grid; place-items: center; align-self: center; width: 28px; height: 28px; margin-left: 2px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
-.tab-home:hover { color: var(--text); background: var(--panel-2); }
-.tab-home.on { color: var(--text); }
 .search { background: var(--panel-2); border-color: transparent; }
 .search:focus-within { border-color: var(--line-2); background: var(--bg); }
 .seg button.on { color: var(--text); background: var(--panel-2); }
@@ -756,8 +746,9 @@ body.side-hidden .sidebar { padding: 8px 6px; overflow-x: hidden; scrollbar-widt
 body.side-hidden .sidebar::-webkit-scrollbar { display: none; }
 body.side-hidden .sidebar .label, body.side-hidden .sidebar .nav-item em, body.side-hidden .sidebar .open-dl { display: none; }
 body.side-hidden .nav-item { justify-content: center; padding-left: 0; padding-right: 0; gap: 0; }
-body.side-hidden .side-sec[data-sec="folders"], body.side-hidden .side-sec[data-sec="libtags"], body.side-hidden .side-sec[data-sec="visfolders"], body.side-hidden .side-tip { display: none; }
+body.side-hidden .side-sec[data-sec="folders"], body.side-hidden .side-sec[data-sec="libtags"], body.side-hidden .side-sec[data-sec="visfolders"], body.side-hidden .side-sec[data-sec="vistags"], body.side-hidden .side-tip { display: none; }
 body.side-hidden .side-sec.collapsed .sec-body { display: block; } /* folded sections still show their icons */
+body.side-hidden .side-sec { margin-top: 0; padding-top: 0; border-top: 0; } /* the heading becomes the line */
 body.side-hidden .side-head { min-height: 0; height: 1px; margin: 8px 4px; padding: 0; background: var(--line); overflow: hidden; pointer-events: none; }
 body.side-hidden .side-head > * { display: none; }
 @media (max-width: 1000px) { .brand .wordmark { display: none; } } /* room for the sidebar button in narrow windows */
@@ -902,9 +893,9 @@ body.os-darwin.fullscreen .topbar { padding-left: 12px; }
 .theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }
 
 /* Buttons answer the press. */
-.btn, .icon-btn, .play, .host-btn, .src-dd-btn, .update-btn, .tab-home, .dl, .star { transition: transform .12s var(--ease-out); }
+.btn, .icon-btn, .play, .host-btn, .src-dd-btn, .update-btn, .dl, .star { transition: transform .12s var(--ease-out); }
 .btn:active:not(:disabled), .src-dd-btn:active, .update-btn:active { transform: scale(.97); }
-.icon-btn:active:not(:disabled), .host-btn:active, .tab-home:active, .dl:active, .star:active { transform: scale(.92); }
+.icon-btn:active:not(:disabled), .host-btn:active, .dl:active, .star:active { transform: scale(.92); }
 .play:active { transform: scale(.95); }
 .tile.art:active { transform: scale(.985); }
 
@@ -959,11 +950,11 @@ body.os-darwin.fullscreen .topbar { padding-left: 12px; }
 .side-tip-pop.instant { animation: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn, .icon-btn, .play, .host-btn, .src-dd-btn, .update-btn, .tab-home, .dl, .star,
+  .btn, .icon-btn, .play, .host-btn, .src-dd-btn, .update-btn, .dl, .star,
   .src-menu, .host-menu, .menu, .keys-pop, .src-dd-btn .caret, .host-btn .caret,
   #settings, #settings::backdrop, .unsaved, .unsaved-box, .toast,
   .sec-toggle .chev, .tnode .tw svg, .side-check input, .side-check input::after { transition: none; }
-  .btn:active, .src-dd-btn:active, .update-btn:active, .icon-btn:active, .host-btn:active, .tab-home:active,
+  .btn:active, .src-dd-btn:active, .update-btn:active, .icon-btn:active, .host-btn:active,
   .dl:active, .star:active, .play:active, .tile.art:active { transform: none; }
   .star.pop, .dl.just-done svg path, #themeBtn.flip svg, .side-tip-pop { animation: none; }
 }
@@ -1034,9 +1025,6 @@ body.tab-online .empty { top: 75px; } /* below the filter row and the column tit
 
 /* Online favorites in the Library: a small "online" tag; the download button sits where "show in folder" is */
 .utag.online-tag { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 40%, transparent); }
-.row .get-btn { color: var(--muted); }
-.get-btn .spin { animation: spin .9s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .get-btn .spin { animation-duration: 2s; } }
 
 /* ---------- Settings: tabs, a scrolling middle and a fixed button bar ---------- */
 dialog#settings { width: min(760px, 94vw); height: min(680px, calc(100vh - 48px)); max-height: none; overflow: hidden; }
@@ -1310,11 +1298,16 @@ body.tab-visuals .content, body.tab-visuals .player, body.tab-visuals #catSeg { 
 @keyframes modeSpark { from { transform: scale(.7); } to { transform: scale(1.15); } }
 .mode-menu.instant, .mode-btn.instant, .mode-btn.instant .mode-now, .mode-btn.instant .caret { transition: none; }
 @media (prefers-reduced-motion: reduce) { .mode-menu, .mode-btn, .mode-now, .mode-btn .caret, .mode-art, .mode-art .fr { transition: none; } .mode-btn:active { transform: none; } }
-body.tab-visuals .topbar .tabs { display: none; } /* Library and Online belong to the audio browser */
-@media (max-width: 1040px) { /* narrow windows: the switch, both tabs, the search box, sources and SFX / Music / All side by side */
+@media (max-width: 1040px) { /* narrow windows: the switch, the search box, sources and SFX / Music / All side by side */
   .mode-btn { gap: 4px; padding: 0 7px 0 9px; } .mode-now { gap: 5px; font-size: 13px; }
-  .tabs { gap: 0; } .tab { padding-left: 6px; padding-right: 6px; } .topbar .search { min-width: 104px; }
+  .topbar .search { min-width: 104px; }
   .topbar .src-dd-btn { width: 118px; } .topbar .seg button { padding-left: 8px; padding-right: 8px; }
 }
 @media (max-width: 900px) { body.os-darwin:not(.fullscreen) .brand { display: none; } .topbar .search kbd { display: none; } .topbar .search { min-width: 92px; } } /* the switch shows the same wave as the logo */
 .dl-trees { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; } .dl-trees .dl-tree { min-width: 0; margin: 0; }
+/* ---------- one browser, no tabs: your own files and online results in one list ---------- */
+.nav-item.within { color: var(--text); font-weight: 600; } .nav-item.within .ni { color: var(--text); } /* the page you're in, when something inside it is chosen */
+.rhead { display: flex; align-items: center; gap: 12px; height: 34px; padding: 4px 14px 0; font-size: 13px; color: var(--dim); white-space: nowrap; overflow: hidden; }
+.rhead b { color: var(--text); font-weight: 600; } .v-head { color: var(--dim); } .v-head b { color: var(--text); } .rhead .spinner, .v-head .spinner { width: 13px; height: 13px; margin: 0; border-width: 2px; } .rhead .rh-note { overflow: hidden; text-overflow: ellipsis; }
+.rhead .linkish, .v-head .linkish { flex: none; font-size: 12.5px; }
+.vt-meta .utag { margin-right: 5px; }

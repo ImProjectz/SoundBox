@@ -1,6 +1,6 @@
 /* Soundbox website demo: stands in for the desktop app's main process (src/preload.js → window.api),
    so the real interface (renderer/, loaded from the latest release by demo.js) runs in the page.
-   The Library holds sounds generated here, in the browser. The Online tab is the real thing: the
+   Your own folders hold sounds generated here, in the browser. The online search is the real thing: the
    app's own search (src/online.js, SB_DEMO.online) asks the libraries straight from the browser,
    and previews play from the libraries themselves. Without it, made-up results stand in.
    Keep the method list in step with src/preload.js. Anything missing answers null. */
@@ -682,14 +682,22 @@
     importSettings: async () => { say('In the app, this loads settings from a file.'); return null; },
     on: (channel, fn) => { (listeners[channel] = listeners[channel] || []).push(fn); },
   };
-  // ---------- Visuals tab: the app's own search (Internet Archive and NASA; Pixabay with a visitor's key) ----------
-  const VS = CFG.visuals || null, visSaved = new Map();
+  // ---------- Visuals: the app's own search (Internet Archive and NASA; Pixabay with a visitor's key) ----------
+  const VS = CFG.visuals || null, visSaved = new Map(), visCat = {};
   let visFavs = [];
   const visKeys = () => ({ pixabay: settings.pixabayKey });
   const visMark = (l) => { for (const it of l) { const e = visSaved.get(it.id); if (e) { it.localPath = e.path; it.localUrl = e.url; } } return l; };
   Object.assign(api, {
     getVisuals: async () => ({ folders: [], favorites: visFavs, categories: ((CFG.visCats || {}).VISUAL_CATEGORIES || []).map(({ id, name, hint, color }) => ({ id, name, hint, color })), dir: settings.visualDir }),
-    scanVisuals: async () => [...visSaved.values()],
+    scanVisuals: async () => [...visSaved.values()].map((f) => ({ ...f, utags: tags[f.path] || [], autoCats: f.cats, catSet: !!visCat[f.path], cats: visCat[f.path] ? [visCat[f.path]] : f.cats })),
+    setVisualCats: async (changes) => { for (const [p, id] of Object.entries(changes || {})) { if (id) visCat[p] = id; else delete visCat[p]; } },
+    renameVisual: async (p, name) => {
+      const e = [...visSaved.values()].find((x) => x.path === p), clean = String(name || '').trim();
+      if (!e || !clean || /[\\/:*?"<>|]/.test(clean)) return { error: !e ? 'This file is no longer in your folders.' : !clean ? 'The name can\'t be empty.' : 'A name can\'t contain any of these: / \\ : * ? " < > |' };
+      const np = p.replace(/[^/]+$/, `${clean}.${e.ext}`); for (const o of [tags, visCat]) if (o[p]) { o[np] = o[p]; delete o[p]; }
+      visFavs = visFavs.map((x) => (x.id === p ? { ...x, id: np, path: np, title: clean } : x)); Object.assign(e, { id: np, path: np, title: clean });
+      return { path: np, favorites: visFavs.map((x) => ({ ...x })) };
+    },
     addVisualFolder: async () => { say('In the app, you pick a folder with your own overlays here.'); return []; },
     removeVisualFolder: async () => [],
     planVisuals: async (q) => (VS ? VS.plan({ ...q, keys: visKeys() }) : []),

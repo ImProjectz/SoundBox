@@ -1,4 +1,4 @@
-// Category tiles on the Online tab: each category drawn as its sound looks in a spectrogram,
+// Category tiles on the start page of Browse: each category drawn as its sound looks in a spectrogram,
 // the view sound editors know from repair and analysis tools. Time runs left to right, pitch goes
 // up, brighter means louder. Pitched sounds are drawn with real overtones (at 2×, 3×… the pitch),
 // noise as grain, hits as bright vertical lines that ring out to the right. Drawn in code (no image

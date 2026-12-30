@@ -1,5 +1,5 @@
 // Overlays Soundbox makes itself: film grain, dust, light leaks, VHS… drawn in code, frame by frame, on
-// a canvas. Used for the pictures and the live preview in the Visuals tab (visuals.js), and for the
+// a canvas. Used for the pictures and the live preview in the visuals browser (visuals.js), and for the
 // finished file in a background worker (overlay-worker.js), so what you see is what you get.
 //
 // Everything is measured in u (1/1080 of the height), so an overlay looks the same at every size.

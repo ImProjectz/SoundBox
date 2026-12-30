@@ -66,7 +66,7 @@ body.os-darwin:not(.fullscreen) .topbar::before { content: ''; position: absolut
       get(b + 'renderer/index.html'), get(b + 'renderer/styles.css'), get(b + 'renderer/tile-art.js'), get(b + 'renderer/classify.js'),
       get(b + 'renderer/app.js'), get(b + 'src/categories.js'),
       get(b + 'src/online.js').catch(() => ''), // the app's own online search; without it the demo makes its results up
-      maybe('src/visuals.js'), maybe('src/visual-categories.js'), maybe('renderer/overlays.js'), maybe('renderer/visuals.js'), // the Visuals tab
+      maybe('src/visuals.js'), maybe('src/visual-categories.js'), maybe('renderer/overlays.js'), maybe('renderer/visuals.js'), // the visuals browser
       get(new URL('mock-api.js', here).href),
     ]);
     const open = html.indexOf('>', html.indexOf('<body')) + 1, close = html.indexOf('<script', open);
@@ -107,12 +107,12 @@ ${overlays ? `<script>${inline(overlays)}</script>` : ''}${visTab ? `<script>${i
     shot.appendChild(frame);
     new ResizeObserver(fit).observe(shot);
 
-    // Show it once the library has its rows; give up after 15 seconds.
+    // Show it once there's something to see (sounds, or the start page's categories); give up after 15 seconds.
     const t0 = Date.now();
     await new Promise((res, rej) => {
       (function check() {
         let d = null; try { d = frame.contentDocument; } catch (e) {}
-        if (d && d.querySelector('#rows .row')) return res();
+        if (d && d.querySelector('#rows .row, #empty .tile')) return res();
         if (Date.now() - t0 > 15000) return rej(new Error('the demo did not start'));
         setTimeout(check, 120);
       })();

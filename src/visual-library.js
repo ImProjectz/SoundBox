@@ -1,4 +1,4 @@
-// Your own overlays, clips and images for the Visuals tab: finds them in your folders and reads what
+// Your own overlays, clips and images for the visuals browser: finds them in your folders and reads what
 // an editor wants to know (length, size, codec, transparency) from the file headers, without decoding.
 const fs = require('fs');
 const path = require('path');

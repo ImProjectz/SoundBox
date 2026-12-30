@@ -1,4 +1,4 @@
-// Online search for the Visuals tab: overlays, effects and footage you may download and keep.
+// Online search for the visuals browser: overlays, effects and footage you may download and keep.
 //
 // Pixabay          free key (pixabay.com/api/docs). Commercial use, no credit needed.
 // Internet Archive no key. Creative Commons and public-domain clips and packs; licences differ per clip.

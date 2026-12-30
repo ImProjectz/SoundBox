@@ -1,4 +1,4 @@
-// Categories of the Visuals tab, by the effect an editor is after. Used for the online search, for
+// Categories of the visuals browser, by the effect an editor is after. Used for the online search, for
 // your own files (matched on file and folder names) and for the folder a saved clip goes into.
 //
 //   words  matched in names, titles and tags (whole words; plurals match too)

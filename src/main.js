@@ -471,7 +471,7 @@ function startWatchers() {
       watchers.push(w);
     } catch (e) { log('Could not watch', dir, e.message); }
   }
-  for (const dir of s.visualFolders || []) { // the Visuals tab's folders, the same way
+  for (const dir of s.visualFolders || []) { // the folders with visuals, the same way
     try {
       const w = fs.watch(dir, { recursive: true }, (_ev, name) => {
         const ext = path.extname(String(name || '')).toLowerCase();
@@ -557,19 +557,17 @@ ipcMain.handle('fav:online', (_e, item) => {
   store.update({ onlineFavorites: next });
   return onlineFavs();
 });
-// ---------- rename & tags (Library) ----------
+// ---------- rename & tags (your own sounds, clips and images) ----------
 // Renames the file on disk (its extension stays) and carries everything that's keyed by its path:
 // favorites, tags, download records, the cached waveform, and its .license.txt.
 const BAD_NAME = /[\\/:*?"<>|\u0000-\u001f]/;
-ipcMain.handle('file:rename', async (_e, { path: p, name }) => {
-  const e = index.get(p);
-  if (!e) return { error: 'This sound is no longer in your library. Rescan your folders and try again.' };
+async function renameOnDisk(p, name) { // → { path } or { error }
   const clean = String(name || '').trim();
   if (!clean) return { error: 'The name can\'t be empty.' };
   if (BAD_NAME.test(clean) || clean === '.' || clean === '..') return { error: 'A name can\'t contain any of these: / \\ : * ? " < > |' };
   if (clean.length > 200) return { error: 'That name is too long.' };
   const np = path.join(path.dirname(p), clean + path.extname(p));
-  if (np === p) return { entry: e };
+  if (np === p) return { path: p };
   if (fs.existsSync(np) && np.toLowerCase() !== p.toLowerCase()) return { error: `There's already a file called "${path.basename(np)}" in that folder.` };
   try { await fsp.rename(p, np); } catch (err) {
     return { error: err.code === 'ENOENT' ? 'That file is no longer there. It may have been moved or deleted.'
@@ -578,20 +576,27 @@ ipcMain.handle('file:rename', async (_e, { path: p, name }) => {
   }
   const side = p.replace(/\.[^.]+$/, '.license.txt');
   if (fs.existsSync(side)) await fsp.rename(side, np.replace(/\.[^.]+$/, '.license.txt')).catch(() => {});
+  const s = store.get(), move = (x) => (x === p ? np : x);
+  const moveKey = (obj) => { if (!obj || !(p in obj)) return obj || {}; const o = { ...obj }; o[np] = o[p]; delete o[p]; return o; };
+  store.update({
+    favorites: (s.favorites || []).map(move), tags: moveKey(s.tags), downloadInfo: moveKey(s.downloadInfo), catOverride: moveKey(s.catOverride), visualCats: moveKey(s.visualCats),
+    downloads: Object.fromEntries(Object.entries(s.downloads || {}).map(([k, v]) => [k, move(v)])),
+    visualFavorites: (s.visualFavorites || []).map((x) => (x.kind === 'local' && x.path === p ? { ...x, id: np, path: np, url: pathToFileURL(np).href, title: clean } : x)),
+  });
+  return { path: np };
+}
+ipcMain.handle('file:rename', async (_e, { path: p, name }) => {
+  const e = index.get(p);
+  if (!e) return { error: 'This sound is no longer in your folders. Rescan them and try again.' };
+  const r = await renameOnDisk(p, name), np = r.path;
+  if (r.error || np === p) return r.error ? r : { entry: e };
   const st = await fsp.stat(np);
   const ne = toEntry(np, st, e.root, e); // same size & date: keeps duration, format and genre
   if (ne.duration == null) Object.assign(ne, { duration: e.duration, channels: e.channels, sampleRate: e.sampleRate, bits: e.bits, genre: e.genre });
   index.delete(p); index.set(np, ne); store.saveIndex(index);
-  const s = store.get(), patch = {};
-  patch.favorites = (s.favorites || []).map((x) => (x === p ? np : x));
-  const moveKey = (obj) => { if (!obj || !(p in obj)) return obj; const o = { ...obj }; o[np] = o[p]; delete o[p]; return o; };
-  patch.tags = moveKey(s.tags || {});
-  patch.downloadInfo = moveKey(s.downloadInfo || {});
-  patch.catOverride = moveKey(s.catOverride || {});
-  patch.downloads = Object.fromEntries(Object.entries(s.downloads || {}).map(([k, v]) => [k, v === p ? np : v]));
-  store.update(patch);
   if (thumbs.map.has(p)) { thumbs.map.set(np, thumbs.map.get(p)); thumbs.map.delete(p); saveThumbs(); }
-  return { entry: ne, favorites: patch.favorites, tags: patch.tags, downloadInfo: patch.downloadInfo, catOverride: patch.catOverride };
+  const { favorites, tags, downloadInfo, catOverride } = store.get();
+  return { entry: ne, favorites, tags, downloadInfo, catOverride };
 });
 // Your own tags, kept by Soundbox (the audio files themselves are never changed). changes: { path: [tags] }
 ipcMain.handle('tags:set', (_e, changes) => {
@@ -900,7 +905,7 @@ ipcMain.handle('online:download', async (_e, item) => {
   await appendCredits(s.settings.downloadDir, item);
 
   const downloads = { ...(s.downloads || {}), [item.id]: file };
-  // Remember what it was online (music or sound effect, and its category) for the Library.
+  // Remember what it was online (music or sound effect, and its category) for your own folders.
   const info = { kind: item.category === 'music' ? 'music' : 'sfx', cat: typeof item.sbCat === 'string' ? item.sbCat.slice(0, 40) : null };
   store.update({ downloads, downloadInfo: { ...(s.downloadInfo || {}), [file]: info } });
   const st = await fsp.stat(file);
@@ -932,7 +937,7 @@ const licenseText = (item) => [
   `Downloaded: ${new Date().toISOString()}`,
 ].join('\n');
 
-// ---------- Visuals tab: overlays, effects and footage (src/visuals.js, src/visual-library.js) ----------
+// ---------- Visuals: overlays, effects and footage (src/visuals.js, src/visual-library.js) ----------
 const visualDir = () => store.get().settings.visualDir; // saved clips and made overlays, apart from the saved sounds
 const oldVisualDir = () => path.join(store.get().settings.downloadDir, 'Visuals'); // where they went before they had their own folder: still listed
 const isSavedVisual = (p) => isInside(p, visualDir()) || isInside(p, oldVisualDir());
@@ -963,7 +968,11 @@ function visualRoots() {
 let visualScan = null; // one scan at a time; asking again while it runs gets the same answer
 function scanVisuals() {
   visualScan = visualScan || visualLibrary.scan(visualRoots(), path.join(app.getPath('userData'), 'visuals-index.json'))
-    .then((list) => { for (const e of list) e.saved = isSavedVisual(e.path); return list; })
+    .then((list) => { // what Soundbox keeps about them: saved from online, your tags, and a category you picked
+      const { tags = {}, visualCats = {} } = store.get();
+      for (const e of list) { const own = VISUAL_CAT[visualCats[e.path]]; Object.assign(e, { saved: isSavedVisual(e.path), utags: tags[e.path] || [], autoCats: e.cats, catSet: !!own }, own ? { cats: [own.id] } : null); }
+      return list;
+    })
     .finally(() => { visualScan = null; });
   return visualScan;
 }
@@ -979,6 +988,17 @@ ipcMain.handle('visuals:removeFolder', (_e, dir) => {
   store.update({ visualFolders: (store.get().visualFolders || []).filter((d) => d !== dir) });
   startWatchers();
   return store.get().visualFolders;
+});
+ipcMain.handle('visuals:rename', async (_e, { path: p, name }) => {
+  if (typeof p !== 'string' || !visualLibrary.isVisual(path.extname(p).toLowerCase()) || !visualRoots().some((r) => isInside(p, r))) return { error: 'This file is no longer in your folders. Rescan them and try again.' };
+  const r = await renameOnDisk(p, name);
+  return r.error ? r : { path: r.path, favorites: visualFavs() };
+});
+// Categories you picked for your own clips. changes: { path: categoryId, or null for automatic }
+ipcMain.handle('visuals:cats', (_e, changes) => {
+  const o = { ...(store.get().visualCats || {}) };
+  for (const [p, id] of Object.entries(changes || {})) { if (id && VISUAL_CAT[id]) o[p] = id; else delete o[p]; }
+  store.update({ visualCats: o });
 });
 ipcMain.handle('visuals:plan', (_e, q) => visuals.plan({ ...q, keys: visualKeys() }));
 ipcMain.handle('visuals:search', async (_e, q) => {
@@ -1113,7 +1133,7 @@ ipcMain.handle('host:send', async (_e, { host, action, files, blend }) => {
   const bin = store.get().settings.resolveBin || 'Soundbox';
   let valid = (files || []).filter((f) => f && typeof f.path === 'string' && fs.existsSync(f.path));
   if (!valid.length) return { ok: false, error: 'No files to send (are they downloaded?).' };
-  // Clips and pictures from the Visuals tab: the facts come from the file itself (the download can differ from the preview).
+  // Clips and pictures from the visuals browser: the facts come from the file itself (the download can differ from the preview).
   valid = await Promise.all(valid.map(async (f) => {
     if (f.kind !== 'video' && f.kind !== 'image') return f;
     const p = (await visualLibrary.probe(f.path, path.extname(f.path).toLowerCase(), fs.statSync(f.path).size)) || {};

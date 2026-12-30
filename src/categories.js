@@ -1,5 +1,5 @@
-// Editing-focused sound categories, shared by the Library (matched against file and
-// folder names, see renderer/classify.js) and the Online tab (turned into searches).
+// Editing-focused sound categories, used for your own files (matched against file and
+// folder names, see renderer/classify.js) and for the online libraries (turned into searches).
 //
 //   kind    'sfx' or 'music': a file is only ever filed under categories of its own kind
 //   terms   words matched in file and folder names (whole words; plurals match too),

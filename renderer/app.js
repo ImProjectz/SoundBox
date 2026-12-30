@@ -3,7 +3,8 @@
 /* global api — exposed by preload via contextBridge */
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const ROW_H = 44;
+const ROW_H = 44, HEAD_H = 34; // a sound, and a heading between them ("In your folders", "Online")
+const OWN_FIRST = 6;            // Browse: how many of your own sounds come first, before "Show all"
 
 const SOURCES = [
   // The libraries themselves. Freesound and Jamendo are searched directly with your key, and
@@ -18,7 +19,7 @@ const SOURCES = [
 ];
 
 const S = {
-  tab: 'library',
+  tab: 'online',             // the page: 'online' (Browse: your folders and online together), 'library' (My folders, Favorites, Downloaded) or 'visuals'
   settings: {},
   platform: 'darwin',
   sep: '/',
@@ -38,12 +39,14 @@ const S = {
   scanning: null,
   categories: [],
   classify: null,
-  libKind: 'all',            // Library: 'all', 'sound_effect' or 'music'
+  libKind: 'all',            // My folders, Favorites, Downloaded: 'all', 'sound_effect' or 'music'
   downloadInfo: {},
   tags: {},                  // path → your own tags
   catOverride: {},           // path → a category you picked yourself (right-click → Category)
-  favFilters: {},            // Library → Favorites: where / cat / length / tag
-  online: { sources: 'all', category: 'sound_effect', commercial: false, filters: {}, cat: null, query: '', items: [], page: 1, hasMore: false, loading: false, error: null, total: 0, seq: 0 },
+  favFilters: {},            // Favorites: where / cat / length / tag
+  heads: [],                 // headings in the list: { at: the row it stands above, html }
+  own: { list: [], others: 0 }, // Browse: your own sounds that fit the search (others: only in the other kind)
+  online: { sources: 'all', mine: true, allOwn: false, savedHere: new Set(), category: 'sound_effect', commercial: false, filters: {}, cat: null, query: '', items: [], page: 1, hasMore: false, loading: false, error: null, total: 0, seq: 0 },
   current: null,
   downloading: new Set(),
 };
@@ -98,10 +101,10 @@ const KEY_ACTIONS = [
     ['prev', 'Previous sound', 'ArrowUp'], ['next', 'Next sound', 'ArrowDown'], ['search', 'Search', '/'],
     ['fav', 'Favorite', 'F'], ['download', 'Save an online sound', 'D'], ['shortcuts', 'Show the shortcuts', '?'],
   ] },
-  { group: 'Your library', items: [['rename', 'Rename', 'F2'], ['tags', 'Tags', 'T']] },
+  { group: 'Your own files', items: [['rename', 'Rename', 'F2'], ['tags', 'Tags', 'T']] },
   { group: 'Your editor', items: [['import', 'Import', 'I'], ['playhead', 'Place at the playhead', 'P']] },
   { group: 'Window', items: [
-    ['sidebar', 'Collapse / expand the sidebar', 'Mod \\'], ['library', 'Audio: Library', 'Mod 1'], ['online', 'Audio: Online', 'Mod 2'], ['visuals', 'Visuals', 'Mod 3'], ['settings', 'Settings', 'Mod ,'],
+    ['sidebar', 'Collapse / expand the sidebar', 'Mod \\'], ['library', 'My folders', 'Mod 1'], ['online', 'Browse', 'Mod 2'], ['visuals', 'Switch between Audio and Visuals', 'Mod 3'], ['settings', 'Settings', 'Mod ,'],
   ] },
 ];
 const DEFAULT_KEYS = Object.fromEntries(KEY_ACTIONS.flatMap((g) => g.items.map(([id, , k]) => [id, k])));
@@ -178,7 +181,7 @@ const CAT_COLORS = {
   'm-cinematic': '#3a5fae', 'm-dark': '#6a58a8', 'm-emotional': '#c9708a', 'm-upbeat': '#efa547', 'm-chill': '#7a8fd6',
   'm-ambient': '#5c9ea8', 'm-electronic': '#b45ad1', 'm-acoustic': '#b8834f', 'm-rock': '#e06d4a',
 };
-const catOf = (it) => (it.kind === 'online' && S.online.cat) || (it.cats && it.cats[0]) || null;
+const catOf = (it) => (it.kind === 'online' && S.tab === 'online' && S.online.cat) || (it.cats && it.cats[0]) || null;
 const clipColor = (it) => CAT_COLORS[catOf(it)] || 'transparent';
 
 // Line icons for the categories (tiles and sidebars).
@@ -278,8 +281,8 @@ function inView(f) {
   return true;
 }
 
-// Online favorites you haven't downloaded: listed in the Library's Favorites with a download button.
-// Once downloaded they're ordinary library files (and stay favorites).
+// Online favorites you haven't downloaded: listed in Favorites with a download button.
+// Once downloaded they're ordinary files of yours (and stay favorites).
 function onlineFavsForLibrary() {
   return [...S.onlineFavs.values()].filter((it) => !(it.localPath && S.byPath.has(it.localPath))).map((it) => {
     if (!it._hay) Object.assign(it, { name: it.title, rel: '', mtime: 0, utags: [], _hay: `${it.title} ${it.creator || ''} ${(it.tags || []).join(' ')} ${it.sourceLabel || ''}`.toLowerCase().replace(/[_\-./\\]+/g, ' ') });
@@ -322,40 +325,77 @@ function computeLocal() {
   return arr;
 }
 
+// Browse: your own sounds that fit the search, the category and the filters, as the libraries' results do.
+// Your files say little about mood, genre or vocals: those are looked for in names, tags and genre; tempo isn't known.
+const OWN_WORDS = { hiphop: /\bhip ?hop\b/, lofi: /\blo ?fi\b/, tense: /\b(tense|suspense)\b/ };
+const VOCAL_WORDS = /\b(vocals?|singing|singer|sung|lyrics?|rap|rapping|choir|acapella|a cappella)\b/;
+function matchOwn() {
+  const o = S.online, { inc, exc, cmp } = parseQuery(o.query), ff = activeFilters();
+  if (!o.mine) return { list: [], others: 0 };
+  const kindOk = (f) => (o.cat ? f.cats.includes(o.cat) : o.category === 'all' || (o.category === 'music') === f.isMusic);
+  const [lo, hi] = ff.length ? LEN_BUCKETS[ff.length] : [0, Infinity];
+  const words = ['mood', 'genre'].filter((k) => ff[k]).map((k) => OWN_WORDS[ff[k]] || new RegExp(`\\b${ff[k]}\\b`));
+  let others = 0;
+  const list = S.files.filter((f) => {
+    if (o.savedHere.has(f.path)) return false; // saved from these very results: it stays where it is, with its tick
+    if (inc.some((t) => !f._hay.includes(t)) || exc.some((t) => f._hay.includes(t))) return false;
+    if (cmp.length && (f.duration == null || cmp.some((c) => (c.op === '<' ? f.duration >= c.v : f.duration <= c.v)))) return false;
+    if (ff.length && (f.duration == null || f.duration < lo || f.duration >= hi)) return false;
+    if (words.length || ff.vocals) {
+      const text = `${f._hay} ${f.genre || ''}`.toLowerCase();
+      if (words.some((rx) => !rx.test(text)) || (ff.vocals && VOCAL_WORDS.test(text) !== (ff.vocals === 'vocal'))) return false;
+    }
+    if (kindOk(f)) return true;
+    if (!o.cat && inc.length) others++;
+    return false;
+  });
+  const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }), name = (a, b) => coll.compare(a.name, b.name);
+  const len = (f) => (f.duration == null ? (ff.sort === 'shortest' ? Infinity : -1) : f.duration);
+  if (ff.sort === 'newest') list.sort((a, b) => b.mtime - a.mtime);
+  else if (ff.sort === 'shortest') list.sort((a, b) => len(a) - len(b) || name(a, b));
+  else if (ff.sort === 'longest') list.sort((a, b) => len(b) - len(a) || name(a, b));
+  else { // best match: every word in the name itself comes first
+    const hit = new Map(list.map((f) => { const n = f.name.toLowerCase().replace(/[_\-]+/g, ' '); return [f, inc.every((t) => n.includes(t)) ? 0 : 1]; }));
+    list.sort((a, b) => hit.get(a) - hit.get(b) || name(a, b));
+  }
+  return { list, others };
+}
+// Browse: a few of your own sounds first, then what the libraries found.
+function browseList() {
+  const o = S.online; S.heads = []; S.own = { list: [], others: 0 };
+  if (!hasOnlineSearch()) return []; // no search: just the tiles
+  const own = S.own = matchOwn(), web = sortOnline(o.items), mine = o.allOwn ? own.list : own.list.slice(0, OWN_FIRST);
+  if ((!mine.length && !own.others) || !(mine.length + web.length)) return web;
+  const other = o.category === 'music' ? 'sound effects' : 'music';
+  S.heads.push({ at: 0, html: `<b>In your folders</b>${own.list.length > OWN_FIRST ? `<button type="button" class="linkish" data-own="all">${o.allOwn ? 'Show fewer' : `Show all ${own.list.length.toLocaleString()}`}</button>` : ''}${own.others ? `<button type="button" class="linkish" data-own="kind">${own.others.toLocaleString()} ${mine.length ? 'more ' : ''}in your ${other}</button>` : ''}` });
+  S.heads.push({ at: mine.length, html: '<b>Online</b>' + (o.loading ? '<div class="spinner"></div><span>Searching…</span>'
+    : o.error ? `<span class="rh-note" title="${esc(o.error)}">${esc(o.error)}</span><button type="button" class="linkish" data-own="${o.needsKey ? 'settings' : 'retry'}">${o.needsKey ? 'Open settings' : 'Try again'}</button>`
+    : web.length ? '' : `<span class="rh-note">${webQuery(o.query) || o.cat || o.browseAll ? 'Nothing found' : 'Type a word to search online too'}</span>`) });
+  return mine.concat(web);
+}
+// What the libraries are asked: your words, without "-word" and "<3s" (checked on what comes back instead).
+const webQuery = (q) => q.split(/\s+/).filter((t) => t && !/^[<>]\d+(\.\d+)?[sm]?$/i.test(t) && !(t.length > 1 && t[0] === '-')).join(' ');
+
 // ---------- list rendering ----------
-// Name | waveform (click to play from there, drag to scrub) | compact details on the right
-const COLS = {
-  library: { cols: '22px minmax(150px,1.05fr) 62px minmax(100px,1fr) minmax(96px,150px) 34px' }, // format column shrinks (…) in narrow windows
-  online: { cols: 'minmax(190px,1.05fr) 62px minmax(120px,1fr) 108px 70px' },
-};
+// ☆ | name | length | waveform (click to play from there, drag to scrub) | details | save or show the file.
+// The same for your own and online sounds, so they line up in one list. The details shrink (…) in narrow windows.
+const COLS = '22px minmax(150px,1.05fr) 62px minmax(100px,1fr) minmax(96px,150px) 34px';
 
 function sortBtn(label, key) {
   const on = S.sort.key === key;
   return `<button data-sort="${key}" class="${on ? 'sorted' : ''}">${label}${on ? (S.sort.dir > 0 ? ' ↑' : ' ↓') : ''}</button>`;
 }
 function renderHead() {
-  const c = COLS[S.tab];
-  $('#app').style.setProperty('--cols', c.cols);
-  $('#listhead').style.setProperty('--cols', c.cols);
+  $('#app').style.setProperty('--cols', COLS);
+  $('#listhead').style.setProperty('--cols', COLS);
   $('#listhead').innerHTML = S.tab === 'library'
     ? `<div></div>${sortBtn('Name', 'name')}<div class="h-dur">${sortBtn('Length', 'duration')}</div><div class="h-wave"></div><div class="h-meta">${sortBtn('Date', 'recent')}</div><div></div>`
-    : `<div>Name</div><div class="h-dur">Length</div><div class="h-wave"></div><div class="h-meta">Licence</div><div></div>`;
+    : '<div></div><div>Name</div><div class="h-dur">Length</div><div class="h-wave"></div><div class="h-meta">Details</div><div></div>';
 }
 
 function rowHtml(it, i) {
   const sel = S.sel.has(i) ? ' sel' : '';
   const cur = S.current && S.current.id === it.id ? ' cur' : '';
-  if (S.tab === 'library' && it.kind === 'online') { // an online favorite in the Library: download instead of "show in folder"
-    const busy = S.downloading.has(it.id);
-    return `<div class="row${sel}${cur}" data-i="${i}" draggable="true" style="--clip:${clipColor(it)}"><i class="edge"></i>
-      <button class="star on" data-act="fav" title="Remove from favorites${kh('fav')}">★</button>
-      <div class="cell"><div class="nm">${esc(it.title)}</div><div class="sub"><span class="utag online-tag">online</span>${esc(it.creator || 'Unknown')} · ${esc((it.sourceLabel || '').replace(/^Openverse · /, ''))}</div></div>
-      <div class="dur">${fmtDur(it.duration)}</div>
-      ${thumbHtml(it, !!cur)}
-      <div class="meta"><div class="meta2"><span class="lic ${licClass(it)}" title="${esc(it.licenseUrl || '')}">${esc(it.license || '')}</span></div></div>
-      <div class="acts"><button class="reveal-btn get-btn" data-act="download" title="${busy ? 'Saving…' : 'Download it into your library'}">${busy ? DL_BUSY : DL_ICON}</button></div>
-    </div>`;
-  }
   if (it.kind === 'local') {
     const fav = S.favorites.has(it.path);
     const spec = specHtml(it);
@@ -368,14 +408,14 @@ function rowHtml(it, i) {
       <div class="acts"><button class="reveal-btn" data-act="reveal" title="${esc(REVEAL_LABEL)}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button></div>
     </div>`;
   }
-  const done = !!it.localPath;
-  const busy = S.downloading.has(it.id);
+  const done = !!it.localPath, busy = S.downloading.has(it.id), fav = S.onlineFavs.has(it.id);
   return `<div class="row${sel}${cur}" data-i="${i}" draggable="true" style="--clip:${clipColor(it)}"><i class="edge"></i>
-    <div class="cell"><div class="nm">${esc(it.title)}</div><div class="sub">${esc(it.creator || 'Unknown')}${it.tags && it.tags.length ? '<span class="tags">' + esc(it.tags.slice(0, 4).join(', ')) + '</span>' : ''}</div></div>
+    <button class="star${fav ? ' on' : ''}" data-act="fav" title="Favorite${kh('fav')}">${fav ? '★' : '☆'}</button>
+    <div class="cell"><div class="nm">${esc(it.title)}</div><div class="sub">${S.tab === 'library' ? '<span class="utag online-tag">online</span>' : ''}${esc(it.creator || 'Unknown')}${it.tags && it.tags.length ? '<span class="tags">' + esc(it.tags.slice(0, 4).join(', ')) + '</span>' : ''}</div></div>
     <div class="dur">${fmtDur(it.duration)}</div>
     ${thumbHtml(it, !!cur)}
-    <div class="meta lic-stack"><div class="meta2"><span class="lic ${licClass(it)}" title="${esc(it.licenseUrl)}">${esc(it.license)}</span><span class="src" title="${esc(it.sourceLabel)}">${esc(it.sourceLabel.replace(/^Openverse · /, ''))}</span></div></div>
-    <div class="acts"><button class="dl${done ? ' done' : ''}" data-act="download" title="${done ? esc(REVEAL_LABEL) : busy ? 'Saving…' : 'Save to your downloads folder'}">${done ? DL_DONE : busy ? DL_BUSY : DL_ICON}</button><button class="star${S.onlineFavs.has(it.id) ? ' on' : ''}" data-act="fav" title="Favorite${kh('fav')}">${S.onlineFavs.has(it.id) ? '★' : '☆'}</button></div>
+    <div class="meta lic-stack"><div class="meta2"><span class="lic ${licClass(it)}" title="${esc(it.licenseUrl || '')}">${esc(it.license || '')}</span><span class="src" title="${esc(it.sourceLabel || '')}">${esc((it.sourceLabel || '').replace(/^Openverse · /, ''))}</span></div></div>
+    <div class="acts"><button class="dl${done ? ' done' : ''}" data-act="download" title="${done ? esc(REVEAL_LABEL) : busy ? 'Saving…' : 'Save to your downloads folder'}">${done ? DL_DONE : busy ? DL_BUSY : DL_ICON}</button></div>
   </div>`;
 }
 const DL_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
@@ -395,22 +435,26 @@ function specHtml(it) {
 
 function baseName(p) { return String(p).split(/[\\/]/).filter(Boolean).pop() || p; }
 
+const headsAbove = (i) => S.heads.reduce((n, h) => n + (h.at <= i), 0);
+const rowTop = (i) => i * ROW_H + headsAbove(i) * HEAD_H;
 function renderRows() {
   const list = $('#list');
-  const n = S.list.length;
-  $('#spacer').style.height = n * ROW_H + 'px';
+  const n = S.list.length, tall = n * ROW_H + S.heads.length * HEAD_H;
+  $('#spacer').style.height = tall + 'px';
   const top = list.scrollTop, h = list.clientHeight || 600;
-  const start = Math.max(0, Math.floor(top / ROW_H) - 6);
+  const start = Math.max(0, Math.floor(top / ROW_H) - 6 - S.heads.length);
   const end = Math.min(n, Math.ceil((top + h) / ROW_H) + 6);
   const rows = $('#rows');
-  rows.style.transform = `translateY(${start * ROW_H}px)`;
+  const headAt = (i) => S.heads.filter((x) => x.at === i).map((x) => `<div class="rhead">${x.html}</div>`).join('');
+  rows.style.transform = `translateY(${start * ROW_H + S.heads.filter((x) => x.at < start).length * HEAD_H}px)`;
   let html = '';
-  for (let i = start; i < end; i++) html += rowHtml(S.list[i], i);
+  for (let i = start; i < end; i++) html += headAt(i) + rowHtml(S.list[i], i);
+  if (end === n) html += headAt(n);
   rows.innerHTML = html;
   updateRowProgress();
   wantThumbs(S.list.slice(start, end), true); // rows on screen (plus a few either side) first
   // Only fetch the next page once the user actually scrolls near the end (sources rate-limit us).
-  if (S.tab === 'online' && S.online.hasMore && !S.online.loading && top > 0 && top + h > n * ROW_H - ROW_H * 4) loadMoreOnline();
+  if (S.tab === 'online' && S.online.hasMore && !S.online.loading && top > 0 && top + h > tall - ROW_H * 4) loadMoreOnline();
 }
 
 // Sort → Shortest / Longest first: across all libraries together (each library's own order otherwise).
@@ -423,9 +467,14 @@ function sortOnline(items) {
 function refresh({ keepSel = false } = {}) {
   if (S.tab === 'visuals') { renderStatus(); return; } // the sound list is out of sight: opening its tab draws it
   renderFavFilters();
-  if (S.tab === 'library') S.list = computeLocal();
-  else S.list = S.online.favs ? favItems() : (S.online.query.trim() || S.online.cat || S.online.browseAll) ? sortOnline(S.online.items) : []; // no search: just the tiles
+  const at = (i) => (S.list[i] || {}).id, was = keepSel && { sel: new Set([...S.sel].map(at)), cursor: at(S.cursor), anchor: at(S.anchor) };
+  if (S.tab === 'library') { S.heads = []; S.list = computeLocal(); }
+  else S.list = browseList();
   if (!keepSel) { S.sel.clear(); S.cursor = -1; S.anchor = -1; }
+  else if (was.sel.size || was.cursor) { // rows may have moved: the selection stays with its sounds
+    const now = new Map(); S.list.forEach((x, i) => { if (was.sel.has(x.id) || x.id === was.cursor || x.id === was.anchor) now.set(x.id, i); });
+    S.sel = new Set([...was.sel].filter((id) => now.has(id)).map((id) => now.get(id))); S.cursor = now.get(was.cursor) ?? -1; S.anchor = now.get(was.anchor) ?? -1;
+  }
   if (S.current && !keepSel) {
     const i = S.list.findIndex((x) => x.id === S.current.id);
     if (i >= 0) { S.cursor = i; S.sel.add(i); }
@@ -440,8 +489,9 @@ function renderEmpty() {
   const el = $('#empty');
   let html = '';
   if (S.tab === 'library') {
-    if (!S.folders.length && !S.files.length) {
-      html = `<h3>Add your sound folders</h3><p>Point the browser at the folders where you keep sound effects and music. They're indexed once and searched instantly — subfolders included.</p><button class="btn primary" data-empty="add">Add folder…</button>`;
+    const v = S.view.type;
+    if (v !== 'fav' && v !== 'downloads' && !S.folders.length && !S.files.length) {
+      html = `<h3>Add your sound folders</h3><p>Choose the folders where you keep sound effects and music, subfolders included. Search then finds your own sounds along with the online ones.</p><button class="btn primary" data-empty="add">Add folder…</button>`;
     } else if (!S.list.length && S.scanning) {
       html = `<div class="spinner"></div><p>Indexing… ${S.scanning.count || 0} files</p>`;
     } else if (!S.list.length) {
@@ -450,22 +500,24 @@ function renderEmpty() {
         : S.query ? `<h3>No matches for “${esc(S.query)}”</h3><p>Try fewer words, or search the free online libraries instead.</p><button class="btn" data-empty="online">Search “${esc(S.query)}” online</button>`
         : S.view.type === 'fav' && Object.keys(S.favFilters).length ? `<h3>No favorites match these filters</h3><p>Loosen or clear the filters above.</p><button class="btn" data-empty="clearfav">Clear filters</button>`
         : S.view.type === 'fav' ? `<h3>No favorites yet</h3><p>${KEYS.fav ? `Press ${kbd('fav')} or click` : 'Click'} ☆ on any sound.</p>`
-        : `<h3>Nothing here</h3><p>This folder has no audio files.</p>`;
+        : v === 'downloads' ? '<h3>Nothing downloaded yet</h3><p>Sounds you save from the online libraries are listed here.</p>'
+        : `<h3>Nothing here</h3><p>${v === 'folder' ? 'This folder has no audio files.' : 'None of your sounds are filed here.'}</p>`;
     }
   } else {
     const o = S.online;
-    if (o.favs) html = S.onlineFavs.size ? '' : `<h3>No online favorites yet</h3><p>Click ☆ next to the save button on any result${KEYS.fav ? `, or press ${kbd('fav')}` : ''}.</p>`;
-    else if (o.loading && !o.items.length) html = `<div class="spinner"></div><p>Searching ${esc(srcLabel())}…</p>`;
+    if (S.list.length) html = '';
+    else if (o.loading) html = `<div class="spinner"></div><p>Searching ${esc(srcLabel())}…</p>`;
     else if (o.error) {
       html = `<h3>Couldn't search ${esc(srcLabel())}</h3><p>${esc(o.error)}</p>` + (o.needsKey ? `<button class="btn primary" data-empty="settings">Open settings</button>` : `<button class="btn" data-empty="retry">Try again</button>`);
-    } else if (!o.query && !o.cat && !o.browseAll) {
+    } else if (!hasOnlineSearch()) {
       el.innerHTML = tilesHtml();
       el.className = 'empty tiles';
       el.hidden = false;
       return;
-    } else if (!o.items.length) {
+    } else {
       const what = o.query ? `“${esc(o.query)}”` : o.cat ? esc(catById(o.cat).name) : o.category === 'music' ? 'music' : 'sound effects';
-      html = `<h3>No results for ${what}${o.query && o.cat ? ' in ' + esc(catById(o.cat).name) : ''}</h3><p>Try another source in the sidebar${o.commercial || Object.keys(activeFilters()).length ? ', or loosen the filters above' : ''}${o.cat && o.query ? ', or clear the search to see the whole category' : ''}.</p>`;
+      html = `<h3>No results for ${what}${o.query && o.cat ? ' in ' + esc(catById(o.cat).name) : ''}</h3><p>Try other words or another source${o.commercial || Object.keys(activeFilters()).length ? ', or loosen the filters above' : ''}${o.cat && o.query ? ', or clear the search to see the whole category' : ''}.</p>`
+        + (S.own.others ? `<button class="btn" data-empty="ownkind">Show ${S.own.others.toLocaleString()} in your ${o.category === 'music' ? 'sound effects' : 'music'}</button>` : '');
     }
   }
   el.className = 'empty';
@@ -501,11 +553,11 @@ const availableSources = () => SOURCES.filter((s) => hasKey(s.id)).map((s) => s.
 // What's being searched right now: every available source when "All", else the ticked ones.
 const activeSources = () => (S.online.sources === 'all' ? availableSources() : S.online.sources);
 function srcLabel() {
-  if (S.online.sources === 'all') return 'All sources';
+  if (S.online.sources === 'all') return S.online.mine ? 'All sources' : 'All online';
   return S.online.sources.map(srcName).join(' + ');
 }
 const searchPlaceholder = () => (S.online.sources !== 'all' && S.online.sources.length === 1
-  ? `Search ${srcName(S.online.sources[0])}… (Enter)` : 'Search free sounds & music… (Enter)');
+  ? `Search ${S.online.mine ? 'your folders and ' : ''}${srcName(S.online.sources[0])}…` : S.online.mine ? 'Search your folders and online…' : 'Search free sounds & music…');
 
 function renderStatus() {
   let s = '';
@@ -513,15 +565,13 @@ function renderStatus() {
     s = S.view.type === 'fav' ? `${S.list.length.toLocaleString()} of ${favBase().length.toLocaleString()} favorites` : `${S.list.length.toLocaleString()} of ${S.files.length.toLocaleString()} sounds`;
     if (S.scanning) s += ` · indexing ${S.scanning.count || 0}…`;
   } else {
-    const o = S.online;
+    const o = S.online, own = S.own.list.length;
     const from = (o.usedSources && o.usedSources.length ? o.usedSources : [srcLabel()]).join(' + ');
-    if (o.favs) s = `${S.onlineFavs.size.toLocaleString()} favorite${S.onlineFavs.size === 1 ? '' : 's'}`;
-    else s = o.query || o.cat || o.browseAll ? `${o.items.length}${o.total > o.items.length && !Object.keys(activeFilters()).length ? ' of ' + o.total.toLocaleString() : ''} results from ${from}${o.loading ? ' · loading…' : ''}` : srcLabel();
+    const what = o.cat ? catById(o.cat).name.toLowerCase() : o.browseAll && !o.query ? (o.category === 'music' ? 'music tracks' : 'sound effects') : 'results';
+    s = !hasOnlineSearch() ? srcLabel() : (own ? `${own.toLocaleString()} in your folders · ` : '')
+      + `${o.items.length}${o.total > o.items.length && !Object.keys(activeFilters()).length ? ' of ' + o.total.toLocaleString() : ''} ${what} from ${from}${o.loading ? ' · loading…' : ''}`;
   }
-  if (S.tab === 'online' && S.online.cat) s = s.replace(/ results from /, ` ${catById(S.online.cat).name.toLowerCase()} from `);
-  else if (S.tab === 'online' && S.online.browseAll && !S.online.query) s = s.replace(/ results from /, S.online.category === 'music' ? ' music tracks from ' : ' sound effects from ');
   if (S.sel.size > 1) s += ` · ${S.sel.size} selected`;
-  { const o = S.online; $('#homeBtn').classList.toggle('on', S.tab === 'online' && !o.favs && !o.query && !o.cat && !o.browseAll); }
   let html = esc(s);
   if (S.tab === 'library' && S.view.type === 'cat') html += ` · <button class="linkish" data-more-online="${S.view.id}">Find more ${esc(catById(S.view.id).name.toLowerCase())} online →</button>`;
   if (S.tab === 'online' && S.online.warnings && S.online.warnings.length && !S.online.loading) {
@@ -557,6 +607,19 @@ function buildTree() {
   return out;
 }
 
+// The pages at the top of the sidebar, and what goes with them below: your folders, tags and counted
+// categories in My folders, the plain categories everywhere else.
+const inMine = () => S.tab === 'library' && S.view.type !== 'fav' && S.view.type !== 'downloads';
+function renderNav() {
+  const o = S.online, mine = inMine(), page = mine ? 'all' : S.tab === 'library' ? S.view.type : 'browse';
+  const inside = mine ? S.view.type !== 'all' || S.libKind !== 'all' : page === 'browse' && hasOnlineSearch() && (o.cat || o.category !== 'all'); // something below it is lit instead
+  $$('#audNav .nav-item').forEach((b) => {
+    const on = b.dataset.view === page;
+    b.classList.toggle('active', on && !inside); b.classList.toggle('within', on && !!inside);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  $('#libSide').hidden = !mine; $('#onSide').hidden = mine;
+}
 function renderTree() {
   const tree = buildTree();
   const v = S.view;
@@ -576,8 +639,8 @@ function renderTree() {
   };
   tree.forEach((n) => walk(n, 0));
   $('#tree').innerHTML = html || `<div class="tree-empty">No folders yet. Click ＋ to add one.</div>`;
-  $$('.nav-item[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v.type));
-  // Sound effects and music in your own files, by category: the same lists as the Online tab.
+  renderNav();
+  // Sound effects and music in your own files, by category: the same lists as in Browse, with counts.
   const counts = {}, kinds = { sfx: 0, music: 0 };
   for (const f of S.files) { kinds[f.isMusic ? 'music' : 'sfx']++; for (const c of f.cats) counts[c] = (counts[c] || 0) + 1; }
   const on = (kind) => v.type === 'all' && S.libKind === (kind === 'music' ? 'music' : 'sound_effect');
@@ -603,7 +666,7 @@ function renderTags() {
   $('#libTags').innerHTML = list.map(([t, n]) => `<button class="nav-item tag-item${S.view.type === 'tag' && S.view.tag === t ? ' active' : ''}" data-tag="${esc(t)}" title="Sounds tagged “${esc(t)}”"><span class="cat-ic tag-ic">#</span><span class="label">${esc(t)}</span><em>${n}</em></button>`).join('');
 }
 
-// One sidebar entry: "All sound effects" / "All music", or a category (count: Library only).
+// One sidebar entry: "All sound effects" / "All music", or a category (count: My folders only).
 function kindItem(kind, active, count) {
   const label = kind === 'music' ? 'All music' : 'All sound effects';
   return `<button class="nav-item kind-item${active ? ' active' : ''}" data-kind="${kind}" title="${label}"><span class="cat-ic">${catIcon('all-' + kind)}</span><span class="label">${label}</span>${count == null ? '' : `<em>${count.toLocaleString()}</em>`}</button>`;
@@ -616,18 +679,18 @@ function catItem(c, active, count) {
 
 function renderOnlineCats() {
   const o = S.online;
-  $('#onFavs').classList.toggle('active', !!o.favs);
-  $('#cntOnFav').textContent = S.onlineFavs.size.toLocaleString();
+  const here = S.tab === 'online';
+  renderNav();
   for (const kind of ['sfx', 'music']) {
     $(kind === 'music' ? '#onCatsMusic' : '#onCatsSfx').innerHTML =
-      kindItem(kind, !o.favs && !o.cat && (o.browseAll || !!o.query) && o.category === (kind === 'music' ? 'music' : 'sound_effect')) +
-      S.categories.filter((c) => c.kind === kind).map((c) => catItem(c, !o.favs && o.cat === c.id)).join('');
+      kindItem(kind, here && !o.cat && hasOnlineSearch() && o.category === (kind === 'music' ? 'music' : 'sound_effect')) +
+      S.categories.filter((c) => c.kind === kind).map((c) => catItem(c, here && o.cat === c.id)).join('');
   }
   syncSeg();
   const c = S.online.cat ? catById(S.online.cat) : null;
   $('#catChip').hidden = !c || S.tab !== 'online';
   $('#catChip').textContent = c ? c.name : '';
-  document.body.classList.toggle('has-cat', !!c);
+  document.body.classList.toggle('has-cat', !!c && here);
   if (S.tab === 'online') $('#q').placeholder = c ? `Narrow down ${c.name.toLowerCase()}… (optional)` : searchPlaceholder();
   $('#fsTip').hidden = !!S.settings.freesoundKey;
 }
@@ -638,20 +701,9 @@ function setOnlineFavs(list) {
     return [i.id, { ...i, kind: 'online', isMusic: r.kind === 'music', cats: r.cats }];
   }));
 }
-// The Online tab's Favorites list; the same objects as in search results where possible, so state carries over.
-function favItems() {
-  const byId = new Map(S.online.items.map((i) => [i.id, i]));
-  return [...S.onlineFavs.values()].map((f) => byId.get(f.id) || f);
-}
-function showOnlineFavs() {
-  const o = S.online;
-  o.favs = true; o.cat = null; o.browseAll = false;
-  renderSources(); $('#list').scrollTop = 0; refresh();
-  wantThumbs(S.list, false);
-}
 function setOnlineCat(id) {
   const o = S.online;
-  o.favs = false; o.browseAll = false;
+  o.browseAll = false;
   o.cat = id && o.cat !== id ? id : null;
   if (o.cat) o.category = isMusicCat(o.cat) ? 'music' : 'sound_effect';
   renderSources();
@@ -669,13 +721,14 @@ function renderSources() {
   $('#srcDdLabel').textContent = srcLabel();
   $('#srcDdBtn').title = `Searching: ${srcLabel()}. Click to choose sources.`; // full name if the label is cut off
   const active = new Set(activeSources());
-  const all = S.online.sources === 'all';
+  const all = S.online.sources === 'all' && S.online.mine;
   const opt = (id, name, desc, kind, checked, extra = '') =>
     `<button class="src-opt${extra.includes('src-needs') ? ' unavailable' : ''}" data-pick="${id}" role="${kind === 'radio' ? 'menuitemradio' : 'menuitemcheckbox'}" aria-checked="${checked}">
       <span class="tick ${kind}"></span><span class="grow"><b>${esc(name)}</b><small>${esc(desc)}</small></span>${extra}</button>`;
   $('#srcMenu').innerHTML =
-    opt('all', 'All sources', availableSources().map(srcName).join(' + '), 'radio', all) +
+    opt('all', 'All sources', ['My folders', ...availableSources().map(srcName)].join(' + '), 'radio', all) +
     '<div class="src-sep"></div>' +
+    opt('mine', 'My folders', 'Your own sounds, listed first', 'box', S.online.mine) +
     SOURCES.map((s) => opt(s.id, s.name, s.desc, 'box', active.has(s.id) && hasKey(s.id),
       !hasKey(s.id) ? '<span class="src-needs">needs key</span>'
         : throughOpenverse(s.id) && !s.always ? '<span class="src-via" title="Without a key, Soundbox reaches it through Openverse. Add a free key in Settings for more results.">via Openverse</span>' : '')).join('') +
@@ -687,18 +740,22 @@ function renderSources() {
 const hasOnlineSearch = () => !!(S.online.query.trim() || S.online.cat || S.online.browseAll);
 let sourcesPending = false;
 const runSourceSearch = debounce(() => { sourcesPending = false; if (hasOnlineSearch()) searchOnline(); }, 300);
-function researchSources() {
+function dropOnline() { // the results on screen no longer fit: only your own sounds stay, until the libraries answer
   const o = S.online;
-  if (S.tab !== 'online' || o.favs || !hasOnlineSearch()) return;
-  o.seq++; o.items = []; o.total = 0; o.hasMore = false; o.error = null; o.lastKey = null; o.loading = true; o.usedSources = []; // drop what's on its way too
+  o.seq++; o.items = []; o.total = 0; o.hasMore = false; o.error = null; o.warnings = []; o.lastKey = null; o.loading = true; o.usedSources = []; o.allOwn = false; o.savedHere.clear();
+  $('#list').scrollTop = 0; refresh();
+}
+function researchSources() {
+  if (S.tab !== 'online' || !hasOnlineSearch()) return;
   sourcesPending = true;
-  refresh();
+  dropOnline();
   runSourceSearch();
 }
 function flushSourceSearch() { if (sourcesPending) { runSourceSearch.cancel(); sourcesPending = false; if (hasOnlineSearch()) searchOnline(); } }
 function pickSource(id) {
   const o = S.online;
-  if (id === 'all') o.sources = 'all';
+  if (id === 'all') { o.sources = 'all'; o.mine = true; }
+  else if (id === 'mine') o.mine = !o.mine;
   else if (!hasKey(id)) { closeSrcMenu(); openSettings({ tab: 'sources' }); return; }
   else {
     const set = new Set(activeSources());
@@ -709,7 +766,7 @@ function pickSource(id) {
   }
   renderSources();
   if (S.tab === 'online' && !o.cat) $('#q').placeholder = searchPlaceholder();
-  api.setSettings({ sources: o.sources });
+  api.setSettings({ sources: o.sources, searchMine: o.mine });
   researchSources();
 }
 function closeSrcMenu(instant) {
@@ -723,21 +780,28 @@ function closeSrcMenu(instant) {
 // ---------- online ----------
 // Each source is asked separately and its results are shown as soon as they arrive,
 // so a slow source (e.g. Internet Archive) never holds up the fast ones.
+// "All sound effects" / "All music" with no search
+const browseKind = () => { const o = S.online; return !o.cat && o.browseAll && o.category !== 'all' ? (o.category === 'music' ? 'all-music' : 'all-sfx') : null; };
+const searchKey = () => { const o = S.online; return JSON.stringify([o.sources, o.mine, o.query.trim(), o.category, o.commercial, o.cat, browseKind(), activeFilters()]); };
 async function searchOnline(reset = true) {
-  const o = S.online;
-  if (reset) o.favs = false;
+  const o = S.online, browse = browseKind(), key = searchKey();
+  if (reset) onlineSearch.cancel();
   // Skip repeats of the search already on screen or in flight (e.g. typing pause, then Enter).
-  const browse = !o.cat && o.browseAll && o.category !== 'all' ? (o.category === 'music' ? 'all-music' : 'all-sfx') : null; // "All sound effects" / "All music" with no search
-  const key = JSON.stringify([o.sources, o.query.trim(), o.category, o.commercial, o.cat, browse, activeFilters()]);
   if (reset && key === o.lastKey && !o.error && (o.loading || o.items.length)) return;
-  if (reset) { o.items = []; o.page = 1; o.hasMore = false; o.error = null; o.needsKey = false; $('#list').scrollTop = 0; }
+  if (reset) { o.items = []; o.page = 1; o.hasMore = false; o.error = null; o.needsKey = false; o.allOwn = false; o.savedHere.clear(); $('#list').scrollTop = 0; }
   // Nothing to search: stop any search still on its way (its late results would land under the tiles).
-  if (!o.query.trim() && !o.cat && !browse) { o.seq++; o.items = []; o.loading = false; o.lastKey = null; refresh(); return; }
+  if (!hasOnlineSearch()) { o.seq++; o.items = []; o.loading = false; o.lastKey = null; renderOnlineCats(); refresh(); return; }
   if (reset) o.lastKey = key;
-  const seq = ++o.seq;
-  o.loading = true;
+  const seq = ++o.seq, words = webQuery(o.query), { exc, cmp } = parseQuery(o.query);
+  o.loading = !!(words || o.cat || browse);
+  if (reset) renderOnlineCats();
   refresh({ keepSel: !reset });
-  const base = { query: o.query, category: o.category, commercial: o.commercial, filters: activeFilters(), cat: o.cat || (o.query.trim() ? null : browse) };
+  if (!o.loading) { o.total = 0; o.usedSources = []; o.warnings = []; refresh({ keepSel: true }); return; } // only "-word" or "<3s": your own sounds
+  // Results you saved earlier are already among your own sounds: they're listed once.
+  const mine = new Set(S.own.list.map((f) => f.path));
+  const wanted = (i) => !(i.localPath && mine.has(i.localPath)) && !cmp.some((c) => i.duration == null || (c.op === '<' ? i.duration >= c.v : i.duration <= c.v))
+    && !(exc.length && exc.some((t) => `${i.title} ${(i.tags || []).join(' ')}`.toLowerCase().replace(/[_\-./\\]+/g, ' ').includes(t)));
+  const base = { query: words, category: o.category, commercial: o.commercial, filters: activeFilters(), cat: o.cat || (words ? null : browse) };
   if (reset) {
     o.plan = await api.planSources({ ...base, sources: o.sources });
     if (seq !== o.seq) return;
@@ -755,7 +819,7 @@ async function searchOnline(reset = true) {
     if (res.error) { st.more = false; if (st.page === 1) o.failures.push(`${srcName(id)}: ${res.error}`); }
     else {
       const seen = new Set(o.items.map((i) => i.dup || i.id));
-      o.items.push(...res.items.filter((i) => !seen.has(i.dup || i.id)).map((i) => {
+      o.items.push(...res.items.filter((i) => !seen.has(i.dup || i.id) && wanted(i)).map((i) => {
         const r = S.classify({ name: i.title, text: (i.tags || []).join(' '), kind: i.category === 'music' ? 'music' : 'sfx' });
         return { ...i, kind: 'online', isMusic: r.kind === 'music', cats: r.cats };
       }));
@@ -788,8 +852,9 @@ async function downloadItem(it, { quiet = false } = {}) {
     it.localUrl = entry.url;
     const f = prepFile(entry);
     if (!S.byPath.has(f.path)) { S.files.push(f); S.byPath.set(f.path, f); }
+    if (S.tab === 'online') S.online.savedHere.add(f.path);
     const fav = S.onlineFavs.get(it.id);
-    if (fav) { // a favorite online: the downloaded file is a favorite in the Library too
+    if (fav) { // a favorite online: the downloaded file is one too
       fav.localPath = entry.path; fav.localUrl = entry.url;
       if (!S.favorites.has(f.path)) S.favorites = new Set(await api.toggleFav(f.path));
     }
@@ -836,8 +901,8 @@ function setCursor(i, { extend = false, toggle = false, play } = {}) {
 
 function ensureVisible(i) {
   const list = $('#list');
-  const y = i * ROW_H;
-  if (y < list.scrollTop) list.scrollTop = y;
+  const y = rowTop(i), first = y - S.heads.filter((h) => h.at === i).length * HEAD_H; // the first row brings its heading along
+  if (first < list.scrollTop) list.scrollTop = first;
   else if (y + ROW_H > list.scrollTop + list.clientHeight) list.scrollTop = y + ROW_H - list.clientHeight;
 }
 
@@ -1462,7 +1527,7 @@ function renderHostMenu() {
     `<p class="host-foot">${esc(curHost().note || '')}</p>`;
   for (const id of HOST_MENUS) $(id).innerHTML = html;
 }
-const HOST_MENUS = ['#hostMenu', '#visHostMenu']; // in the player, and in the Visuals tab
+const HOST_MENUS = ['#hostMenu', '#visHostMenu']; // in the player, and in the visuals browser
 async function pickHost(id) {
   S.settings = await api.setSettings({ host: id });
   applyHost();
@@ -1509,14 +1574,13 @@ async function toggleFav(it, { animate = false } = {}) {
     // Keep the result itself (not what this window added to it), so it can be listed and played later.
     const { kind, cats, isMusic, localPath, localUrl, waveformPeaks, ...keep } = it;
     setOnlineFavs(await api.toggleOnlineFav(keep));
-    if ((S.tab === 'online' && S.online.favs) || (S.tab === 'library' && S.view.type === 'fav')) refresh({ keepSel: false }); else { renderRows(); renderStatus(); }
-    renderOnlineCats(); renderTree(); // the Library's Favorites count includes online favorites
+    if (S.tab === 'library' && S.view.type === 'fav') refresh({ keepSel: false }); else { renderRows(); renderStatus(); }
     if (pop) popStar(it);
     return;
   }
   if (it.kind !== 'local') return;
   S.favorites = new Set(await api.toggleFav(it.path));
-  if (S.view.type === 'fav') refresh({ keepSel: false }); else { renderRows(); renderStatus(); }
+  if (S.tab === 'library' && S.view.type === 'fav') refresh({ keepSel: false }); else { renderRows(); renderStatus(); }
   if (pop) popStar(it);
 }
 
@@ -1530,9 +1594,10 @@ function rowStar(it, sel) {
   return i < 0 ? null : document.querySelector(`#rows .row[data-i="${i}"] ${sel}`);
 }
 
-// ---------- tabs / views ----------
-// The switch at the top left: the audio browser (Library and Online) or the visuals browser.
-let audioTab = 'library'; // where you were in the audio browser: going back to it brings you there
+// ---------- pages ----------
+// The switch at the top left: the audio browser or the visuals browser. Both have the same pages:
+// Browse (your folders and online together), Favorites, Downloaded and My folders.
+let audioTab = 'online'; // where you were in the audio browser: going back to it brings you there
 function showMode(mode, instant) {
   const b = $('#modeBtn'); b.classList.toggle('instant', instant); b.dataset.mode = mode;
   b.title = `You're in the ${mode} browser. Click to switch.`; b.setAttribute('aria-label', `Browser: ${mode === 'audio' ? 'Audio' : 'Visuals'}`);
@@ -1575,21 +1640,41 @@ function setTab(tab, animate = false) {
   const vis = tab === 'visuals';
   document.body.classList.toggle('tab-visuals', vis);
   $('#visuals').hidden = !vis; $('#visSide').hidden = !vis;
-  if (was === 'visuals' && !vis) { closeFilterMenu(true); window.Visuals.close(); }
+  $('#audSide').hidden = vis;
+  if (was !== tab) closeFilterMenu(true);
+  if (was === 'visuals' && !vis) window.Visuals.close();
   document.body.classList.toggle('tab-online', tab === 'online');
-  $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
-  $('#libSide').hidden = tab !== 'library';
-  $('#onSide').hidden = tab !== 'online';
-  if (vis) { closeFilterMenu(true); closeSrcMenu(true); audio.pause(); $('#homeBtn').classList.remove('on'); window.Visuals.open(); return; }
+  if (vis) { closeSrcMenu(true); audio.pause(); window.Visuals.open(); return; }
   document.body.classList.toggle('has-cat', tab === 'online' && !!S.online.cat);
   const q = $('#q');
   q.value = tab === 'library' ? S.query : S.online.query;
-  q.placeholder = tab === 'library' ? 'Search your sounds…   e.g.  whoosh -reverse <3s' : searchPlaceholder();
+  q.placeholder = tab === 'library' ? ownPlaceholder() : searchPlaceholder();
   $('#list').scrollTop = 0;
-  if (tab === 'online') renderSources(); else { $('#catChip').hidden = true; }
+  if (tab === 'online') renderSources(); else { $('#catChip').hidden = true; renderOnlineCats(); renderTree(); }
   syncSeg();
   refresh();
 }
+const ownPlaceholder = () => (S.view.type === 'fav' ? 'Search your favorites…' : S.view.type === 'downloads' ? 'Search your downloads…' : `Search ${S.view.type === 'folder' ? 'this folder' : 'your folders'}…   e.g.  whoosh -reverse <3s`);
+
+// My folders (all of it, a folder, a tag or a category), Favorites or Downloaded. Each has its own, empty
+// search box; inside My folders your search goes along.
+function showOwn(view, kind = 'all') {
+  const page = (v) => (v.type === 'fav' || v.type === 'downloads' ? v.type : 'mine');
+  localSearch.cancel();
+  if (S.tab !== 'library' || page(view) !== page(S.view)) S.query = '';
+  S.view = view; S.libKind = kind;
+  setTab('library');
+}
+// Browse: its start page, a category, everything of one kind, or a search.
+function openBrowse({ cat = null, kind = null, query = '' } = {}) {
+  const o = S.online;
+  o.query = query; o.cat = cat; o.browseAll = !!kind;
+  if (cat) o.category = isMusicCat(cat) ? 'music' : 'sound_effect'; else if (kind) o.category = kind;
+  setTab('online');
+  searchOnline();
+}
+// The Browse button: back to the search you left; pressed while you're there, back to the start page.
+function goBrowse() { if (S.tab === 'online') openBrowse(); else setTab('online'); }
 
 async function rescan() {
   S.scanning = { count: 0 };
@@ -1624,12 +1709,15 @@ $('#installPremiere').addEventListener('click', async () => {
   toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
 });
 const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'pixabayKey', 'downloadDir', 'visualDir', 'pythonPath', 'resolveBin', 'fps', 'theme', 'startTab', 'dlFolders', 'fileTemplate', 'uiScale'];
-const FIELD_DEFAULTS = { uiScale: '1', fps: '24', theme: 'dark', startTab: 'library', dlFolders: 'category', fileTemplate: '{title} - {creator} - {library}' };
+// "library" and "online" are from before both became one browser.
+const startPage = () => { const v = S.settings.startTab; return ['mine', 'visuals', 'visuals-mine'].includes(v) ? v : 'browse'; };
+const FIELD_DEFAULTS = { uiScale: '1', fps: '24', theme: 'dark', startTab: 'browse', dlFolders: 'category', fileTemplate: '{title} - {creator} - {library}' };
 const SETTING_CHECKS = { alwaysOnTop: false, showTimecode: true, watchFolders: true, commercialDefault: false }; // checkbox → its default
 function fillSettingsForm() {
   const f = $('#settingsForm');
   for (const k of SETTING_FIELDS) f.elements[k].value = S.settings[k] != null && S.settings[k] !== '' ? String(S.settings[k]) : FIELD_DEFAULTS[k] || '';
   for (const [k, d] of Object.entries(SETTING_CHECKS)) f.elements[k].checked = S.settings[k] === undefined ? d : !!S.settings[k];
+  f.elements.startTab.value = startPage();
   setNameTemplate(S.settings.fileTemplate || NAME_PRESETS[S.settings.fileNaming] || FIELD_DEFAULTS.fileTemplate);
   f.elements.nudge.value = String(stepSmall());
   f.elements.nudgeBig.value = String(stepBig());
@@ -1901,7 +1989,7 @@ const SETTING_LABELS = {
   downloadDir: 'audio folder', visualDir: 'visuals folder', pythonPath: 'Python', resolveBin: 'bin / event name', fps: 'timecode frame rate',
   alwaysOnTop: 'keep-on-top switch', showTimecode: 'timecode switch',
   nudge: 'small step', nudgeBig: 'big step', volStep: 'volume step', shortcuts: 'keyboard shortcuts',
-  theme: 'appearance', startTab: 'start tab', uiScale: 'interface size', dlFolders: 'download folders', fileTemplate: 'file names', watchFolders: 'folder watching', commercialDefault: 'Commercial-safe at start',
+  theme: 'appearance', startTab: 'start page', uiScale: 'interface size', dlFolders: 'download folders', fileTemplate: 'file names', watchFolders: 'folder watching', commercialDefault: 'Commercial-safe at start',
 };
 const KEY_FIELDS = ['pixabayKey', 'freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey'];
 function settingsState() {
@@ -1967,14 +2055,18 @@ $$('[data-pickdir]').forEach((b) => b.addEventListener('click', async () => { co
 $('#settingsForm').addEventListener('click', (e) => { const a = e.target.closest('a[data-url]'); if (a) { e.preventDefault(); api.openUrl(a.dataset.url); } });
 
 // ---------- events ----------
-$$('.tab').forEach((t) => t.addEventListener('click', () => setTab(t.dataset.tab)));
-
 const localSearch = debounce(() => { refresh(); }, 70);
 const onlineSearch = debounce(() => searchOnline(), 700);
+// Typing in Browse: your own sounds follow at once, the libraries are asked after a short pause.
+const browseTyping = debounce(() => {
+  if (S.tab !== 'online') return;
+  if (!hasOnlineSearch()) searchOnline(); // emptied: the start page
+  else if (searchKey() !== S.online.lastKey) { dropOnline(); renderOnlineCats(); }
+}, 120);
 $('#q').addEventListener('input', (e) => {
   if (S.tab === 'visuals') window.Visuals.input(e.target.value);
   else if (S.tab === 'library') { S.query = e.target.value; localSearch(); }
-  else { S.online.query = e.target.value; onlineSearch(); }
+  else { S.online.query = e.target.value; browseTyping(); onlineSearch(); }
 });
 $('#q').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && S.tab === 'visuals') window.Visuals.enter(e.target.value);
@@ -1990,7 +2082,7 @@ $('#q').addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown') { e.preventDefault(); e.target.blur(); $('#list').focus(); setCursor(Math.max(0, S.cursor + (S.cursor < 0 ? 1 : 0))); }
 });
 
-// SFX / Music / All: one switch, remembered separately for the Library and the Online tab.
+// SFX / Music / All: one switch, remembered separately for Browse and for your own pages.
 function syncSeg() {
   const cur = S.tab === 'library' ? S.libKind : S.online.category;
   $$('#catSeg button').forEach((x) => x.classList.toggle('on', x.dataset.cat === cur));
@@ -2003,7 +2095,6 @@ function setLibKind(kind) {
 }
 function setOnlineKind(kind) {
   const o = S.online;
-  o.favs = false;
   o.category = kind;
   if (o.cat && kind !== 'all' && isMusicCat(o.cat) !== (kind === 'music')) o.cat = null;
   if (kind === 'all') o.browseAll = false;
@@ -2014,7 +2105,7 @@ $('#catSeg').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (S.tab === 'library') setLibKind(b.dataset.cat); else setOnlineKind(b.dataset.cat);
 });
-// ---------- filter row (Online) ----------
+// ---------- filter row (Browse) ----------
 // Music gets Mood, Genre, Vocals and Tempo; everything gets Length, Sort and Commercial-safe.
 // Each library uses what it supports exactly (see src/online.js); the rest is checked on the results.
 const FILTERS = {
@@ -2047,7 +2138,7 @@ function renderFilters() {
     + (any ? '<button type="button" class="linkish fclear" data-clear="all">Clear filters</button>' : '');
 }
 var openFilter = null, openRow = 'online'; // var: renderFilters can run before this line at start-up
-// Two filter rows share one menu: Online (above the results) and the Library's Favorites.
+// Two filter rows share one menu: Browse (above the results) and Favorites.
 const FILTER_ROWS = {
   online: { bar: '#filterBar', def: (k) => FILTERS[k], cur: (k) => S.online.filters[k], set: (k, v) => setFilter(k, v), render: () => renderFilters() },
   fav: { bar: '#favBar', def: (k) => favFilterDefs()[k], cur: (k) => S.favFilters[k], set: (k, v) => setFavFilter(k, v), render: () => renderFavFilters() },
@@ -2086,7 +2177,7 @@ for (const id of ['#filterMenu', '#visMenu']) $(id).addEventListener('click', (e
   const k = openFilter, row = openRow; closeFilterMenu(); FILTER_ROWS[row].set(k, b.dataset.fv || null);
 });
 
-// ---------- filter row in the Library's Favorites ----------
+// ---------- filter row in Favorites ----------
 // Where (on this computer / online, not downloaded), Category, Length and Tag; only what your favorites have.
 const LEN_BUCKETS = { short: [0, 30], mid: [30, 120], long: [120, 300], xl: [300, Infinity] };
 function favBase() { // the favorites shown before these filters (search box and SFX / Music still apply)
@@ -2161,11 +2252,10 @@ document.addEventListener('pointerdown', (e) => {
 }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#srcMenu').hidden) { closeSrcMenu(true); e.stopPropagation(); } }, true);
 
-$$('.nav-item[data-view]').forEach((b) => b.addEventListener('click', () => {
-  S.view = { type: b.dataset.view };
-  if (b.dataset.view === 'all') { S.libKind = 'all'; syncSeg(); } // "All sounds" means everything
-  renderTree(); $('#list').scrollTop = 0; refresh();
-}));
+$('#audNav').addEventListener('click', (e) => {
+  const b = e.target.closest('.nav-item'); if (!b || e.target.closest('#openDlBtn')) return;
+  if (b.dataset.view === 'browse') goBrowse(); else showOwn({ type: b.dataset.view });
+});
 
 $('#tree').addEventListener('click', async (e) => {
   const rm = e.target.closest('[data-rm]');
@@ -2182,31 +2272,28 @@ $('#tree').addEventListener('click', async (e) => {
   const onName = !!e.target.closest('.tnt'); // the text itself, not the space after it
   if (onName || e.target.closest('[data-tw]')) S.expanded.has(key) ? S.expanded.delete(key) : S.expanded.add(key);
   if (e.target.closest('[data-tw]')) { renderTree(); return; }
-  S.view = { type: 'folder', root: n.dataset.root, rel: n.dataset.rel };
-  renderTree(); $('#list').scrollTop = 0; refresh();
+  showOwn({ type: 'folder', root: n.dataset.root, rel: n.dataset.rel }, S.view.type === 'cat' ? 'all' : S.libKind);
 });
 
 // "Hide empty" (in both section headers): one setting, remembered.
 $$('.hide-empty').forEach((b) => b.addEventListener('change', async () => {
   S.settings = await api.setSettings({ hideEmptyCats: b.checked });
-  renderTree();
+  renderTree(); window.Visuals.sidebar();
 }));
 $$('.side-check').forEach((l) => l.addEventListener('click', (e) => e.stopPropagation()));
 $('#libSide').addEventListener('click', (e) => {
   const tg = e.target.closest('.nav-item[data-tag]');
-  if (tg) { S.view = { type: 'tag', tag: tg.dataset.tag }; renderTree(); $('#list').scrollTop = 0; refresh(); return; }
+  if (tg) { showOwn({ type: 'tag', tag: tg.dataset.tag }); return; }
   const k = e.target.closest('.nav-item[data-kind]');
-  if (k) { S.view = { type: 'all' }; setLibKind(k.dataset.kind === 'music' ? 'music' : 'sound_effect'); return; }
+  if (k) { showOwn({ type: 'all' }, k.dataset.kind === 'music' ? 'music' : 'sound_effect'); return; }
   const b = e.target.closest('.nav-item[data-cat]'); if (!b) return;
-  S.view = { type: 'cat', id: b.dataset.cat };
-  S.libKind = isMusicCat(b.dataset.cat) ? 'music' : 'sound_effect'; syncSeg();
-  renderTree(); $('#list').scrollTop = 0; refresh();
+  showOwn({ type: 'cat', id: b.dataset.cat }, isMusicCat(b.dataset.cat) ? 'music' : 'sound_effect');
 });
 $('#onSide').addEventListener('click', (e) => {
-  if (e.target.closest('#onFavs')) { showOnlineFavs(); return; }
   const k = e.target.closest('.nav-item[data-kind]');
-  if (k) { S.online.cat = null; S.online.browseAll = true; setOnlineKind(k.dataset.kind === 'music' ? 'music' : 'sound_effect'); return; }
-  const b = e.target.closest('.nav-item[data-cat]'); if (b) setOnlineCat(b.dataset.cat);
+  if (k) { openBrowse({ kind: k.dataset.kind === 'music' ? 'music' : 'sound_effect', query: S.tab === 'online' ? S.online.query : '' }); return; }
+  const b = e.target.closest('.nav-item[data-cat]'); if (!b) return;
+  if (S.tab === 'online') setOnlineCat(b.dataset.cat); else openBrowse({ cat: b.dataset.cat });
 });
 
 // Collapsible sidebar sections; which ones are closed is remembered on this computer.
@@ -2226,23 +2313,7 @@ $$('.sec-toggle').forEach((b) => b.addEventListener('click', () => {
 }));
 applyCollapsed();
 $('#catChip').addEventListener('click', () => (S.tab === 'visuals' ? window.Visuals.clearCat() : setOnlineCat(null)));
-// Home button: the Online start page with the category tiles.
-function goOnlineHome() {
-  const o = S.online;
-  o.query = ''; o.cat = null; o.favs = false; o.browseAll = false;
-  if (S.tab !== 'online') setTab('online');
-  $('#q').value = ''; $('#q').placeholder = searchPlaceholder();
-  renderSources();
-  searchOnline(); // nothing to search: stops anything in flight and shows the tiles
-}
-$('#homeBtn').addEventListener('click', goOnlineHome);
-function browseOnline(catId) {
-  setTab('online');
-  S.online.query = ''; $('#q').value = '';
-  S.online.cat = null;
-  setOnlineCat(catId);
-}
-$('#status').addEventListener('click', (e) => { const b = e.target.closest('[data-more-online]'); if (b) browseOnline(b.dataset.moreOnline); });
+$('#status').addEventListener('click', (e) => { const b = e.target.closest('[data-more-online]'); if (b) openBrowse({ cat: b.dataset.moreOnline }); });
 
 $('#addFolderBtn').addEventListener('click', addFolder);
 $('#rescanBtn').addEventListener('click', () => rescan().then(() => toast(`Indexed ${S.files.length.toLocaleString()} sounds`, 'ok')));
@@ -2282,6 +2353,8 @@ $('#rows').addEventListener('mousedown', (e) => {
   setCursor(i, { extend: e.shiftKey, toggle: e.metaKey || e.ctrlKey });
 });
 $('#rows').addEventListener('click', async (e) => {
+  const head = e.target.closest('[data-own]');
+  if (head) ({ all: () => { S.online.allOwn = !S.online.allOwn; if (!S.online.allOwn) $('#list').scrollTop = 0; refresh({ keepSel: true }); }, kind: () => setOnlineKind('all'), retry: () => searchOnline(), settings: () => openSettings({ tab: 'sources' }) })[head.dataset.own]();
   const act = e.target.closest('[data-act]');
   if (act) {
     const row = e.target.closest('.row');
@@ -2322,10 +2395,11 @@ $('#empty').addEventListener('click', (e) => {
   const a = b.dataset.empty;
   if (a === 'add') addFolder();
   if (a === 'settings') openSettings({ tab: 'sources' });
-  if (a === 'catonline') { browseOnline(S.view.id); return; }
+  if (a === 'catonline') { openBrowse({ cat: S.view.id }); return; }
+  if (a === 'ownkind') { setOnlineKind('all'); return; }
   if (a === 'clearfav') { setFavFilter('all'); return; }
   if (a === 'retry') { searchOnline(); return; }
-  if (a === 'online') { const q = S.query; setTab('online'); S.online.query = q; $('#q').value = q; searchOnline(); }
+  if (a === 'online') openBrowse({ query: S.query });
 });
 
 // Player
@@ -2510,7 +2584,7 @@ $('#sideResizer').addEventListener('dblclick', () => { if (document.body.classLi
 // ---------- rename & tags ----------
 // A small text box laid over the row; Enter saves, Escape cancels, clicking away saves.
 let inlineBox = null;
-function inlineEdit(anchorEl, value, { placeholder = '', title = '', width = 0, onCommit }) {
+function inlineEdit(anchorEl, value, { placeholder = '', title = '', width = 0, scroller = '#list', onCommit }) {
   if (inlineBox) inlineBox.finish(false);
   const r = anchorEl.getBoundingClientRect();
   const inp = document.createElement('input');
@@ -2520,7 +2594,7 @@ function inlineEdit(anchorEl, value, { placeholder = '', title = '', width = 0, 
   let done = false;
   const finish = (save) => {
     if (done) return; done = true; inlineBox = null;
-    inp.remove(); $('#list').removeEventListener('scroll', onScroll); $('#list').focus();
+    inp.remove(); $(scroller).removeEventListener('scroll', onScroll); $(scroller).focus();
     if (save && inp.value.trim() !== value.trim()) onCommit(inp.value);
   };
   const onScroll = () => finish(true);
@@ -2530,7 +2604,7 @@ function inlineEdit(anchorEl, value, { placeholder = '', title = '', width = 0, 
     if (e.key === 'Escape') { e.preventDefault(); finish(false); }
   });
   inp.addEventListener('blur', () => finish(true));
-  $('#list').addEventListener('scroll', onScroll);
+  $(scroller).addEventListener('scroll', onScroll);
   inlineBox = { finish };
   inp.focus();
   inp.select();
@@ -2714,9 +2788,9 @@ const KEY_RUN = {
   download: () => { if (S.current && S.current.kind === 'online') downloadItem(S.current); },
   shortcuts: () => toggleKeys(undefined, true),
   rename: () => { const it = S.list[S.cursor]; if (it && it.kind === 'local') renameItem(it); },
-  tags: () => { if (S.tab === 'library' && S.list[S.cursor]) editTags(); },
+  tags: () => { if (S.list[S.cursor]) editTags(); },
   import: () => sendToHost('import'), playhead: () => sendToHost('playhead'),
-  sidebar: () => toggleSidebar(), library: () => setTab('library'), online: () => setTab('online'), visuals: () => setTab('visuals'),
+  sidebar: () => toggleSidebar(), library: () => (S.tab === 'visuals' ? window.Visuals.mine() : inMine() || showOwn({ type: 'all' })), online: () => (S.tab === 'visuals' ? window.Visuals.browse() : goBrowse()), visuals: () => setTab(S.tab === 'visuals' ? audioTab : 'visuals'),
   settings: () => openSettings({ instant: true }),
 };
 const FIXED_KEYS = {
@@ -2760,8 +2834,8 @@ function renderKeysPop() {
   $('#keysPop').innerHTML = `<dl>${[
     row(['playPause'], 'Play or pause'), row(['restart'], 'Play from the start'), row(['prev', 'next'], 'Previous / next sound'),
     row(['back', 'forward'], `Back / forward ${fmtStep(stepSmall())}`), row(['backBig', 'forwardBig'], `Back / forward ${fmtStep(stepBig())}`),
-    row(['volDown', 'volUp'], 'Volume down / up'), row(['search'], 'Search'), row(['sidebar'], 'Collapse / expand the sidebar'),
-    row(['fav'], 'Favorite'), row(['rename'], 'Rename (Library)'), row(['tags'], 'Tags (Library)'), row(['loop'], 'Loop'),
+    row(['volDown', 'volUp'], 'Volume down / up'), row(['search'], 'Search'), row(['sidebar'], 'Collapse / expand the sidebar'), row(['library', 'online'], 'My folders / Browse'), row(['visuals'], 'Audio / Visuals'),
+    row(['fav'], 'Favorite'), row(['rename'], 'Rename your own file'), row(['tags'], 'Tag your own file'), row(['loop'], 'Loop'),
     row(['download'], 'Save an online sound'), row(['import'], 'Import into your editor'), row(['playhead'], 'Place at the playhead'),
   ].join('')}<dt>Drag a row</dt><dd>Drop it on your editor's timeline</dd></dl><button type="button" class="linkish keys-edit" data-open-shortcuts>Change shortcuts…</button>`;
 }
@@ -2786,6 +2860,7 @@ api.on('library:meta', (batch) => {
   }
   if (regroup) renderTreeSoon();
   if (S.tab === 'library') { if (S.sort.key === 'duration' || /[<>]\d/.test(S.query)) refresh({ keepSel: true }); else renderRows(); }
+  else if (S.tab === 'online' && S.own.list.length) renderRows(); // lengths and formats of your own sounds in the results
   if (S.current && S.current.kind === 'local') $('#nowMeta').textContent = metaLine(S.current);
 });
 
@@ -2830,7 +2905,10 @@ async function startApp() {
   setFiles(await api.getLibrary());
   renderTree();
   S.online.commercial = !!S.settings.commercialDefault;
-  setTab(['online', 'visuals'].includes(S.settings.startTab) ? S.settings.startTab : 'library');
+  S.online.mine = S.settings.searchMine !== false;
+  const start = startPage();
+  if (start === 'mine') showOwn({ type: 'all' });
+  else { if (start === 'visuals-mine') window.Visuals.state.view = { type: 'mine' }; setTab(start === 'browse' ? 'online' : 'visuals'); }
   updatePlayerButtons();
   refreshKeyHints();
   rescan(); // pick up changes since last launch

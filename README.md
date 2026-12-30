@@ -87,9 +87,15 @@ npm start
 
 ## What it does
 
-**Library tab: your folders**
-- Click **＋** under *Folders* to add as many folders as you like. Subfolders are indexed and shown as a tree.
-- Search is instant across file names and folder names:
+Soundbox has two browsers, **Audio** and **Visuals** (the coloured switch at the top left). Both work the same way and have the same pages in the sidebar:
+
+- **Browse**: one search through your own folders and the free online libraries. Your own files come first and show while you type; the online results follow below them.
+- **Favorites** and **Downloaded**: what you starred, and what you saved from online.
+- **My folders**: everything in your own folders, with the folder list, tags, renaming and sorting.
+
+**My folders: your own sounds**
+- Click **＋** next to *Folders* to add as many folders as you like. Subfolders are indexed and shown as a tree.
+- Search is instant across file names and folder names, here and in Browse:
   - `whoosh metal`: both words must match
   - `whoosh -reverse`: exclude a word
   - `<3s` / `>10` / `<1m`: filter by length
@@ -98,11 +104,11 @@ npm start
 - Categories are colour-coded with Resolve's clip colours (teal whooshes, orange impacts, yellow risers…), shown as a coloured edge on each row.
 - ★ favorites, sort by name, length or date. The index refreshes on every launch, or with **↻**.
 - **Rename** a sound (right-click → Rename, or `F2`): the file itself is renamed, its extension stays, and its favorite, tags and licence file come along. **Tags** (right-click → Edit tags, or `T`) are your own labels, kept by Soundbox without changing the audio files: they show on the row, are found by the search box, and get their own **Tags** list in the sidebar. The folder icon at the right of each row shows the file in Finder / File Explorer.
-- **Sound effects and music** are told apart automatically, and sorted into the same categories as the Online tab (22 for sound effects, 9 for music). Soundbox looks at the folder a file is in (a folder called *Music*, *Songs* or *Tracks* means music; *SFX*, *Foley* or *Ambience* means sound effects), the file name (*120bpm*, *Full Mix*, *Instrumental* mean music) and the genre tag inside the file. Files from pro libraries named with **UCS** codes (*DSGNBram_…*, *AMBUrbn_…*, the Universal Category System) are filed exactly. Use **SFX / Music / All** at the top to filter, or pick a category in the sidebar. Click *Find more … online* in the status bar to jump to the same category online.
+- **Sound effects and music** are told apart automatically, and sorted into the same categories as the online libraries (22 for sound effects, 9 for music). Soundbox looks at the folder a file is in (a folder called *Music*, *Songs* or *Tracks* means music; *SFX*, *Foley* or *Ambience* means sound effects), the file name (*120bpm*, *Full Mix*, *Instrumental* mean music) and the genre tag inside the file. Files from pro libraries named with **UCS** codes (*DSGNBram_…*, *AMBUrbn_…*, the Universal Category System) are filed exactly. Use **SFX / Music / All** at the top to filter, or pick a category in the sidebar. Click *Find more … online* in the status bar to jump to the same category online.
 
-**Online tab: free sounds & music**
+**Browse: your sounds and free ones online**
 
-Open the Online tab and click a **category** (whooshes, impacts, risers, drops, transitions, braams, pads & drones, stingers, glitch, UI, ambience, nature, animals, foley, human & voices, crowd, vehicles, weapons, explosions, sci-fi & magic, tech, comedy & memes, plus nine music moods from cinematic and dark to lo-fi and rock). You can preview every result straight away and save it with one click. Type in the search box to narrow a category down (e.g. *metal* inside Impacts).
+Type what you need, or click a **category** (whooshes, impacts, risers, drops, transitions, braams, pads & drones, stingers, glitch, UI, ambience, nature, animals, foley, human & voices, crowd, vehicles, weapons, explosions, sci-fi & magic, tech, comedy & memes, plus nine music moods from cinematic and dark to lo-fi and rock). You can preview every result straight away and save it with one click. Type in the search box to narrow a category down (e.g. *metal* inside Impacts). Up to six of your own sounds are listed above the online ones, with **Show all** for the rest. Go to another page and back to **Browse**, and your search is still there; click **Browse** once more for the start page.
 
 With a free Freesound key, categories search Freesound's tags and show the most-downloaded sounds first. Without one, Freesound's sounds come through Openverse.
 
@@ -116,13 +122,13 @@ With a free Freesound key, categories search Freesound's tags and show the most-
 | **Europeana** | free API key ([pro.europeana.eu/page/get-api](https://pro.europeana.eu/page/get-api)) | Cultural-heritage sound archives; only openly licensed items |
 | **xeno-canto** | free API key (on your [xeno-canto account](https://xeno-canto.org/account) page) | Wildlife recordings, mostly birds. Most are **non-commercial** (CC BY-NC-SA) |
 
-Paste keys in **Settings** (gear icon). Next to each source, Settings shows whether it's connected, or why a key isn't accepted. By default the Online tab searches **All sources**: every source you have a working key for, plus Openverse, mixed together with duplicates removed. Use the **sources dropdown** next to the search box to pick one, several or all sources; your choice is remembered. Every result shows its license:
+Paste keys in **Settings** (gear icon). Next to each source, Settings shows whether it's connected, or why a key isn't accepted. By default Browse searches **All sources**: your own folders and every source you have a working key for, plus Openverse, with duplicates removed. Use the **sources dropdown** next to the search box to pick one, several or all sources; your choice is remembered. Every result shows its license:
 green = CC0 / public domain (use freely), blue = credit the author, amber = **non-commercial** or no-derivatives.
 Turn on **Commercial-safe** in the filter row to hide NC results.
 
-### Filters (Online)
+### Filters
 
-A row of filters sits above the online results:
+A row of filters sits above the results in Browse. They work on your own sounds too, as far as the file tells:
 
 | Filter | Shown for | How exact |
 |---|---|---|
@@ -155,14 +161,14 @@ Tip: turn on **Keep window on top** in Settings → General to float the browser
 
 **Settings → Credits** explains how to credit the sounds you use, per library, with links to support each one.
 
-In **Settings → General** you can also have Soundbox follow your computer's light / dark mode, open on the Online tab, watch your folders for new sounds, choose how saved sounds are sorted and named, and export or import your settings (API keys and shortcuts included) to set up another computer.
+In **Settings → General** you can also have Soundbox follow your computer's light / dark mode, open on My folders or on Visuals, watch your folders for new sounds, choose how saved sounds are sorted and named, and export or import your settings (API keys and shortcuts included) to set up another computer.
 
 **Visuals: overlays, effects & footage**
-- The coloured switch at the top left chooses the browser: **Audio** (Library and Online) or **Visuals**. `Ctrl/⌘+3` goes straight to Visuals, `Ctrl/⌘+1` and `2` back to Audio.
+- The coloured switch at the top left takes you there, or `Ctrl/⌘+3`; the same key takes you back to where you were in Audio.
 - Pick an effect (light leaks, film grain, glitch & VHS, smoke, fire, particles, weather, confetti, transitions, green screen, countdowns, backgrounds, space) or type a search. Hover to play a clip, click it for a bigger preview and its details, **Save** it and drag it onto your timeline.
 - Results come from **Internet Archive** and **NASA** (no key) and **Pixabay** (free key: log in at [pixabay.com/api/docs](https://pixabay.com/api/docs/) and paste the key in Settings → Sources & keys). An item with several clips shows as a pack you can open.
 - **Make your own**: film grain, dust & scratches, light leaks, film burn, VHS, glitch, TV static, bokeh, floating dust, snow and rain. Set the look with a live preview, pick a size (Full HD, 4K, vertical, square), frame rate and length, then **Create file**, **Import** or **Playhead**. The files (H.264 MP4) are made on your computer, go into *My overlays* in your visuals folder and loop without a jump; **Change its settings…** under a finished one takes you back to how you made it. Film grain is *on grey*: blend it with **Overlay** (Playhead does that for you).
-- Add folders with your own overlays, clips and images under *Folders*; they're sorted by effect from their file and folder names, and shown above the online results.
+- Add folders with your own overlays, clips and images in **My folders**; they're sorted by effect from their file and folder names, and shown above the online results. Rename a clip (`F2`), give it tags (`T`) or another category (right-click), and sort by name, date, length or file size, as you do with sounds.
 - **Import** and **Playhead** send the clip straight to DaVinci Resolve Studio or Premiere Pro (Final Cut Pro: Import), saving it first. Playhead puts it on a video track above your footage, without its sound. Clips *on black* are blended with **Screen** for you; you can switch that off under the clip.
 - Dragging a clip *on black* yourself: set its blend mode to **Screen** in your editor. *Green screen*: use its keyer. *Transparent*: put it on a track above your footage.
 - Saved clips go into their own folder, *Soundbox Visuals* in your Documents (change it in **Settings → General**), sorted and named the way you chose for sounds, with a licence file each and their own `CREDITS.txt`.
@@ -177,8 +183,8 @@ These are the defaults. Change any of them in **Settings → Shortcuts**, along 
 | `↑ ↓` (Shift to extend) | Browse (auto-plays) |
 | `Space` / `Enter` (or ⏮ left of the waveform) | Play-pause / play from the start |
 | `⌘\` / `Ctrl+\` | Collapse the sidebar to icons, or expand it |
-| `F2` | Rename the selected sound (Library: renames the file; favorites and tags follow) |
-| `T` | Edit its tags (Library; with several selected: add tags to all) |
+| `F2` | Rename the selected sound or clip (the file itself; favorites and tags follow) |
+| `T` | Edit its tags (with several sounds selected: add tags to all) |
 | `Backspace` in an empty search box | Remove the category you're browsing |
 | Click the playing sound | Pause / resume |
 | Drag in a waveform (in a row or at the bottom) | Scrub (you hear the sound under the cursor) |
@@ -189,7 +195,7 @@ These are the defaults. Change any of them in **Settings → Shortcuts**, along 
 | `-` · `=` | Volume down · up |
 | `F` · `L` · `D` | Favorite · Loop · Download |
 | `I` · `P` | Import to media pool · Place at playhead |
-| `Ctrl/⌘+1 / 2 / 3` | Audio: Library / Audio: Online / Visuals |
+| `Ctrl/⌘+1 / 2 / 3` | My folders / Browse / switch between Audio and Visuals |
 | `?` | Show all keyboard shortcuts |
 
 ## Files
