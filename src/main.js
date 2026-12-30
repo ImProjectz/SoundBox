@@ -1096,7 +1096,9 @@ const listedVisual = (p) => typeof p === 'string' && visualRoots().some((r) => i
 ipcMain.handle('gif:read', async (_e, { item, path: p }) => {
   if (item) {
     if (!VISUAL_HOST.test(item.downloadUrl || '')) throw new Error('No downloadable file for this result.');
-    const r = await online.fetch(item.downloadUrl); if (!r.ok) throw new Error(`Download failed (HTTP ${r.status})`);
+    const r = await online.fetch(item.downloadUrl), pause = Math.ceil((+(r.headers && r.headers.get('retry-after')) || 60) / 60);
+    if (r.status === 429) throw new Error(`${item.sourceLabel} is getting too many requests. Try again in ${pause > 1 ? `${pause} minutes` : 'a minute'}.`);
+    if (!r.ok) throw new Error(`Download failed (HTTP ${r.status})`);
     if (/text\/html|application\/json/i.test(String((r.headers && r.headers.get('content-type')) || ''))) throw new Error(`${item.sourceLabel} sent a web page instead of the picture. Try again in a minute.`);
     return { data: Buffer.from(await r.arrayBuffer()), type: item.anim };
   }

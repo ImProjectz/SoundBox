@@ -236,21 +236,33 @@ async function emoji(q) {
 // ---------- Wikimedia Commons: moving GIFs ----------
 const COMMONS = 'https://commons.wikimedia.org/w/api.php';
 const text = (html) => String(html || '').replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&[a-z]+;|&#\d+;/gi, ' ').replace(/\s+/g, ' ').trim();
+// Commons asks apps to go easy on it: the same question isn't asked twice in ten minutes…
+const asked = new Map();
+async function askCommons(url) {
+  const was = asked.get(url); if (was && Date.now() - was.at < 6e5) return was.j;
+  const j = await getJSON(url);
+  if (j.error) throw new Error(/busy|limit|lag/i.test(j.error.code) ? 'Wikimedia Commons is busy. Try again in a minute.' : 'Wikimedia Commons can\'t be searched right now.'); // it says so in a normal answer
+  asked.set(url, { at: Date.now(), j }); if (asked.size > 60) asked.delete(asked.keys().next().value);
+  return j;
+}
 async function commons(q) {
   const per = 40, words = clean(q.query).replace(/\b(gifs?|memes?|animated)\b/gi, ' ').replace(/\s+/g, ' ').trim() || (q.cat && !q.cat.from ? q.cat.pix : '');
   const p = new URLSearchParams({ action: 'query', format: 'json', origin: '*', generator: 'search', gsrnamespace: '6', gsrlimit: String(per), gsroffset: String((q.page - 1) * per),
-    gsrsearch: `${words || GIF_START} filemime:image/gif`, prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata|metadata', iiurlwidth: '320', iiextmetadatafilter: 'LicenseShortName|LicenseUrl|Artist|ObjectName|Categories|Restrictions' });
+    gsrsearch: `${words || GIF_START} filemime:image/gif`, prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata|metadata', iiurlwidth: '330', iiextmetadatafilter: 'LicenseShortName|LicenseUrl|Artist|ObjectName|Categories|Restrictions' });
   if (q.filters.sort === 'newest') p.set('gsrsort', 'create_timestamp_desc');
-  const j = await getJSON(`${COMMONS}?${p}`);
+  const j = await askCommons(`${COMMONS}?${p}`);
   const items = Object.values((j.query && j.query.pages) || {}).sort((a, b) => a.index - b.index).map((pg) => {
     const f = (pg.imageinfo || [])[0]; if (!f || f.mime !== 'image/gif') return null;
     const m = Object.fromEntries((f.metadata || []).map((x) => [x.name, x.value])), x = f.extmetadata || {}, v = (k) => text(x[k] && x[k].value);
     if (!(m.frameCount > 1) || f.size > 30e6 || NSFW.test(`${pg.title} ${v('Categories')}`)) return null;
+    const plain = (u) => https(String(u || '').split('?')[0]), url = plain(f.url), // without the tracking labels Commons adds
+      // …and you look at its smaller versions; the original is for saving. (Very large ones have no moving small version.)
+      small = f.width * f.height * m.frameCount < 1e8 && plain(f.thumburl) || url, mid = f.width > 500 ? small.replace(/\/\d+px-(?=[^/]*$)/, '/500px-') : small;
     const lic = v('LicenseShortName'), title = text(pg.title.replace(/^File:/, '').replace(/\.gif$/i, '').replace(/_/g, ' '));
     return visual({
       key: String(pg.pageid), source: 'commons', sourceLabel: 'Wikimedia Commons', title, creator: v('Artist').slice(0, 120), duration: +m.duration || null, width: f.width, height: f.height, size: null,
       license: /^cc0/i.test(lic) ? 'CC0' : /public domain|^pd\b/i.test(lic) ? 'Public Domain' : lic || 'Unknown', licenseUrl: https(v('LicenseUrl')), anim: 'image/gif', ext: 'mov',
-      thumb: https(f.thumburl || f.url), thumbMoves: true, hoverUrl: https(f.url), previewUrl: https(f.url), downloadUrl: https(f.url), pageUrl: https(f.descriptionurl),
+      thumb: plain(f.thumburl) || url, thumbMoves: true, hoverUrl: small, previewUrl: mid, downloadUrl: url, pageUrl: https(f.descriptionurl),
       note: /trademark/i.test(v('Restrictions')) ? 'Shows a trademark.' : /personality/i.test(v('Restrictions')) ? 'Shows a person who can be recognised.' : '', tags: v('Categories').split('|').slice(0, 10),
     }, q);
   });
