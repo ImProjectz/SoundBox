@@ -413,7 +413,13 @@ app.whenReady().then(() => {
   step('library index', () => { index = store.loadIndex(); });
   step('waveform cache', loadThumbs);
   trimCache().catch((e) => log('Cache cleanup failed:', e.message));
-  step('online sources', () => online.setFetch(process.env.SB_TEST_FETCH ? require(process.env.SB_TEST_FETCH) : (url, opts) => net.fetch(url, opts)));
+  step('online sources', () => {
+    const go = process.env.SB_TEST_FETCH ? require(process.env.SB_TEST_FETCH) : (url, opts) => net.fetch(url, opts);
+    // Wikimedia asks apps to say who they are, with a page where they can be reached. Nobody else gets this.
+    const page = String((require('../package.json').repository || {}).url || '').replace(/\.git$/, ''), me = `Soundbox/${app.getVersion()}${page ? ` (${page})` : ''}`;
+    online.setFetch((url, opts = {}) => go(url, /^https:\/\/([a-z0-9-]+\.)*wikimedia\.org\//i.test(url) ? { ...opts, headers: { ...opts.headers, 'User-Agent': me } } : opts));
+    session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://*.wikimedia.org/*'] }, (d, next) => next({ requestHeaders: { ...d.requestHeaders, 'User-Agent': me } })); // pictures and sounds the window loads
+  });
   if (store.get().settings.host === 'premiere') step('Premiere connection', startPremiereBridge);
   hosts.refreshPremierePanel(path.join(resourceDir('hosts'), 'premiere-panel')).then((did) => did && log('Updated the Premiere panel.')).catch((e) => log('Premiere panel update failed:', e.message));
   createWindow();
