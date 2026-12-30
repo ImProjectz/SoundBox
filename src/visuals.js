@@ -268,7 +268,7 @@ async function commons(q) {
   });
   return { items: items.filter(Boolean), hasMore: !!(j.continue && j.continue.gsroffset), total: items.length };
 }
-const GIF_START = 'animation'; // what the GIFs page shows before you search
+const GIF_START = 'cat'; // what the GIFs page shows before you search
 
 // ---------- all together ----------
 const SOURCES = { pixabay, internetarchive, nasa, emoji, commons };
