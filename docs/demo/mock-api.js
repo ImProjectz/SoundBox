@@ -518,7 +518,7 @@
 
   // ---------- state ----------
   const settings = {
-    freesoundKey: '', jamendoClientId: '', europeanaKey: '', xenocantoKey: '', pixabayKey: '', downloadDir: '/Sounds/Soundbox Downloads', pythonPath: '', resolveBin: 'Soundbox',
+    freesoundKey: '', jamendoClientId: '', europeanaKey: '', xenocantoKey: '', pixabayKey: '', downloadDir: '/Sounds/Soundbox Downloads', visualDir: '/Clips/Soundbox Visuals', pythonPath: '', resolveBin: 'Soundbox',
     autoplay: true, volume: 0.8, alwaysOnTop: false, theme: 'system', hideEmptyCats: false, fps: '24', showTimecode: true, host: 'resolve', sources: 'all',
     startTab: 'library', uiScale: 1, commercialDefault: false, fileNaming: 'title-creator-library', fileTemplate: '', dlFolders: 'category', watchFolders: true,
   };
@@ -688,7 +688,7 @@
   const visKeys = () => ({ pixabay: settings.pixabayKey });
   const visMark = (l) => { for (const it of l) { const e = visSaved.get(it.id); if (e) { it.localPath = e.path; it.localUrl = e.url; } } return l; };
   Object.assign(api, {
-    getVisuals: async () => ({ folders: [], favorites: visFavs, categories: ((CFG.visCats || {}).VISUAL_CATEGORIES || []).map(({ id, name, hint, color }) => ({ id, name, hint, color })), dir: `${settings.downloadDir}/Visuals` }),
+    getVisuals: async () => ({ folders: [], favorites: visFavs, categories: ((CFG.visCats || {}).VISUAL_CATEGORIES || []).map(({ id, name, hint, color }) => ({ id, name, hint, color })), dir: settings.visualDir }),
     scanVisuals: async () => [...visSaved.values()],
     addVisualFolder: async () => { say('In the app, you pick a folder with your own overlays here.'); return []; },
     removeVisualFolder: async () => [],
@@ -700,8 +700,8 @@
     toggleVisualFav: async (it) => { visFavs = visFavs.some((x) => x.id === it.id) ? visFavs.filter((x) => x.id !== it.id) : [it, ...visFavs]; return visMark(visFavs.map((x) => ({ ...x }))); },
     downloadVisual: async (it) => { // "saved" in the demo's list, still playing from the library it came from
       for (let k = 1; k <= 5; k++) { await new Promise((r) => setTimeout(r, 160)); (listeners['visuals:progress'] || []).forEach((fn) => fn({ id: it.id, got: k, total: 5 })); }
-      const path = `${settings.downloadDir}/Visuals/${safe(it.title)}.${it.ext || 'mp4'}`;
-      visSaved.set(it.id, { ...it, id: path, kind: 'local', path, url: it.previewUrl, root: `${settings.downloadDir}/Visuals`, rel: '', mtime: Date.now(), codec: null, saved: true });
+      const path = `${settings.visualDir}/${safe(it.title)}.${it.ext || 'mp4'}`;
+      visSaved.set(it.id, { ...it, id: path, kind: 'local', path, url: it.previewUrl, root: settings.visualDir, rel: '', mtime: Date.now(), codec: null, saved: true });
       return { path, url: it.previewUrl };
     },
   });

@@ -1623,7 +1623,7 @@ $('#installPremiere').addEventListener('click', async () => {
   const r = await api.installPremierePanel();
   toast(r.ok ? r.message : r.error, r.ok ? 'ok' : 'err');
 });
-const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'pixabayKey', 'downloadDir', 'pythonPath', 'resolveBin', 'fps', 'theme', 'startTab', 'dlFolders', 'fileTemplate', 'uiScale'];
+const SETTING_FIELDS = ['freesoundKey', 'jamendoClientId', 'europeanaKey', 'xenocantoKey', 'pixabayKey', 'downloadDir', 'visualDir', 'pythonPath', 'resolveBin', 'fps', 'theme', 'startTab', 'dlFolders', 'fileTemplate', 'uiScale'];
 const FIELD_DEFAULTS = { uiScale: '1', fps: '24', theme: 'dark', startTab: 'library', dlFolders: 'category', fileTemplate: '{title} - {creator} - {library}' };
 const SETTING_CHECKS = { alwaysOnTop: false, showTimecode: true, watchFolders: true, commercialDefault: false }; // checkbox → its default
 function fillSettingsForm() {
@@ -1690,16 +1690,20 @@ function syncName() {
 function renderDlTree() {
   const f = $('#settingsForm'), mode = f.elements.dlFolders.value, t = editorTemplate();
   const ex = [NAME_EXAMPLE, { ...NAME_EXAMPLE, title: 'Morning Light', creator: 'Tidal Room', library: 'Jamendo', category: 'Lo-fi & Chill', licence: 'CC BY-SA 4.0', length: '1m35s', number: 'jamendo_98765' }];
-  const file = (v) => `${esc(nameFromTemplate(t, v) || v.title)}.mp3`;
+  const file = (v) => `${esc(nameFromTemplate(t, v) || v.title)}.${v.ext || 'mp3'}`;
   const FOLDER = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2h8.8A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
   const AUDIO = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 12h1M8 8v8M12 5v14M16 8v8M20 11v2"/></svg>';
   const TEXT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M9 12h6M9 16h6" stroke-linecap="round"/></svg>';
   const row = (depth, kind, label) => `<li class="dt-${kind}" style="--d:${depth}"><span class="dt-ic">${kind === 'dir' || kind === 'root' ? FOLDER : kind === 'txt' ? TEXT : AUDIO}</span><span class="dt-name">${label}</span></li>`;
-  const rows = [row(0, 'root', esc(baseName(f.elements.downloadDir.value || 'Soundbox Downloads')))];
-  if (mode === 'none') ex.forEach((v) => rows.push(row(1, 'file', file(v))));
-  else ex.forEach((v) => rows.push(row(1, 'dir', esc(mode === 'category' ? v.category : v.library)), row(2, 'file', file(v))));
-  rows.push(row(1, 'txt', 'CREDITS.txt'));
-  $('#dlTree').innerHTML = rows.join('');
+  const vis = [{ ...NAME_EXAMPLE, title: 'Warm Light Leak', creator: 'Studio Vale', library: 'Pixabay', category: 'Light leaks & flares', licence: 'Pixabay Content License', length: '12s', number: '48213', ext: 'mp4' }, { ...NAME_EXAMPLE, title: 'Slow Smoke', creator: 'Open Reels', library: 'Internet Archive', category: 'Smoke & fog', licence: 'CC0', length: '20s', number: 'slow-smoke', ext: 'mov' }];
+  const tree = (field, name, list) => {
+    const rows = [row(0, 'root', esc(baseName(f.elements[field].value || name)))];
+    if (mode === 'none') list.forEach((v) => rows.push(row(1, 'file', file(v))));
+    else list.forEach((v) => rows.push(row(1, 'dir', esc(mode === 'category' ? v.category : v.library)), row(2, 'file', file(v))));
+    return [...rows, row(1, 'txt', 'CREDITS.txt')].join('');
+  };
+  $('#dlTree').innerHTML = tree('downloadDir', 'Soundbox Downloads', ex);
+  $('#visTreeEx').innerHTML = tree('visualDir', 'Soundbox Visuals', vis);
 }
 $('#settingsForm').elements.dlFolders.addEventListener('change', renderDlTree);
 function setNameTemplate(tpl) { $('#nameEditor').innerHTML = esc(tpl).replace(/\{(\w+)\}/g, (m, k) => (NAME_TOKENS[k] ? tokChip(k) : m)); syncName(); }
@@ -1873,7 +1877,7 @@ $('#settings').addEventListener('close', async () => {
   patch.nudgeBig = clampNum(f.elements.nudgeBig.value, 0.1, 300, 5);
   patch.volStep = clampNum(f.elements.volStep.value, 1, 50, 10);
   patch.shortcuts = Object.fromEntries(Object.entries(draftKeys || KEYS).filter(([a, c]) => c !== DEFAULT_KEYS[a])); // only what differs, so new defaults still arrive
-  const dlChanged = patch.downloadDir !== S.settings.downloadDir;
+  const dlChanged = patch.downloadDir !== S.settings.downloadDir, visChanged = patch.visualDir !== S.settings.visualDir;
   const commercialChanged = patch.commercialDefault !== !!S.settings.commercialDefault;
   const pixabayChanged = patch.pixabayKey !== (S.settings.pixabayKey || '');
   S.settings = await api.setSettings(patch);
@@ -1886,7 +1890,7 @@ $('#settings').addEventListener('close', async () => {
   renderSources();
   toast('Settings saved', 'ok');
   if (dlChanged) rescan();
-  if (dlChanged || commercialChanged || pixabayChanged) window.Visuals.settingsChanged({ commercial: commercialChanged, folder: dlChanged });
+  if (dlChanged || visChanged || commercialChanged || pixabayChanged) window.Visuals.settingsChanged({ commercial: commercialChanged, folder: dlChanged || visChanged });
   if (S.tab === 'online' && S.online.error && S.online.query) searchOnline();
 });
 // Closing Settings by clicking outside it or pressing Esc: straight away if nothing changed,
@@ -1894,7 +1898,7 @@ $('#settings').addEventListener('close', async () => {
 let settingsAtOpen = {};
 const SETTING_LABELS = {
   pixabayKey: 'Pixabay key', freesoundKey: 'Freesound key', jamendoClientId: 'Jamendo client ID', europeanaKey: 'Europeana key', xenocantoKey: 'xeno-canto key',
-  downloadDir: 'downloads folder', pythonPath: 'Python', resolveBin: 'bin / event name', fps: 'timecode frame rate',
+  downloadDir: 'audio folder', visualDir: 'visuals folder', pythonPath: 'Python', resolveBin: 'bin / event name', fps: 'timecode frame rate',
   alwaysOnTop: 'keep-on-top switch', showTimecode: 'timecode switch',
   nudge: 'small step', nudgeBig: 'big step', volStep: 'volume step', shortcuts: 'keyboard shortcuts',
   theme: 'appearance', startTab: 'start tab', uiScale: 'interface size', dlFolders: 'download folders', fileTemplate: 'file names', watchFolders: 'folder watching', commercialDefault: 'Commercial-safe at start',
@@ -1959,7 +1963,7 @@ $('#importSettings').addEventListener('click', async () => {
   fillSettingsForm(); settingsAtOpen = settingsState(); // the form now shows what was imported (already saved)
   toast('Settings imported', 'ok');
 });
-$('#pickDl').addEventListener('click', async () => { const p = await api.pickFolder(); if (p) { $('#settingsForm').elements.downloadDir.value = p; renderDlTree(); } });
+$$('[data-pickdir]').forEach((b) => b.addEventListener('click', async () => { const p = await api.pickFolder(); if (p) { $('#settingsForm').elements[b.dataset.pickdir].value = p; renderDlTree(); } }));
 $('#settingsForm').addEventListener('click', (e) => { const a = e.target.closest('a[data-url]'); if (a) { e.preventDefault(); api.openUrl(a.dataset.url); } });
 
 // ---------- events ----------

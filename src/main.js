@@ -446,8 +446,8 @@ ipcMain.handle('settings:set', async (_e, patch) => {
   if ('watchFolders' in patch) startWatchers();
   if ('uiScale' in patch) applyZoom(patch.uiScale);
   if (patch.host === 'premiere') { try { startPremiereBridge(); } catch (e) { log('Premiere connection failed:', e); } }
-  if (patch.downloadDir && patch.downloadDir !== s.settings.downloadDir) {
-    try { await fsp.mkdir(patch.downloadDir, { recursive: true }); } catch {}
+  for (const k of ['downloadDir', 'visualDir']) if (patch[k] && patch[k] !== s.settings[k]) {
+    try { await fsp.mkdir(patch[k], { recursive: true }); } catch {}
   }
   return settings;
 });
@@ -502,7 +502,7 @@ ipcMain.handle('settings:import', async () => {
   try { data = JSON.parse(await fsp.readFile(r.filePaths[0], 'utf8')); } catch { return { error: "That file isn't a Soundbox settings file." }; }
   if (!data || data.app !== 'Soundbox' || typeof data.settings !== 'object') return { error: "That file isn't a Soundbox settings file." };
   const s = store.get(), cur = s.settings, inc = { ...data.settings };
-  if (!inc.downloadDir || !fs.existsSync(inc.downloadDir)) delete inc.downloadDir; // a folder from another computer
+  for (const k of ['downloadDir', 'visualDir']) if (!inc[k] || !fs.existsSync(inc[k])) delete inc[k]; // a folder from another computer
   if (inc.pythonPath && !fs.existsSync(inc.pythonPath) && /[\\/]/.test(inc.pythonPath)) delete inc.pythonPath;
   const settings = { ...cur, ...Object.fromEntries(Object.entries(inc).filter(([k]) => k in cur || ['shortcuts', 'nudge', 'nudgeBig', 'volStep'].includes(k))) };
   const favs = s.onlineFavorites || [], ids = new Set(favs.map((f) => f.id));
@@ -933,7 +933,9 @@ const licenseText = (item) => [
 ].join('\n');
 
 // ---------- Visuals tab: overlays, effects and footage (src/visuals.js, src/visual-library.js) ----------
-const visualDir = () => path.join(store.get().settings.downloadDir, 'Visuals'); // saved clips, next to the saved sounds
+const visualDir = () => store.get().settings.visualDir; // saved clips and made overlays, apart from the saved sounds
+const oldVisualDir = () => path.join(store.get().settings.downloadDir, 'Visuals'); // where they went before they had their own folder: still listed
+const isSavedVisual = (p) => isInside(p, visualDir()) || isInside(p, oldVisualDir());
 const visualKeys = () => ({ pixabay: store.get().settings.pixabayKey });
 const VISUAL_HOST = /^https:\/\/([a-z0-9-]+\.)*(pixabay\.com|archive\.org|nasa\.gov)\//i;
 // Pixabay asks for its answers to be kept for a day; kept on disk, so a restart doesn't ask again.
@@ -954,14 +956,14 @@ const withSaved = (items) => { // results you already saved play and drag from y
 };
 const visualFavs = () => withSaved((store.get().visualFavorites || []).filter((it) => it.kind === 'online' || fs.existsSync(it.path)).map((it) => ({ ...it })));
 function visualRoots() {
-  const roots = [...(store.get().visualFolders || [])], dl = visualDir();
-  if (!roots.some((r) => samePathCase(r) === samePathCase(dl) || isInside(dl, r))) roots.push(dl);
+  const roots = [...(store.get().visualFolders || [])];
+  for (const dl of [visualDir(), oldVisualDir()]) if (fs.existsSync(dl) && !roots.some((r) => samePathCase(r) === samePathCase(dl) || isInside(dl, r))) roots.push(dl);
   return roots;
 }
 let visualScan = null; // one scan at a time; asking again while it runs gets the same answer
 function scanVisuals() {
   visualScan = visualScan || visualLibrary.scan(visualRoots(), path.join(app.getPath('userData'), 'visuals-index.json'))
-    .then((list) => { for (const e of list) e.saved = isInside(e.path, visualDir()); return list; })
+    .then((list) => { for (const e of list) e.saved = isSavedVisual(e.path); return list; })
     .finally(() => { visualScan = null; });
   return visualScan;
 }
@@ -1083,7 +1085,7 @@ async function saveVisual(item) {
     for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${base} (${n}).${ext}`);
     await fsp.rename(part, file);
     await fsp.writeFile(file.replace(/\.[^.]+$/, '.license.txt'), licenseText(item), 'utf8').catch(() => {});
-    await appendCredits(s.settings.downloadDir, item);
+    await appendCredits(visualDir(), item);
     store.update({ downloads: { ...(store.get().downloads || {}), [item.id]: file } });
     return { path: file, url: pathToFileURL(file).href };
   } catch (e) { await fsp.rm(part, { force: true }).catch(() => {}); throw e; }

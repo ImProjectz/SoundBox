@@ -19,7 +19,8 @@ const defaults = (docs) => ({
     pixabayKey: '',
     visualBlend: true,        // Visuals: the Playhead button blends clips on black with Screen
     xenocantoKey: '',
-    downloadDir: path.join(docs, 'Soundbox Downloads'),
+    downloadDir: path.join(docs, 'Soundbox Downloads'), // saved sounds
+    visualDir: path.join(docs, 'Soundbox Visuals'),     // saved clips and the overlays you make
     pythonPath: '',
     resolveBin: 'Soundbox',
     autoplay: true,
