@@ -101,7 +101,7 @@ const KEY_ACTIONS = [
   { group: 'Your library', items: [['rename', 'Rename', 'F2'], ['tags', 'Tags', 'T']] },
   { group: 'Your editor', items: [['import', 'Import', 'I'], ['playhead', 'Place at the playhead', 'P']] },
   { group: 'Window', items: [
-    ['sidebar', 'Collapse / expand the sidebar', 'Mod \\'], ['library', 'Library tab', 'Mod 1'], ['online', 'Online tab', 'Mod 2'], ['visuals', 'Visuals tab', 'Mod 3'], ['settings', 'Settings', 'Mod ,'],
+    ['sidebar', 'Collapse / expand the sidebar', 'Mod \\'], ['library', 'Audio: Library', 'Mod 1'], ['online', 'Audio: Online', 'Mod 2'], ['visuals', 'Visuals', 'Mod 3'], ['settings', 'Settings', 'Mod ,'],
   ] },
 ];
 const DEFAULT_KEYS = Object.fromEntries(KEY_ACTIONS.flatMap((g) => g.items.map(([id, , k]) => [id, k])));
@@ -1531,9 +1531,46 @@ function rowStar(it, sel) {
 }
 
 // ---------- tabs / views ----------
-function setTab(tab) {
+// The switch at the top left: the audio browser (Library and Online) or the visuals browser.
+let audioTab = 'library'; // where you were in the audio browser: going back to it brings you there
+function showMode(mode, instant) {
+  const b = $('#modeBtn'); b.classList.toggle('instant', instant); b.dataset.mode = mode;
+  b.title = `You're in the ${mode} browser. Click to switch.`; b.setAttribute('aria-label', `Browser: ${mode === 'audio' ? 'Audio' : 'Visuals'}`);
+  $$('#modeMenu .mode-card').forEach((c) => c.setAttribute('aria-checked', String(c.dataset.mode === mode)));
+}
+function toggleModeMenu(open, instant = false) {
+  $('#modeBtn').classList.toggle('instant', instant);
+  showEl($('#modeMenu'), open, instant); $('#modeBtn').setAttribute('aria-expanded', String(open));
+}
+$('#modeBtn').addEventListener('click', (e) => {
+  const open = $('#modeMenu').hidden, keys = e.detail === 0; // pressed with the keyboard: no animation, and start on the current one
+  toggleModeMenu(open, keys);
+  if (open && keys) $('#modeMenu [aria-checked="true"]').focus();
+});
+$('#modeMenu').addEventListener('click', (e) => {
+  const c = e.target.closest('.mode-card'); if (!c) return;
+  const keys = e.detail === 0, mode = c.dataset.mode;
+  toggleModeMenu(false, keys);
+  if (mode !== $('#modeBtn').dataset.mode) setTab(mode === 'audio' ? audioTab : 'visuals', !keys);
+  if (keys) $('#modeBtn').focus();
+});
+$('#modeDd').addEventListener('keydown', (e) => {
+  const cards = $$('#modeMenu .mode-card'), i = cards.indexOf(document.activeElement), open = !$('#modeMenu').hidden;
+  if (e.key === 'Escape' && open) { toggleModeMenu(false, true); $('#modeBtn').focus(); }
+  else if (/^Arrow/.test(e.key) && (open || e.key === 'ArrowDown')) {
+    if (!open) toggleModeMenu(true, true);
+    (i < 0 ? $('#modeMenu [aria-checked="true"]') : cards[(i + 1) % cards.length]).focus(); // there are two: every arrow goes to the other
+  } else if (e.key === 'Tab' && open) { toggleModeMenu(false, true); return; }
+  else if (!(open && (e.key === 'Enter' || e.key === ' '))) return; // these press the card, and don't reach the shortcuts
+  else { e.stopPropagation(); return; }
+  e.preventDefault(); e.stopPropagation();
+});
+
+function setTab(tab, animate = false) {
   const was = S.tab;
   S.tab = tab;
+  if (tab !== 'visuals') audioTab = tab;
+  showMode(tab === 'visuals' ? 'visuals' : 'audio', !animate);
   // Visuals has its own list, preview and search (visuals.js); the sound list and player step aside.
   const vis = tab === 'visuals';
   document.body.classList.toggle('tab-visuals', vis);
@@ -2112,6 +2149,7 @@ document.addEventListener('click', closeSrcMenu);
 document.addEventListener('pointerdown', (e) => {
   const t = e.target;
   if (!$('#srcMenu').hidden && !t.closest('#srcDd')) closeSrcMenu();
+  if (!$('#modeMenu').hidden && !t.closest('#modeDd')) toggleModeMenu(false);
   if (openFilter && !t.closest('#filterMenu, #visMenu, #filterBar, #favBar, #visBar')) closeFilterMenu();
   if (HOST_MENUS.some((id) => !$(id).hidden) && !t.closest('.host-btn, .host-menu')) closeHostMenu();
   if (!$('#moreMenu').hidden && !t.closest('#moreMenu, #moreBtn')) $('#moreMenu').hidden = true;

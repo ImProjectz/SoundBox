@@ -157,7 +157,8 @@ Tip: turn on **Keep window on top** in Settings → General to float the browser
 
 In **Settings → General** you can also have Soundbox follow your computer's light / dark mode, open on the Online tab, watch your folders for new sounds, choose how saved sounds are sorted and named, and export or import your settings (API keys and shortcuts included) to set up another computer.
 
-**Visuals tab: overlays, effects & footage**
+**Visuals: overlays, effects & footage**
+- The coloured switch at the top left chooses the browser: **Audio** (Library and Online) or **Visuals**. `Ctrl/⌘+3` goes straight to Visuals, `Ctrl/⌘+1` and `2` back to Audio.
 - Pick an effect (light leaks, film grain, glitch & VHS, smoke, fire, particles, weather, confetti, transitions, green screen, countdowns, backgrounds, space) or type a search. Hover to play a clip, click it for a bigger preview and its details, **Save** it and drag it onto your timeline.
 - Results come from **Internet Archive** and **NASA** (no key) and **Pixabay** (free key: log in at [pixabay.com/api/docs](https://pixabay.com/api/docs/) and paste the key in Settings → Sources & keys). An item with several clips shows as a pack you can open.
 - **Make your own**: film grain, dust & scratches, light leaks, film burn, VHS, glitch, TV static, bokeh, floating dust, snow and rain. Set the look with a live preview, pick a size (Full HD, 4K, vertical, square), frame rate and length, then **Create file**, **Import** or **Playhead**. The files (H.264 MP4) are made on your computer, go into *Visuals/My overlays* and loop without a jump; **Change its settings…** under a finished one takes you back to how you made it. Film grain is *on grey*: blend it with **Overlay** (Playhead does that for you).
@@ -188,7 +189,7 @@ These are the defaults. Change any of them in **Settings → Shortcuts**, along 
 | `-` · `=` | Volume down · up |
 | `F` · `L` · `D` | Favorite · Loop · Download |
 | `I` · `P` | Import to media pool · Place at playhead |
-| `Ctrl/⌘+1 / 2 / 3` | Library / Online / Visuals tab |
+| `Ctrl/⌘+1 / 2 / 3` | Audio: Library / Audio: Online / Visuals |
 | `?` | Show all keyboard shortcuts |
 
 ## Files

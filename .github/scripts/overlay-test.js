@@ -13,7 +13,7 @@ setTimeout(() => { console.log('FAIL took too long'); quit(1); }, 9 * 60000);
 // in the window: make one the way a person does, then play it back and measure its light at a few moments
 const make = async (id, fmt, moments) => {
   const wait = async (f, ms, what) => { const t = Date.now(); for (;;) { const v = f(); if (v) return v; if (Date.now() - t > ms) throw new Error(`waited for ${what}; the app says: ${document.querySelector('#toast').textContent}`); await new Promise((r) => setTimeout(r, 50)); } };
-  document.querySelector('.tab[data-tab="visuals"]').click(); (await wait(() => document.querySelector('#vMake'), 9000, 'the Visuals tab')).click();
+  document.querySelector('.mode-card[data-mode="visuals"]').click(); (await wait(() => document.querySelector('#vMake'), 9000, 'the Visuals tab')).click();
   const name = SBOverlays.byId[id].name, tile = await wait(() => [...document.querySelectorAll('.vt.make')].find((x) => x.querySelector('.vt-name').textContent === name), 9000, 'the tile'); tile.click();
   for (const k in fmt) { const s = await wait(() => document.querySelector(`[data-mkfmt="${k}"]`), 9000, 'the settings'); s.value = fmt[k]; if (!s.value) throw new Error(`no such choice: ${fmt[k]}`); s.dispatchEvent(new Event('change', { bubbles: true })); }
   const t = performance.now(); (await wait(() => document.querySelector('[data-go="create"]'), 9000, 'the button')).click();
