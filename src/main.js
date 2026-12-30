@@ -333,6 +333,7 @@ function createWindow() {
   win.once('ready-to-show', () => { if (process.platform === 'darwin') app.focus({ steal: true }); });
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.on('close', () => { const [width, height] = win.getSize(); store.update({ window: { width, height } }); });
+  win.webContents.on('will-navigate', (e) => e.preventDefault()); // the window only ever shows the app: a dropped link or file can't take its place
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
 }
 
@@ -579,7 +580,7 @@ async function renameOnDisk(p, name) { // → { path } or { error }
   const s = store.get(), move = (x) => (x === p ? np : x);
   const moveKey = (obj) => { if (!obj || !(p in obj)) return obj || {}; const o = { ...obj }; o[np] = o[p]; delete o[p]; return o; };
   store.update({
-    favorites: (s.favorites || []).map(move), tags: moveKey(s.tags), downloadInfo: moveKey(s.downloadInfo), catOverride: moveKey(s.catOverride), visualCats: moveKey(s.visualCats),
+    favorites: (s.favorites || []).map(move), tags: moveKey(s.tags), downloadInfo: moveKey(s.downloadInfo), catOverride: moveKey(s.catOverride), visualCats: moveKey(s.visualCats), converted: moveKey(s.converted),
     downloads: Object.fromEntries(Object.entries(s.downloads || {}).map(([k, v]) => [k, move(v)])),
     visualFavorites: (s.visualFavorites || []).map((x) => (x.kind === 'local' && x.path === p ? { ...x, id: np, path: np, url: pathToFileURL(np).href, title: clean } : x)),
   });
@@ -942,7 +943,7 @@ const visualDir = () => store.get().settings.visualDir; // saved clips and made 
 const oldVisualDir = () => path.join(store.get().settings.downloadDir, 'Visuals'); // where they went before they had their own folder: still listed
 const isSavedVisual = (p) => isInside(p, visualDir()) || isInside(p, oldVisualDir());
 const visualKeys = () => ({ pixabay: store.get().settings.pixabayKey });
-const VISUAL_HOST = /^https:\/\/([a-z0-9-]+\.)*(pixabay\.com|archive\.org|nasa\.gov)\//i;
+const VISUAL_HOST = /^https:\/\/([a-z0-9-]+\.)*(pixabay\.com|archive\.org|nasa\.gov|fonts\.gstatic\.com|upload\.wikimedia\.org)\//i;
 // Pixabay asks for its answers to be kept for a day; kept on disk, so a restart doesn't ask again.
 const pixCache = (() => {
   const max = 150; let map = null, timer = null;
@@ -969,7 +970,13 @@ let visualScan = null; // one scan at a time; asking again while it runs gets th
 function scanVisuals() {
   visualScan = visualScan || visualLibrary.scan(visualRoots(), path.join(app.getPath('userData'), 'visuals-index.json'))
     .then((list) => { // what Soundbox keeps about them: saved from online, your tags, and a category you picked
-      const { tags = {}, visualCats = {} } = store.get();
+      const { tags = {}, visualCats = {}, converted = {} } = store.get(), hide = new Set();
+      for (const e of list) { // a GIF and the clip made from it are one thing: the GIF is listed, your editor gets the clip
+        const own = e.anim && (converted[e.path] || []).filter((c) => c.mtime === e.mtime && fs.existsSync(c.path));
+        if (own && own.length) { e.clips = own.map(({ path: p, key }) => ({ path: p, key })); own.forEach((c) => hide.add(c.path)); }
+        e.unclear = isInside(e.path, gifDir()); // you brought it in yourself: nobody says whether you may use it
+      }
+      if (hide.size) list = list.filter((e) => !hide.has(e.path));
       for (const e of list) { const own = VISUAL_CAT[visualCats[e.path]]; Object.assign(e, { saved: isSavedVisual(e.path), utags: tags[e.path] || [], autoCats: e.cats, catSet: !!own }, own ? { cats: [own.id] } : null); }
       return list;
     })
@@ -1062,14 +1069,18 @@ ipcMain.handle('overlay:start', async (_e, o) => {
   making.set(id, { writer: await Mp4Writer.open(part, info), part, dir, name: safeName(o.name) });
   return id;
 });
-ipcMain.handle('overlay:frame', async (_e, id, data, info) => { const m = making.get(id); if (m) await m.writer.add(Buffer.from(data.buffer || data, data.byteOffset || 0, data.byteLength), { frame: whole(info.frame, 0, 1e6), key: info.key }); });
+const bytes = (d) => Buffer.from(d.buffer || d, d.byteOffset || 0, d.byteLength);
+ipcMain.handle('overlay:frame', async (_e, id, data, info) => {
+  const m = making.get(id), b = bytes(data), at = whole(info.frame, 0, 1e6); if (!m) return;
+  for (let k = 0; k < whole(info.copies || 1, 1, 1e5); k++) await m.writer.add(b, { frame: at + k, key: info.key });
+});
+const freeName = (dir, base, ext) => { let f = path.join(dir, `${base}.${ext}`); for (let n = 2; fs.existsSync(f); n++) f = path.join(dir, `${base} (${n}).${ext}`); return f; };
 ipcMain.handle('overlay:finish', async (_e, id, avcC) => {
   const m = making.get(id); if (!m) throw new Error('This overlay was cancelled.');
   making.delete(id);
   try {
     await m.writer.finish(avcC);
-    let file = path.join(m.dir, `${m.name}.mp4`);
-    for (let n = 2; fs.existsSync(file); n++) file = path.join(m.dir, `${m.name} (${n}).mp4`);
+    const file = freeName(m.dir, m.name, 'mp4');
     await fsp.rename(m.part, file);
     return { path: file, url: pathToFileURL(file).href };
   } catch (e) { await m.writer.abort(); throw e; }
@@ -1077,13 +1088,72 @@ ipcMain.handle('overlay:finish', async (_e, id, avcC) => {
 const cancelOverlay = async (id) => { const m = making.get(id); if (m) { making.delete(id); await m.writer.abort(); } };
 ipcMain.handle('overlay:cancel', (_e, id) => cancelOverlay(id));
 
+// ---------- GIFs, stickers and other moving pictures (renderer/convert-worker.js) ----------
+// The window turns them into ProRes clips with transparency; here they are read, and written to disk.
+const gifDir = () => path.join(visualDir(), 'My GIFs'); // the ones you add yourself, and clips made from GIFs in your folders
+const listedVisual = (p) => typeof p === 'string' && visualRoots().some((r) => isInside(p, r)) && fs.existsSync(p);
+// The bytes of a picture: { item } online, { path } in your folders (of a clip Soundbox made: the GIF it was made from).
+ipcMain.handle('gif:read', async (_e, { item, path: p }) => {
+  if (item) {
+    if (!VISUAL_HOST.test(item.downloadUrl || '')) throw new Error('No downloadable file for this result.');
+    const r = await online.fetch(item.downloadUrl); if (!r.ok) throw new Error(`Download failed (HTTP ${r.status})`);
+    if (/text\/html|application\/json/i.test(String((r.headers && r.headers.get('content-type')) || ''))) throw new Error(`${item.sourceLabel} sent a web page instead of the picture. Try again in a minute.`);
+    return { data: Buffer.from(await r.arrayBuffer()), type: item.anim };
+  }
+  if (!listedVisual(p)) throw new Error('This file is no longer in your folders.');
+  const ext = path.extname(p).toLowerCase(), size = fs.statSync(p).size, info = (await visualLibrary.probe(p, ext, size)) || {};
+  if (info.anim) return { data: await fsp.readFile(p), type: info.anim };
+  if (!info.src) throw new Error('This isn\'t a GIF.');
+  const fh = await fsp.open(p, 'r');
+  try { const b = Buffer.alloc(info.src.size); await fh.read(b, 0, b.length, info.src.at); return { data: b, type: info.src.type }; } finally { await fh.close(); }
+});
+// Where it goes. { item } from online: like any saved clip. { from } a GIF in your folders, or { name } one you dropped: My GIFs.
+async function gifPlace({ item, from, name }) {
+  if (item) return visualPlace(item);
+  if (from && !listedVisual(from)) throw new Error('This file is no longer in your folders.');
+  await fsp.mkdir(gifDir(), { recursive: true });
+  return { dir: gifDir(), base: safeName(from ? path.basename(from, path.extname(from)) : String(name || '')) || 'GIF' };
+}
+async function gifDone({ item, from, key }, file) {
+  if (item) await visualSaved(item, file);
+  if (from) {
+    const all = store.get().converted || {}, mtime = fs.statSync(from).mtimeMs;
+    store.update({ converted: { ...all, [from]: [...(all[from] || []).filter((c) => c.mtime === mtime && c.key !== key && fs.existsSync(c.path)), { path: file, mtime, key: String(key) }] } });
+  }
+  return { path: file, url: pathToFileURL(file).href };
+}
+ipcMain.handle('gif:start', async (_e, o) => {
+  const type = String((o.source || {}).type), data = bytes(o.source.data);
+  if (!/^image\/[a-z]+$/.test(type) || data.length > 200e6) throw new Error('This picture is too large.');
+  const { dir, base } = await gifPlace(o), id = crypto.randomBytes(6).toString('hex'), part = path.join(dir, `.${id}.part`);
+  making.set(id, { writer: await Mp4Writer.open(part, { width: whole(o.width, 1, 8192), height: whole(o.height, 1, 8192), num: whole(o.num, 1, 240000), den: whole(o.den, 1, 2000), info: { v: 1 }, codec: 'prores', alpha: !!o.alpha, source: { type, data } }), part, dir, name: base, from: { item: o.item, from: o.from, key: o.key } });
+  return id;
+});
+ipcMain.handle('gif:finish', async (_e, id, times) => {
+  const m = making.get(id); if (!m) throw new Error('stopped');
+  making.delete(id);
+  try {
+    const most = Math.max(1, Math.floor(2e9 / m.writer.samples.reduce((n, s) => n + s.size, 1))); // never more than 2 GB of the same loop
+    await m.writer.repeat(Math.min(whole(times, 1, 10000), most)); await m.writer.finish();
+    const file = freeName(m.dir, m.name, 'mov'); await fsp.rename(m.part, file);
+    return await gifDone(m.from, file);
+  } catch (e) { await m.writer.abort(); throw e; }
+});
+// One that doesn't move: a PNG (or the JPEG it was) is all an editor needs.
+ipcMain.handle('gif:still', async (_e, o) => {
+  const { dir, base } = await gifPlace(o), b = bytes(o.data), file = freeName(dir, base, b[0] === 0xff ? 'jpg' : 'png');
+  await fsp.writeFile(file, b);
+  return gifDone(o, file);
+});
+
 const visualJobs = new Map(); // id → the save that's running
 ipcMain.handle('visuals:download', (_e, item) => {
   if (!item || typeof item.id !== 'string' || !VISUAL_HOST.test(item.downloadUrl || '')) throw new Error('No downloadable file for this result.');
   if (!visualJobs.has(item.id)) visualJobs.set(item.id, saveVisual(item).finally(() => visualJobs.delete(item.id)));
   return visualJobs.get(item.id);
 });
-async function saveVisual(item) {
+// The folder and the name a saved clip gets.
+async function visualPlace(item) {
   const s = store.get();
   const cat = VISUAL_CAT[(item.cats || [])[0]] || VISUAL_CAT[guessVisual(item.title, (item.tags || []).join(' '))[0]];
   const catName = cat ? cat.name : 'Other';
@@ -1091,22 +1161,27 @@ async function saveVisual(item) {
   const sub = s.settings.dlFolders === 'none' ? '' : safeName(s.settings.dlFolders === 'library' ? item.sourceLabel : catName);
   const dir = path.join(visualDir(), sub);
   await fsp.mkdir(dir, { recursive: true });
+  return { dir, base: safeName(fileNameFrom(fileTemplate(s.settings), { ...item, id: item.id.replace(/^v:/, ''), catName })) || safeName(item.title) || 'Clip' };
+}
+// …and what's kept about it: the licence next to it, the credit, and that you have it.
+async function visualSaved(item, file) {
+  await fsp.writeFile(file.replace(/\.[^.]+$/, '.license.txt'), licenseText(item), 'utf8').catch(() => {});
+  await appendCredits(visualDir(), item);
+  store.update({ downloads: { ...(store.get().downloads || {}), [item.id]: file } });
+}
+async function saveVisual(item) {
+  const { dir, base } = await visualPlace(item);
   const r = await online.fetch(item.downloadUrl);
   if (!r.ok) throw new Error(`Download failed (HTTP ${r.status})`);
   const type = String((r.headers && r.headers.get('content-type')) || '');
   if (/text\/html|application\/json/i.test(type)) throw new Error(`${item.sourceLabel} sent a web page instead of the clip. Try again in a minute.`);
   const ext = visualLibrary.isVisual('.' + String(item.ext || '').toLowerCase()) ? String(item.ext).toLowerCase() : 'mp4';
-  const base = safeName(fileNameFrom(fileTemplate(s.settings), { ...item, id: item.id.replace(/^v:/, ''), catName })) || safeName(item.title) || 'Clip';
   // Written next to its final place and renamed at the end: a half-finished clip never looks like a whole one.
   const part = path.join(dir, `.${crypto.randomBytes(6).toString('hex')}.part`);
   try {
     await streamToFile(r, part, (got, total) => send('visuals:progress', { id: item.id, got, total: total || item.size || 0 }));
-    let file = path.join(dir, `${base}.${ext}`);
-    for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${base} (${n}).${ext}`);
-    await fsp.rename(part, file);
-    await fsp.writeFile(file.replace(/\.[^.]+$/, '.license.txt'), licenseText(item), 'utf8').catch(() => {});
-    await appendCredits(visualDir(), item);
-    store.update({ downloads: { ...(store.get().downloads || {}), [item.id]: file } });
+    const file = freeName(dir, base, ext); await fsp.rename(part, file);
+    await visualSaved(item, file);
     return { path: file, url: pathToFileURL(file).href };
   } catch (e) { await fsp.rm(part, { force: true }).catch(() => {}); throw e; }
 }
@@ -1137,7 +1212,7 @@ ipcMain.handle('host:send', async (_e, { host, action, files, blend }) => {
   valid = await Promise.all(valid.map(async (f) => {
     if (f.kind !== 'video' && f.kind !== 'image') return f;
     const p = (await visualLibrary.probe(f.path, path.extname(f.path).toLowerCase(), fs.statSync(f.path).size)) || {};
-    return { path: f.path, kind: f.kind, duration: p.duration || f.duration || null, width: p.width || null, height: p.height || null, fps: p.fps || null, ...(p.hasAudio === undefined ? {} : { hasAudio: p.hasAudio }) };
+    return { path: f.path, kind: f.kind, duration: p.duration || f.duration || null, width: p.width || null, height: p.height || null, fps: p.fps || null, ...(p.src && p.alpha ? { alpha: 'straight' } : {}), ...(p.hasAudio === undefined ? {} : { hasAudio: p.hasAudio }) };
   }));
   const extra = blend === 'screen' || blend === 'overlay' ? { blend } : {};
   if (host === 'resolve') return runBridge({ action, files: valid, bin, ...extra });

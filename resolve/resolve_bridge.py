@@ -212,6 +212,12 @@ def main():
         kinds = sorted({os.path.splitext(f["path"])[1].lstrip(".").upper() for f in files})
         return out({"ok": False, "error": f"Resolve wouldn't import the {'/'.join(kinds)} file. It may not support this format."})
     visual = any(f.get("kind") in ("video", "image") for f in files)
+    for f, clip in zip(files, clips):
+        if clip and f.get("alpha") == "straight":  # clips Soundbox made from GIFs and stickers: soft edges stay clean
+            try:
+                clip.SetClipProperty("Alpha mode", "Straight")
+            except Exception:  # not in this Resolve version: only half see-through edges look slightly different
+                pass
 
     if req.get("action") != "playhead":
         return out({"ok": True, "message": f"Imported {imported} clip(s) into bin '{folder.GetName()}'."})

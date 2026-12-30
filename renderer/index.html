@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: file:; media-src 'self' file: https: http: blob:; connect-src 'self'" />
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: file:; media-src 'self' file: https: http: blob:; connect-src 'self'" />
   <title>Soundbox</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -139,6 +139,7 @@
       <div class="fmenu" id="visMenu" role="menu" hidden></div>
       <div class="v-scroll" id="vScroll" tabindex="0"><div id="vBody"></div></div>
       <div class="v-status" id="vStatus" role="status"></div>
+      <div class="v-drop" id="vDrop" aria-hidden="true"><div><b>Drop GIFs, stickers and pictures</b><span>They become clips your editor opens, see-through parts included.</span></div></div>
     </div>
     <aside class="v-panel" id="vPanel" aria-label="Selected clip" hidden></aside>
     <div class="host-menu" id="visHostMenu" role="menu" hidden></div>
@@ -351,7 +352,7 @@
             <input name="pixabayKey" type="password" autocomplete="off" placeholder="Paste key" />
             <small>Free — log in at <a href="#" data-url="https://pixabay.com/api/docs/">pixabay.com/api/docs</a>; your key is shown there under “Parameters”. Overlays, effects and stock clips, free for commercial use.</small>
           </label>
-          <small>Internet Archive and NASA are searched too, without a key.</small>
+          <small>Internet Archive, NASA, Wikimedia Commons and Google's animated emoji are searched too, without a key.</small>
         </fieldset>
         <fieldset>
           <legend>When Soundbox starts</legend>
@@ -428,6 +429,7 @@
           <div class="src-card"><h5>NASA</h5><p>Mission audio and space sounds from NASA's media library.</p><p><b>Credit:</b> "Courtesy NASA". NASA media is generally not subject to copyright in the United States, but don't use NASA logos or suggest NASA endorses your work.</p><div class="src-acts"><a href="#" class="btn" data-url="https://images.nasa.gov"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>images.nasa.gov</a><a href="#" class="btn" data-url="https://www.nasa.gov/nasa-brand-center/images-and-media/"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>Media guidelines</a></div></div>
           <div class="src-card"><h5>Europeana</h5><p>Sound archives from Europe's museums, libraries and archives. Soundbox only shows recordings you're allowed to reuse.</p><p><b>Credit:</b> the institution that holds the recording (shown as the source) and the licence or rights statement.</p><div class="src-acts"><a href="#" class="btn" data-url="https://www.europeana.eu"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>europeana.eu</a></div></div>
           <div class="src-card"><h5>xeno-canto</h5><p>Bird and wildlife recordings shared by recordists all over the world.</p><p><b>Credit:</b> the recordist, the XC number (for example XC123456) and the licence. Most recordings are non-commercial.</p><div class="src-acts"><a href="#" class="btn" data-url="https://xeno-canto.org"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>xeno-canto.org</a><a href="#" class="btn give" data-url="https://xeno-canto.org/donate"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 20.5l-1.3-1.2C6 15.1 3 12.4 3 8.9 3 6.1 5.2 4 8 4c1.6 0 3.1.7 4 1.9C12.9 4.7 14.4 4 16 4c2.8 0 5 2.1 5 4.9 0 3.5-3 6.2-7.7 10.4z"/></svg>Donate</a></div></div>
+          <div class="src-card"><h5>Noto Emoji</h5><p>Google's open emoji, over 600 of them animated: the stickers in the visuals browser.</p><p><b>Credit:</b> "Noto Emoji by Google, CC BY 4.0", for example in your video's description.</p><div class="src-acts"><a href="#" class="btn" data-url="https://googlefonts.github.io/noto-emoji-animation/"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>Noto Emoji</a></div></div>
           <div class="src-card"><h5>Openverse</h5><p>Searches openly licensed media on many sites at once. Soundbox uses it to reach Wikimedia Commons, and Freesound and Jamendo when you have no key for them.</p><p><b>Credit:</b> not Openverse itself: credit the original creator and site, as above.</p><div class="src-acts"><a href="#" class="btn" data-url="https://openverse.org"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>openverse.org</a></div></div>
           <div class="src-card"><h5>Creative Commons</h5><p>The non-profit behind the CC licences that make most of these sounds free to use.</p><p><b>Credit:</b> nothing needed, but their attribution guide explains it all.</p><div class="src-acts"><a href="#" class="btn" data-url="https://wiki.creativecommons.org/Best_practices_for_attribution"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>Attribution guide</a><a href="#" class="btn give" data-url="https://creativecommons.org/support-cc/"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 20.5l-1.3-1.2C6 15.1 3 12.4 3 8.9 3 6.1 5.2 4 8 4c1.6 0 3.1.7 4 1.9C12.9 4.7 14.4 4 16 4c2.8 0 5 2.1 5 4.9 0 3.5-3 6.2-7.7 10.4z"/></svg>Donate</a></div></div>
         </div>

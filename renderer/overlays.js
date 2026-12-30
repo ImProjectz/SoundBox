@@ -262,5 +262,5 @@
   function title(o) { const T = byId[o.type], extra = T.controls.filter((c) => c.opts).map((c) => c.opts.find((x) => x[0] === o[c.id])[1]).filter((x) => x !== 'Nothing' && x !== 'None'); return `${T.name} ${extra.join(' ')} ${SIZES.find((s) => s[0] === o.w && s[1] === o.h)[2]} ${o.fps}p ${o.dur}s #${o.seed}`.replace(/\s+/g, ' ').replace(/[\\/:*?"<>|]/g, ''); }
   const key = (o) => { const c = clean(o); return c ? JSON.stringify(c) : ''; };
 
-  root.SBOverlays = { LIST, byId, SIZES, RATES, LENGTHS, clean, make, posterFrame, bitrate, title, key };
+  root.SBOverlays = { LIST, byId, SIZES, RATES, LENGTHS, clean, make, posterFrame, bitrate, title, key, nums };
 })(typeof self !== 'undefined' ? self : globalThis);

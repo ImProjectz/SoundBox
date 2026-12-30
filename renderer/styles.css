@@ -1258,6 +1258,11 @@ body.tab-visuals .content, body.tab-visuals .player, body.tab-visuals #catSeg { 
 .mk-dice { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 .mk-fmt { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); } .mk-fmt label { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--muted); font-size: 11.5px; } .mk-fmt label:first-child { grid-column: 1 / -1; }
 .mk-fmt select { width: 100%; height: 30px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; }
+.vp-loop { margin: 0 0 10px; padding: 0; border: 0; }
+/* Files held over the window */
+.v-drop { position: absolute; inset: 10px; z-index: 6; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--bg) 90%, transparent); text-align: center; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .12s ease-out, visibility 0s .12s; }
+.v-drop.on { opacity: 1; visibility: visible; transition: opacity .2s ease-out, visibility 0s; }
+.v-drop b { display: block; margin-bottom: 4px; font-size: 16px; font-weight: 650; } .v-drop span { color: var(--muted); }
 .mk-prog { height: 4px; margin-top: 10px; border-radius: 2px; background: var(--line-2); overflow: hidden; } .mk-prog i { display: block; height: 100%; background: var(--accent); transition: width .2s linear; }
 @media (prefers-reduced-motion: reduce) { .mk-prog i { transition: none; } }
 

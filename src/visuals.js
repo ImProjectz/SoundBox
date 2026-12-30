@@ -3,17 +3,21 @@
 // Pixabay          free key (pixabay.com/api/docs). Commercial use, no credit needed.
 // Internet Archive no key. Creative Commons and public-domain clips and packs; licences differ per clip.
 // NASA             no key. Space, launches, Earth.
+// Animated emoji   no key. Google's Noto Emoji, CC BY 4.0; the list comes with the app (emoji-list.js).
+// Commons          no key. Moving GIFs on Wikimedia Commons; licences differ, all allow commercial use.
 //
-// GIPHY and KLIPY are left out on purpose: their terms don't let an app save files. Runs in the main
-// process, and as it is in the website's demo.
+// Emoji and GIFs have `anim`, the kind of file they are: saving turns them into a clip an editor opens
+// (renderer/convert-worker.js). GIPHY and KLIPY are left out on purpose: their terms don't let an app save
+// files. Runs in the main process, and as it is in the website's demo.
 const { labelFromUrl, finish, getJSON, mapLimit, parseLength, https, fetch: doFetch } = require('./online');
 const { byId: CATS, guess, backgroundWords } = require('./visual-categories');
+const EMOJI = require('./emoji-list');
 
-const LIBRARIES = ['pixabay', 'internetarchive', 'nasa'];
-const NAMES = { pixabay: 'Pixabay', internetarchive: 'Internet Archive', nasa: 'NASA' };
+const LIBRARIES = ['pixabay', 'internetarchive', 'nasa', 'emoji', 'commons'];
+const NAMES = { pixabay: 'Pixabay', internetarchive: 'Internet Archive', nasa: 'NASA', emoji: 'Animated emoji', commons: 'Wikimedia Commons' };
 const LENGTHS = { xs: [0, 10], short: [10, 30], mid: [30, 120], long: [120, Infinity] };
 // Free archives hold everything; this keeps adult material out of an effects search.
-const NSFW = /\b(nude|nudes|nudist|naked|topless|sex|sexy|sexual|porn|porno|erotic|erotica|xxx|nsfw|fetish|bdsm|hentai|stripper|striptease)\b/i;
+const NSFW = /\b(nude|nudes|nudist|naked|topless|sex|sexy|sexual|porn|porno|erotic|erotica|xxx|nsfw|fetish|bdsm|hentai|stripper|striptease|penis\w*|vagin\w*|vulva\w*|masturbat\w*|ejaculat\w*|orgasm\w*|genital\w*|nipples?|breasts?|erections?|coitus|semen)\b/i;
 
 const extOf = (u) => ((/\.([a-z0-9]{2,5})$/i.exec(String(u).split(/[?#]/)[0]) || [])[1] || '').toLowerCase();
 const clean = (t) => String(t || '').replace(/[():"\\[\]{}^~*?!/]/g, ' ').replace(/\b(AND|OR|NOT|TO)\b/g, ' ').replace(/\s+/g, ' ').trim();
@@ -22,9 +26,10 @@ const BG_WORDS = { green: 'green screen', black: 'black background', alpha: 'alp
 function visual(it, q) {
   const text = `${it.title} ${(it.tags || []).join(' ')}`;
   it.id = `v:${it.source}:${it.key}`; delete it.key;
-  it.kind = 'online'; it.media = 'video';
-  it.cats = q.cat ? [q.cat.id, ...guess(it.title, (it.tags || []).join(' ')).filter((c) => c !== q.cat.id)] : guess(it.title, (it.tags || []).join(' '));
-  it.bg = backgroundWords(text, it.ext);
+  it.kind = 'online'; it.media = it.media || 'video';
+  const first = it.source === 'emoji' || it.media === 'image' ? 'stickers' : it.source === 'commons' ? 'gifs' : q.cat && q.cat.id;
+  it.cats = [...new Set([first, ...guess(it.title, (it.tags || []).join(' '))])].filter(Boolean);
+  it.bg = it.bg || backgroundWords(text, it.ext);
   return finish(it);
 }
 
@@ -34,17 +39,33 @@ let cache = new Map();
 const setCache = (c) => { cache = c; };
 const DAY = 86400e3;
 const TIERS = ['large', 'medium', 'small', 'tiny'];
+const STICKER = /\b(stickers?|emojis?|emoticons?|smileys?)\b/i;
+const pixTitle = (h) => { const tags = String(h.tags || '').split(',').map((t) => t.trim()).filter(Boolean), t = tags.slice(0, 3).join(', '); return { title: t ? t[0].toUpperCase() + t.slice(1) : `Pixabay ${h.id}`, creator: h.user || '', tags: tags.slice(0, 12) }; };
+function cutout(h, q) { // a picture without its background, up to 1280 pixels
+  if (!h.largeImageURL || !h.imageWidth) return null;
+  const k = Math.min(1, 1280 / Math.max(h.imageWidth, h.imageHeight));
+  return visual({
+    key: `p${h.id}`, source: 'pixabay', sourceLabel: 'Pixabay', ...pixTitle(h), media: 'image', bg: 'alpha', duration: null,
+    width: Math.round(h.imageWidth * k), height: Math.round(h.imageHeight * k), size: null,
+    license: 'Pixabay License', licenseUrl: 'https://pixabay.com/service/license-summary/',
+    thumb: https(h.webformatURL || h.previewURL || ''), previewUrl: https(h.largeImageURL), downloadUrl: https(h.largeImageURL),
+    pageUrl: https(h.pageURL), ext: extOf(h.largeImageURL) || 'png', attribution: `Image by ${h.user || 'a contributor'} on Pixabay (${h.pageURL}).`,
+  }, q);
+}
 async function pixabay(q) {
   const key = (q.keys || {}).pixabay;
   if (!key) { const e = new Error('Pixabay needs a free API key. Add it in Settings → Sources & keys.'); e.needsKey = true; throw e; }
   const f = q.filters, per = 30;
-  const p = new URLSearchParams({ q: [q.query, q.cat && q.cat.pix, BG_WORDS[f.bg]].filter(Boolean).join(' ').slice(0, 100), page: String(q.page), per_page: String(per), safesearch: 'true', order: f.sort === 'newest' ? 'latest' : 'popular' });
-  if (q.cat && q.cat.pixType && !q.query) p.set('video_type', q.cat.pixType);
+  // Stickers and anything transparent: its videos have no transparency, its pictures cut out of their background do.
+  const cut = f.bg === 'alpha' || (f.bg ? false : (q.cat && q.cat.id === 'stickers') || (!q.cat && STICKER.test(q.query)));
+  const words = cut ? q.query.replace(STICKER, ' ').trim() || (q.cat ? q.cat.pix : 'sticker') : [q.query, q.cat && q.cat.pix, BG_WORDS[f.bg]].filter(Boolean).join(' ');
+  const p = new URLSearchParams({ q: words.slice(0, 100), page: String(q.page), per_page: String(per), safesearch: 'true', order: f.sort === 'newest' ? 'latest' : 'popular' });
+  if (cut) p.set('colors', 'transparent'); else if (q.cat && q.cat.pixType && !q.query) p.set('video_type', q.cat.pixType);
   if (f.quality === '4k') p.set('min_width', '3840'); else if (f.quality === 'hd' && f.shape !== 'tall') p.set('min_width', '1920');
   const id = String(p), hit = cache.get(id);
   let j = hit && Date.now() - hit.at < DAY ? hit.j : null;
   if (!j) {
-    try { j = await getJSON(`https://pixabay.com/api/videos/?key=${encodeURIComponent(key)}&${p}`); }
+    try { j = await getJSON(`https://pixabay.com/api/${cut ? '' : 'videos/'}?key=${encodeURIComponent(key)}&${p}`); }
     catch (e) {
       if (e.status === 400 || e.status === 401 || e.status === 403) { const err = new Error('Pixabay didn\'t accept the key. Check it in Settings → Sources & keys.'); err.needsKey = true; throw err; }
       throw e;
@@ -52,18 +73,16 @@ async function pixabay(q) {
     cache.set(id, { at: Date.now(), j });
   }
   const items = (j.hits || []).map((h) => {
+    if (cut) return cutout(h, q);
     const v = TIERS.map((t) => (h.videos || {})[t]).filter((x) => x && x.url && x.width);
     if (!v.length) return null;
     const best = v[0], prev = v.find((x) => x.width <= 1000 || x.height <= 540) || v[v.length - 1], tiny = v[v.length - 1];
-    const tags = String(h.tags || '').split(',').map((t) => t.trim()).filter(Boolean);
-    const words = tags.slice(0, 3).join(', ');
     return visual({
-      key: String(h.id), source: 'pixabay', sourceLabel: 'Pixabay',
-      title: words ? words[0].toUpperCase() + words.slice(1) : `Pixabay ${h.id}`, creator: h.user || '',
+      key: String(h.id), source: 'pixabay', sourceLabel: 'Pixabay', ...pixTitle(h),
       duration: +h.duration || null, width: best.width, height: best.height, size: best.size || null,
       license: 'Pixabay License', licenseUrl: 'https://pixabay.com/service/license-summary/',
       thumb: https(prev.thumbnail || tiny.thumbnail || ''), hoverUrl: https(tiny.url), previewUrl: https(prev.url), downloadUrl: https(best.url),
-      pageUrl: https(h.pageURL), ext: extOf(best.url) || 'mp4', tags: tags.slice(0, 12),
+      pageUrl: https(h.pageURL), ext: extOf(best.url) || 'mp4',
       attribution: `Video by ${h.user || 'a contributor'} on Pixabay (${h.pageURL}).`,
     }, q);
   });
@@ -121,9 +140,9 @@ const IA_NOT = '-collection:(tvnews OR tvarchive OR television_inbox OR podcasts
 // How-to videos about an effect mention it as often as the effect itself: not wanted while browsing effects.
 const IA_NOT_ABOUT = '-title:(tutorial OR podcast OR episode OR trailer OR review OR interview OR macmost OR tekzilla OR iMovie OR "how to" OR "final cut" OR capcut)';
 async function internetarchive(q) {
-  const f = q.filters, t = clean(q.query), rows = 24;
+  const own = q.cat && q.cat.ia, f = q.filters, t = clean(q.query) || (own || !q.cat ? '' : q.cat.pix), rows = 24;
   const parts = [];
-  if (q.cat) parts.push(`title:(${q.cat.ia.map((x) => `(${x})`).join(' OR ')})`);
+  if (own) parts.push(`title:(${q.cat.ia.map((x) => `(${x})`).join(' OR ')})`);
   if (t) parts.push(`(title:(${t}) OR subject:(${t}))`);
   if (f.bg === 'green') parts.push('(title:("green screen" OR greenscreen OR "chroma key") OR subject:("green screen" OR greenscreen OR "chroma key"))');
   parts.push('mediatype:(movies)', 'licenseurl:(*creativecommons.org* OR *publicdomain*)');
@@ -153,7 +172,7 @@ async function pack(id) {
 
 // ---------- NASA ----------
 async function nasa(q) {
-  const phrase = [q.query, q.cat && q.cat.nasa].filter(Boolean).join(' ');
+  const phrase = [q.query, q.cat && (q.cat.nasa || (!q.query && q.cat.pix))].filter(Boolean).join(' ');
   const per = 16;
   const j = await getJSON(`https://images-api.nasa.gov/search?${new URLSearchParams({ q: phrase, media_type: 'video', page: String(q.page), page_size: String(per) })}`);
   const col = j.collection || {}, found = (col.metadata && col.metadata.total_hits) || 0;
@@ -187,13 +206,68 @@ async function nasa(q) {
   return { items: items.filter(Boolean), hasMore: q.page * per < found, total: found };
 }
 
+// ---------- animated emoji ----------
+const EMOJI_URL = 'https://fonts.gstatic.com/s/e/notoemoji/latest/', EMOJI_PAGE = 'https://googlefonts.github.io/noto-emoji-animation/';
+const wordsOf = (s) => String(s || '').toLowerCase().split(/[^a-z0-9+]+/).filter(Boolean);
+// How well an emoji fits: every word you type has to be the start of one of its words; its name counts most.
+function emojiScore(e, words) {
+  const name = wordsOf(e.name), more = e.words.split(' '); let score = 0;
+  for (const w of words) {
+    const s = name.includes(w) ? 4 : name.some((x) => x.startsWith(w)) && w.length > 2 ? 3 : more.includes(w) ? 2 : w.length > 2 && more.some((x) => x.startsWith(w)) ? 1 : 0;
+    if (!s) return 0; score += s;
+  }
+  return score + (name.length === words.length ? 1 : 0);
+}
+async function emoji(q) {
+  const words = wordsOf(q.query.replace(STICKER, ' ')).filter((w) => !['animated', 'gif', 'the', 'a'].includes(w)), effect = q.cat && !q.cat.from ? q.cat.words : null, per = 60;
+  let list = EMOJI;
+  if (words.length) list = EMOJI.map((e) => [emojiScore(e, words), e]).filter((x) => x[0]).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
+  else if (effect) list = EMOJI.filter((e) => effect.some((w) => emojiScore(e, wordsOf(w)) > 1));
+  const all = q.few ? list.slice(0, 12) : list;
+  return { items: all.slice((q.page - 1) * per, q.page * per).map((e) => visual({
+    key: e.code, source: 'emoji', sourceLabel: 'Google Noto Emoji', title: e.name, creator: 'Google', duration: null, width: 512, height: 512, size: null, bg: 'alpha',
+    license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/', anim: 'image/webp', ext: 'mov',
+    thumb: `${EMOJI_URL}${e.code}/emoji.svg`, hoverUrl: `${EMOJI_URL}${e.code}/512.webp`, previewUrl: `${EMOJI_URL}${e.code}/512.webp`, downloadUrl: `${EMOJI_URL}${e.code}/512.webp`,
+    pageUrl: EMOJI_PAGE, tags: e.words.split(' ').slice(0, 10),
+    attribution: `"${e.name}" animated emoji by Google, Noto Emoji (${EMOJI_PAGE}), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), converted to video.`,
+  }, q)), hasMore: q.page * per < all.length, total: all.length };
+}
+
+// ---------- Wikimedia Commons: moving GIFs ----------
+const COMMONS = 'https://commons.wikimedia.org/w/api.php';
+const text = (html) => String(html || '').replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&[a-z]+;|&#\d+;/gi, ' ').replace(/\s+/g, ' ').trim();
+async function commons(q) {
+  const per = 40, words = clean(q.query).replace(/\b(gifs?|memes?|animated)\b/gi, ' ').replace(/\s+/g, ' ').trim() || (q.cat && !q.cat.from ? q.cat.pix : '');
+  const p = new URLSearchParams({ action: 'query', format: 'json', origin: '*', generator: 'search', gsrnamespace: '6', gsrlimit: String(per), gsroffset: String((q.page - 1) * per),
+    gsrsearch: `${words || GIF_START} filemime:image/gif`, prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata|metadata', iiurlwidth: '320', iiextmetadatafilter: 'LicenseShortName|LicenseUrl|Artist|ObjectName|Categories|Restrictions' });
+  if (q.filters.sort === 'newest') p.set('gsrsort', 'create_timestamp_desc');
+  const j = await getJSON(`${COMMONS}?${p}`);
+  const items = Object.values((j.query && j.query.pages) || {}).sort((a, b) => a.index - b.index).map((pg) => {
+    const f = (pg.imageinfo || [])[0]; if (!f || f.mime !== 'image/gif') return null;
+    const m = Object.fromEntries((f.metadata || []).map((x) => [x.name, x.value])), x = f.extmetadata || {}, v = (k) => text(x[k] && x[k].value);
+    if (!(m.frameCount > 1) || f.size > 30e6 || NSFW.test(`${pg.title} ${v('Categories')}`)) return null;
+    const lic = v('LicenseShortName'), title = text(pg.title.replace(/^File:/, '').replace(/\.gif$/i, '').replace(/_/g, ' '));
+    return visual({
+      key: String(pg.pageid), source: 'commons', sourceLabel: 'Wikimedia Commons', title, creator: v('Artist').slice(0, 120), duration: +m.duration || null, width: f.width, height: f.height, size: null,
+      license: /^cc0/i.test(lic) ? 'CC0' : /public domain|^pd\b/i.test(lic) ? 'Public Domain' : lic || 'Unknown', licenseUrl: https(v('LicenseUrl')), anim: 'image/gif', ext: 'mov',
+      thumb: https(f.thumburl || f.url), thumbMoves: true, hoverUrl: https(f.url), previewUrl: https(f.url), downloadUrl: https(f.url), pageUrl: https(f.descriptionurl),
+      note: /trademark/i.test(v('Restrictions')) ? 'Shows a trademark.' : /personality/i.test(v('Restrictions')) ? 'Shows a person who can be recognised.' : '', tags: v('Categories').split('|').slice(0, 10),
+    }, q);
+  });
+  return { items: items.filter(Boolean), hasMore: !!(j.continue && j.continue.gsroffset), total: items.length };
+}
+const GIF_START = 'animation'; // what the GIFs page shows before you search
+
 // ---------- all together ----------
-const SOURCES = { pixabay, internetarchive, nasa };
+const SOURCES = { pixabay, internetarchive, nasa, emoji, commons };
+const GIFS = /\b(gifs?|memes?|reactions?)\b/i;
 // Which libraries a search uses, so the window can ask them one by one and show results as they come.
 function plan(q) {
   const cat = q.cat ? CATS[q.cat] : null, keys = q.keys || {};
-  const picked = q.source && q.source !== 'all' ? [q.source] : LIBRARIES;
-  return LIBRARIES.filter((s) => picked.includes(s))
+  const picked = q.source && q.source !== 'all' ? [q.source] : LIBRARIES, bg = q.filters && q.filters.bg, words = String(q.query || '');
+  // While searching everywhere, emoji and GIFs only join in where they make sense.
+  const fits = (s) => (cat ? (cat.from ? cat.from.includes(s) : s !== 'emoji' && s !== 'commons') : s === 'commons' ? GIFS.test(words) : true) && !(s === 'emoji' && bg && bg !== 'alpha');
+  return LIBRARIES.filter((s) => picked.includes(s) && (picked.length === 1 || fits(s)))
     .filter((s) => s !== 'pixabay' || keys.pixabay || picked.length === 1)      // without a key: only when it's asked for by name (then it says so)
     .filter((s) => s !== 'nasa' || (picked.length === 1 ? true : cat ? !!cat.nasa : true))
     .filter((s) => !(s === 'nasa' && q.filters && (q.filters.bg === 'green' || q.filters.bg === 'alpha')));
@@ -222,6 +296,8 @@ function args(q) {
 async function search(input) {
   const q = args(input);
   if (!SOURCES[q.source] || (!q.query && !q.cat)) return { items: [], hasMore: false, total: 0 };
+  // Emoji among all kinds of footage: a few that fit best, not every one that has the word somewhere.
+  if (q.source === 'emoji') q.few = !q.cat && !q.only && !STICKER.test(q.query);
   const res = await SOURCES[q.source](q);
   const tiny = (i) => (i.height && Math.min(i.width, i.height) < 480 ? 1 : 0);
   res.items = keep(res.items, q).sort((a, b) => tiny(a) - tiny(b)); // postage-stamp clips after the rest

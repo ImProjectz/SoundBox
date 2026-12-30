@@ -6,6 +6,7 @@
 //   ia     Internet Archive: title phrases, any of them (picked by looking at what is really there)
 //   nasa   NASA search phrase, only where its footage fits
 //   maxDur longest clip in seconds (default 5 minutes: keeps whole programmes out)
+//   from   the only libraries asked while browsing it (default: all of them)
 const VISUAL_CATEGORIES = [
   { id: 'leaks', name: 'Light leaks & flares', hint: 'film burns, bokeh, lens flares', color: '#f08a3c',
     words: ['light leak', 'lightleak', 'film burn', 'filmburn', 'lens flare', 'flare', 'bokeh', 'leak', 'prism'],
@@ -46,6 +47,12 @@ const VISUAL_CATEGORIES = [
   { id: 'space', name: 'Space', hint: 'nebulas, planets, launches', color: '#7a8fd6',
     words: ['space', 'nebula', 'galaxy', 'planet', 'earth', 'moon', 'mars', 'rocket', 'astronaut', 'starfield', 'cosmos'],
     pix: 'space galaxy', ia: ['(galaxy OR nebula OR starfield OR "starry sky") AND (footage OR background OR loop OR "time lapse" OR animation)'], nasa: 'nebula' },
+  { id: 'stickers', name: 'Stickers & emoji', hint: 'animated emoji, arrows, cut-outs', color: '#e8a33a', from: ['emoji', 'pixabay'],
+    words: ['sticker', 'emoji', 'emoticon', 'smiley', 'arrow', 'speech bubble', 'subscribe', 'like button', 'cut out', 'cutout', 'clip art', 'clipart'],
+    pix: 'sticker' },
+  { id: 'gifs', name: 'GIFs & memes', hint: 'your own GIFs, reactions, loops', color: '#5fb56b', from: ['commons'],
+    words: ['gif', 'meme', 'reaction', 'reaction clip'],
+    pix: 'funny' },
 ];
 
 const byId = Object.fromEntries(VISUAL_CATEGORIES.map((c) => [c.id, c]));

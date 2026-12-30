@@ -62,11 +62,11 @@ body.os-darwin:not(.fullscreen) .topbar::before { content: ''; position: absolut
     starting = true;
     const b = await base();
     const maybe = (f) => get(b + f).catch(() => ''); // not in every release
-    const [html, css, tile, classify, app, cats, online, visuals, visCats, overlays, visTab, mock] = await Promise.all([
+    const [html, css, tile, classify, app, cats, online, visuals, visCats, emoji, overlays, visTab, mock] = await Promise.all([
       get(b + 'renderer/index.html'), get(b + 'renderer/styles.css'), get(b + 'renderer/tile-art.js'), get(b + 'renderer/classify.js'),
       get(b + 'renderer/app.js'), get(b + 'src/categories.js'),
       get(b + 'src/online.js').catch(() => ''), // the app's own online search; without it the demo makes its results up
-      maybe('src/visuals.js'), maybe('src/visual-categories.js'), maybe('renderer/overlays.js'), maybe('renderer/visuals.js'), // the visuals browser
+      maybe('src/visuals.js'), maybe('src/visual-categories.js'), maybe('src/emoji-list.js'), maybe('renderer/overlays.js'), maybe('renderer/visuals.js'), // the visuals browser
       get(new URL('mock-api.js', here).href),
     ]);
     const open = html.indexOf('>', html.indexOf('<body')) + 1, close = html.indexOf('<script', open);
@@ -86,8 +86,11 @@ ${inline(online)}
 ${online && visuals && visCats ? `<script>(function () { var module = { exports: {} }, exports = module.exports;
 ${inline(visCats)}
 ;window.SB_DEMO.visCats = module.exports; })();</script>
+${emoji ? `<script>(function () { var module = { exports: {} }, exports = module.exports;
+${inline(emoji)}
+;window.SB_DEMO.emoji = module.exports; })();</script>` : ''}
 <script>(function () { var module = { exports: {} }, exports = module.exports;
-  var require = function (p) { if (/visual-categories/.test(p)) return window.SB_DEMO.visCats; if (/online/.test(p)) return window.SB_DEMO.online; throw new Error('no ' + p + ' in the demo'); };
+  var require = function (p) { if (/visual-categories/.test(p)) return window.SB_DEMO.visCats; if (/emoji-list/.test(p)) return window.SB_DEMO.emoji || []; if (/online/.test(p)) return window.SB_DEMO.online; throw new Error('no ' + p + ' in the demo'); };
 ${inline(visuals)}
 ;window.SB_DEMO.visuals = module.exports; })();</script>` : ''}
 <script>${inline(mock)}</script>

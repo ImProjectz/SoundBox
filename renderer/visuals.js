@@ -33,6 +33,8 @@
     green: '<path d="M3 8V5a1 1 0 0 1 1-1h3M17 4h3a1 1 0 0 1 1 1v3M21 16v3a1 1 0 0 1-1 1h-3M7 20H4a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="9.500" r="2.500"/><path d="M7.500 17c.4-2.600 2.200-4 4.500-4s4.100 1.400 4.500 4"/>',
     count: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.500 2M9.500 2.500h5"/>',
     loops: '<path d="M17 3l3.500 3.500L17 10"/><path d="M3.500 12V9.500a3 3 0 0 1 3-3h14M7 21l-3.500-3.500L7 14"/><path d="M20.500 12v2.500a3 3 0 0 1-3 3h-14"/>',
+    stickers: '<path d="M20.500 13a8.500 8.500 0 1 0-7.500 7.500z"/><path d="M13 20.500V16a3 3 0 0 1 3-3h4.500M8.800 9.800h.01M14 9.800h.01M8 13.200c.8 1.300 2 2 3.400 2"/>',
+    gifs: '<rect x="3" y="5" width="18" height="14" rx="2.500"/><path d="M10 10.200a2 2 0 1 0 .2 3V12H9M13 9.700v4.600M18 9.700h-2.300v4.600M15.700 12h1.900"/>',
     space: '<circle cx="12" cy="12" r="5"/><path d="M6.200 15.300C3.700 17.200 2.600 19 3.300 19.800c1.300 1.300 6.600-1.600 11.400-6.400s7.700-10.100 6.400-11.400c-.8-.8-2.600.3-4.500 2.800"/>',
   };
   const icon = (id) => `<svg class="ni" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[id] || '<circle cx="12" cy="12" r="8"/>'}</svg>`;
@@ -66,6 +68,17 @@
       loops: () => glow(50, 30, 90, 60, '#5b6cff', 0.95, 24) + glow(200, 40, 70, 60, '#d04bff', 0.85, 24) + glow(130, 125, 110, 50, '#17c8d8', 0.8, 24) + many(6, (i) => `<path d="M-10 ${52 + i * 12}C60 ${n(18 + i * 13)} 150 ${n(112 - i * 4)} 250 ${40 + i * 13}" fill="none" stroke="#fff" stroke-width="1.2" opacity="${n(0.55 - i * 0.07)}"/>`),
       make: () => glow(30, 30, 80, 60, '#ff7a26', 0.85, 24) + glow(225, 120, 70, 50, '#6a4bff', 0.75, 24) + many(90, () => dot(R(0, 240), R(0, 135), R(0.3, 1), '#fff', R(0.15, 0.5)))
         + `<path d="M96 104L150 50" stroke="#fff" stroke-width="9" stroke-linecap="round"/><path d="M140 60l10-10" stroke="#ff9a4d" stroke-width="9" stroke-linecap="round"/>` + [[168, 34, 11], [186, 58, 6], [150, 22, 5], [128, 36, 4]].map(([x, y, k]) => `<path d="M${x} ${y - k}L${n(x + k * 0.22)} ${n(y - k * 0.22)}L${x + k} ${y}L${n(x + k * 0.22)} ${n(y + k * 0.22)}L${x} ${y + k}L${n(x - k * 0.22)} ${n(y + k * 0.22)}L${x - k} ${y}L${n(x - k * 0.22)} ${n(y - k * 0.22)}Z" fill="#fff3d8"/>`).join(''),
+      stickers: () => { // a smiley, a heart and an arrow, cut out with a white edge
+        const cut = (d, c, t) => `<g transform="${t}"><path d="${d}" fill="#fff" stroke="#fff" stroke-width="9" stroke-linejoin="round"/><path d="${d}" fill="${c}"/></g>`;
+        return `<rect width="240" height="135" fill="#e8a33a"/>` + glow(40, 20, 90, 60, '#ffcf6b', 0.9, 24) + glow(220, 130, 80, 50, '#d9632f', 0.8, 24)
+          + cut('M-31 0A31 31 0 1 0 31 0A31 31 0 1 0 -31 0Z', '#ffd23f', 'translate(74 46) rotate(-8)') + `<g transform="translate(74 46) rotate(-8)" fill="none" stroke="#5b3608" stroke-width="5" stroke-linecap="round"><path d="M-14 6C-9 17 9 17 14 6"/><path d="M-11 -8v2M11 -8v2" stroke-width="6.500"/></g>`
+          + cut('M0 19C-26 2 -21 -17 -9 -17C-4 -17 -1 -14 0 -11C1 -14 4 -17 9 -17C21 -17 26 2 0 19Z', '#ff4d6d', 'translate(140 34) rotate(12)') + cut('M-22 -5H4V-14L22 0L4 14V5H-22Z', '#2f7bff', 'translate(192 62) rotate(-14)');
+      },
+      gifs: () => { // one little scene, frame after frame
+        const f = (x, y, k, c) => `<g transform="translate(${x} ${y})"><rect width="86" height="62" rx="6" fill="#0d1712" stroke="${c}" stroke-width="2.500"/><path d="M6 54L28 34L42 46L58 28L80 54Z" fill="${c}" opacity=".55"/><circle cx="${20 + k * 15}" cy="${26 - Math.round(Math.sin(k / 3 * Math.PI) * 10)}" r="7" fill="#ffd23f"/></g>`;
+        return `<rect width="240" height="135" fill="#12241a"/>` + glow(60, 20, 100, 60, '#2f8f4a', 0.75, 24) + glow(210, 120, 80, 50, '#1b6d6f', 0.8, 24) + f(38, 8, 0, '#4a7a58') + f(62, 13, 1, '#6aa87b') + f(86, 18, 2, '#97d6a8')
+          + `<g transform="translate(112 20)"><rect width="100" height="70" rx="8" fill="#0d1712" stroke="#fff" stroke-width="3"/><text x="50" y="47" text-anchor="middle" font-size="33" font-weight="800" fill="#fff" font-family="Archivo, sans-serif" letter-spacing="1">GIF</text></g>`;
+      },
       space: () => glow(170, 40, 70, 30, '#5a3fd0', 0.75, 24) + glow(70, 90, 70, 30, '#1c4fa8', 0.65, 24) + many(80, () => dot(R(0, 240), R(0, 135), R(0.3, 1.3), '#fff', R(0.4, 1))) + `<circle cx="176" cy="150" r="64" fill="#0c1730"/><path d="M116 128A64 64 0 0 1 238 134" fill="none" stroke="#a9ccff" stroke-width="2.4" ${blur(3)}/><path d="M116 128A64 64 0 0 1 238 134" fill="none" stroke="#e6f1ff" stroke-width="1"/>`,
     };
     return `<svg class="vart" viewBox="0 0 240 135" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>${[3, 6, 14, 24].map((b) => `<filter id="vb${b}-${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${b}"/></filter>`).join('')}</defs><rect width="240" height="135" fill="#0b0c0e"/>${(A[id] || A.loops)()}</svg>`;
@@ -77,7 +90,7 @@
     length: { label: 'Length', opts: [['xs', 'Under 10 s'], ['short', '10 – 30 s'], ['mid', '30 s – 2 min'], ['long', 'Over 2 min']] },
     quality: { label: 'Quality', any: 'Any quality', opts: [['hd', 'Full HD and up'], ['4k', '4K']] },
     shape: { label: 'Shape', opts: [['wide', 'Landscape'], ['tall', 'Vertical']] },
-    source: { label: 'Source', any: 'Everywhere', opts: [['pixabay', 'Pixabay'], ['internetarchive', 'Internet Archive'], ['nasa', 'NASA'], ['mine', 'My folders']] },
+    source: { label: 'Source', any: 'Everywhere', opts: [['pixabay', 'Pixabay'], ['internetarchive', 'Internet Archive'], ['nasa', 'NASA'], ['emoji', 'Animated emoji'], ['commons', 'Wikimedia Commons'], ['mine', 'My folders']] },
     sort: { label: 'Sort', any: 'Best match', opts: [['popular', 'Most popular'], ['newest', 'Newest']] },
     order: { label: 'Sort', any: 'Name', opts: [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['shortest', 'Shortest first'], ['longest', 'Longest first'], ['big', 'Largest files first']] }, // your own files
   };
@@ -113,6 +126,7 @@
     if (f.shape === 'tall' && !(it.height > it.width)) return false;
     if (f.shape === 'wide' && it.height > it.width) return false;
     if (V.commercial && it.flags && !it.flags.commercial) return false;
+    if (V.commercial && it.unclear && searching()) return false; // a GIF you brought in: nobody says you may use it
     return true;
   }
 
@@ -187,13 +201,16 @@
     o.plan = plan; o.src = Object.fromEntries(plan.map((s) => [s, { page: 1, more: true, total: 0 }]));
     await ask(plan, seq);
   }
-  const query = () => ({ query: V.query.trim(), cat: V.cat, commercial: V.commercial, filters: { ...V.filters, source: undefined }, source: V.filters.source || 'all' });
+  const query = () => ({ query: V.query.trim(), cat: V.cat, commercial: V.commercial, filters: { ...V.filters, source: undefined }, source: V.filters.source || 'all', only: !!V.filters.source });
   async function ask(list, seq) {
     const o = V.on; o.loading = list.length > 0;
     let left = list.length, added = 0;
     render();
-    await Promise.all(list.map(async (s) => {
+    const asked = {}, last = (s) => s === 'emoji' && !V.cat && list.length > 1; // among footage, emoji come after it (their list is here already)
+    await Promise.all([...list].sort((a, b) => last(a) - last(b)).map((s) => (asked[s] = (async () => {
       const st = o.src[s];
+      if (last(s)) await Promise.all(list.filter((x) => x !== s).map((x) => asked[x]));
+      if (seq !== o.seq) return;
       const res = (await api.searchVisuals({ ...query(), source: s, page: st.page }).catch((e) => ({ items: [], error: e.message }))) || { items: [] };
       if (seq !== o.seq) return;
       left--;
@@ -205,7 +222,7 @@
       }
       o.loading = left > 0;
       render();
-    }));
+    })())));
     if (seq === o.seq) { o.dry = added ? 0 : o.dry + 1; render(); }
   }
   const moreSources = () => V.on.plan.filter((s) => V.on.src[s] && V.on.src[s].more);
@@ -225,6 +242,12 @@
   const SAVE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
   const FOLDER = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
   const pathOf = (it) => (it.kind === 'local' ? it.path : it.localPath || null);
+  // A GIF, sticker or other moving picture. `anim`: still one, your editor gets a clip made from it;
+  // `src`: such a clip, with the picture it was made from inside.
+  const isGif = (it) => !!(it.anim || it.src);
+  const wantsClip = (it) => it.kind === 'local' && !!it.anim;
+  // The file for your editor, once there is one.
+  const readyPath = (it) => (wantsClip(it) ? ((it.clips || []).find((c) => c.key === clipKey(it)) || {}).path || null : pathOf(it));
   const isFav = (it) => V.favs.has(it.id);
 
   function tile(it) {
@@ -250,11 +273,11 @@
     el.classList.toggle('sel', !!V.sel && V.sel.id === it.id); el.classList.toggle('busy', !!job);
     el.setAttribute('aria-label', it.title);
     el.querySelector('.vt-bg').textContent = bg ? BG[bg] : ''; el.querySelector('.vt-bg').dataset.bg = bg || '';
-    el.querySelector('.vt-len').textContent = it.pack ? `${it.pack.count} clips` : it.media === 'image' ? it.ext.toUpperCase() : [res, fmtLen(it.duration)].filter(Boolean).join(' · ');
+    el.querySelector('.vt-len').textContent = it.pack ? `${it.pack.count} clips` : it.media === 'image' ? it.ext.toUpperCase() : [res, fmtLen(it.duration)].filter(Boolean).join(' · ') || (it.anim ? 'Loop' : '');
     const f = el.querySelector('[data-act="fav"]'), s = el.querySelector('[data-act="save"]');
     set('[data-act="fav"]', STAR); f.classList.toggle('on', isFav(it)); f.title = isFav(it) ? 'Remove from favorites' : `Add to favorites${kh('fav')}`; f.setAttribute('aria-label', f.title);
     set('[data-act="save"]', job ? `<i class="vt-pct">${job.pct == null ? '…' : job.pct + '%'}</i>` : have ? FOLDER : SAVE);
-    s.title = job ? 'Saving…' : have ? REVEAL_LABEL : `Save to your computer${kh('download')}`; s.setAttribute('aria-label', s.title);
+    s.title = job ? (job.gif ? 'Making the clip…' : 'Saving…') : have ? REVEAL_LABEL : `Save to your computer${kh('download')}`; s.setAttribute('aria-label', s.title);
     set('.vt-name', esc(it.title));
     set('.vt-meta', it.kind === 'local' ? (it.utags || []).map((t) => `<span class="utag">${esc(t)}</span>`).join('') + esc([it.codec, it.width ? `${it.width}×${it.height}` : ''].filter(Boolean).join(' · ') || it.ext.toUpperCase()) : `<b class="lic ${licClass(it)}">${esc(shortLic(it.license))}</b>${esc(it.sourceLabel)}`);
   }
@@ -267,6 +290,7 @@
     const it = el.it, pic = el.querySelector('.vt-pic');
     if (it.kind === 'make') { sketch(el, it); return; }
     const img = (src, alt) => { const i = new Image(); i.className = 'vt-img'; i.alt = ''; i.draggable = false; i.onerror = () => { if (alt && alt !== src) { i.onerror = () => blank(pic, it, i); i.src = alt; } else blank(pic, it, i); }; i.onload = () => i.classList.add('in'); i.src = src; pic.prepend(i); };
+    if (it.src || (it.anim && (it.kind === 'local' || it.thumbMoves))) { still(it, pic); askBg([it]); return; }
     if (it.kind === 'online') { if (it.thumb) img(it.thumb, it.thumbAlt); else blank(pic, it); askBg([it]); return; }
     if (it.media === 'image') { img(it.url); return; }
     picQ.push([el, img]); pumpPics();
@@ -284,6 +308,21 @@
         } else blank(pic, it);
       }).finally(() => { picBusy--; pumpPics(); });
     }
+  }
+  // The first picture of a GIF, standing still: a page full of moving ones is no way to choose.
+  async function still(it, pic) {
+    try {
+      const m = await moving(it, true), i = await loaded(m.url).finally(m.free), k = Math.min(1, 480 / i.naturalWidth), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(i.naturalWidth * k)); c.height = Math.max(1, Math.round(i.naturalHeight * k)); c.className = 'vt-img';
+      c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); pic.prepend(c); requestAnimationFrame(() => c.classList.add('in'));
+    } catch { blank(pic, it); }
+  }
+  const loaded = (url) => new Promise((ok, no) => { const i = new Image(); i.alt = ''; i.draggable = false; i.onload = () => ok(i); i.onerror = no; i.src = url; });
+  // Where its moving picture is; free() lets go of it once it's loaded.
+  async function moving(it, small) {
+    if (!it.src) return { url: it.kind === 'local' ? it.url : small ? it.thumb : it.previewUrl, free() {} };
+    const r = await api.gifRead({ path: it.path }), url = URL.createObjectURL(new Blob([r.data], { type: r.type }));
+    return { url, free: () => URL.revokeObjectURL(url) };
   }
   function blank(pic, it, was) { if (was) was.remove(); if (pic.querySelector('.vt-none')) return; const b = document.createElement('div'); b.className = 'vt-none'; b.textContent = it.ext ? it.ext.toUpperCase() : 'No preview'; pic.prepend(b); }
   function learn(it, v) { // what the file headers didn't say, the player knows
@@ -321,6 +360,8 @@
     if (body.dataset.page !== 'grid') { body.replaceChildren(); body.dataset.page = 'grid'; }
     const parts = []; let room = limit;
     if (V.view.type === 'pack') parts.push(headEl('pack', `<button type="button" class="linkish" data-go="back">← Back</button><b>${esc((V.pack && V.pack.title) || 'Pack')}</b>`));
+    const mineToo = t0 === 'results' ? V.cat : t0 === 'mine' && V.view.cat;
+    if (mineToo === 'gifs' || mineToo === 'stickers') parts.push(addNote(mineToo));
     // Headings as soon as there's something above the online clips, so nothing jumps when those arrive.
     const full = secs.filter((x) => x.items.length), titled = t0 === 'make' || full.length > 1 || (t0 === 'results' && !V.filters.source && full.some((x) => x.title !== 'Online'));
     for (const s of secs) {
@@ -347,6 +388,8 @@
   function headEl(k, html) { let h = heads.get(k); if (!h) { h = document.createElement('div'); h.className = 'v-head'; heads.set(k, h); } if (h.dataset.html !== html) { h.innerHTML = html; h.dataset.html = html; } return h; }
   function gridEl(k) { let g = grids.get(k); if (!g) { g = document.createElement('div'); g.className = 'v-grid'; grids.set(k, g); } return g; }
   const tail = document.createElement('div'); tail.className = 'v-tail';
+  const adder = document.createElement('div'); adder.className = 'v-note';
+  function addNote(id) { if (adder.dataset.id !== id) { adder.dataset.id = id; adder.innerHTML = `<span><b>Add your own ${id === 'gifs' ? 'GIFs' : 'stickers'}.</b> Drop them anywhere in this window: they become clips your editor opens, see-through parts included.</span><button type="button" class="btn" data-go="addgifs">Choose files…</button>`; } return adder; }
   const note = document.createElement('div');
   function checkTail() { // near the end: more tiles, or the next page of results
     if (S.tab !== 'visuals' || !tail.isConnected) return;
@@ -356,7 +399,7 @@
   }
 
   function home() {
-    return `<div class="v-home"><h3 class="tiles-title">Browse overlays &amp; effects</h3>${S.settings.pixabayKey ? '' : `<div class="v-note"><span><b>Add a free Pixabay key for far more choice.</b> Internet Archive and NASA work without one.</span><button type="button" class="btn" data-go="settings">Add key…</button></div>`}
+    return `<div class="v-home"><h3 class="tiles-title">Browse overlays &amp; effects</h3>${S.settings.pixabayKey ? '' : `<div class="v-note"><span><b>Add a free Pixabay key for far more choice.</b> The other libraries work without one.</span><button type="button" class="btn" data-go="settings">Add key…</button></div>`}
       <div class="vc-grid"><button type="button" class="vc" data-go="make" style="--clip:#f08a3c">${art('make')}<span><b>Make your own</b><small>grain, light leaks, VHS, glitch…</small></span></button>${V.cats.map((c) => `<button type="button" class="vc" data-cat="${c.id}" style="--clip:${c.color}">${art(c.id)}<span><b>${esc(c.name)}</b><small>${esc(c.hint)}</small></span></button>`).join('')}</div></div>`;
   }
   function message(count) {
@@ -394,6 +437,7 @@
       s = `${c.toLocaleString()} clip${c === 1 ? '' : 's'}${from.length ? ` · from ${from.join(', ')}` : ''}${o.loading ? ' · loading…' : ''}`;
     } else s = ownPage() ? `${c.toLocaleString()} of ${V.files.length.toLocaleString()} clips and images` : `${c.toLocaleString()} clip${c === 1 ? '' : 's'}`;
     if (V.scanning) s += ' · looking through your folders…';
+    if (V.adding) s += ` · adding ${V.adding.n > 1 ? `${V.adding.i} of ${V.adding.n}` : 'your file'}${V.adding.pct ? ` ${V.adding.pct}%` : ''}…`;
     if (V.job) s += ` · making ${OV.byId[V.job.o.type].name.toLowerCase()} ${V.job.pct}%`;
     const names = o.failures.map((x) => x.split(':')[0]).join(', ');
     $('#vStatus').innerHTML = esc(s) + (t === 'results' && names && !o.loading ? ` · <span class="warn-note" title="${esc(o.failures.join('\n'))}">⚠ ${esc(names)} didn't answer</span>` : '');
@@ -448,7 +492,10 @@
     media = { id: it.id, src: srcOf(it), v: null, it };
     p.innerHTML = `<div class="vp-top"><button type="button" class="icon-btn" data-go="close" title="Close (Esc)" aria-label="Close">✕</button></div><div class="vp-stage"></div><div class="vp-bar" hidden><button type="button" class="icon-btn" data-go="play" aria-label="Play or pause"></button><input type="range" min="0" max="1" step="0.001" value="0" aria-label="Position"><span class="vp-time"></span><button type="button" class="icon-btn" data-go="mute" aria-label="Sound"></button></div><div class="vp-info"></div>`;
     const stage = p.querySelector('.vp-stage');
-    if (it.media === 'image') { const i = new Image(); i.src = it.url; i.alt = ''; stage.append(i); }
+    if (isGif(it)) {
+      moving(it).then(async (m) => { const i = await loaded(m.url).finally(m.free); if (media && media.it.id === it.id && stage.isConnected) { stage.replaceChildren(i); if (it.kind === 'online' && !it.width) { it.width = i.naturalWidth; it.height = i.naturalHeight; renderPanelInfo(); } } })
+        .catch(() => { stage.innerHTML = '<p class="vp-cant">The preview didn\'t load.</p>'; });
+    } else if (it.media === 'image') { const i = new Image(); i.src = srcOf(it); i.alt = ''; stage.append(i); }
     else {
       const v = document.createElement('video'); media.v = v;
       Object.assign(v, { loop: true, muted: V.muted !== false, autoplay: true, playsInline: true, preload: 'auto' });
@@ -513,16 +560,17 @@
     const box = $('#vPanel .vp-info'), it = V.sel; if (!box || !it) return;
     if (it.kind === 'make') { renderMakerInfo(); return; }
     const job = V.saving.get(it.id), have = pathOf(it), bg = bgOf(it);
-    const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : '');
+    const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : ''), ready = readyPath(it);
     const html = `<h3>${esc(it.title)}</h3>
-      ${sendButtons(have ? '' : 'Saves the clip first, then ', job || V.sending)}
+      ${it.anim && it.media !== 'image' && !(it.kind === 'online' && have) ? lengthPick(it, job) : ''}
+      ${sendButtons(ready ? '' : it.anim ? 'Makes the clip first, then ' : 'Saves the clip first, then ', job || V.sending)}
       ${it.made ? `<button type="button" class="btn vp-pack" data-go="remake">Change its settings…</button>` : ''}
-      <div class="vp-acts">${have ? `<button type="button" class="btn" data-go="reveal">${REVEAL_LABEL}</button>` : `<button type="button" class="btn" data-go="save"${job ? ' disabled' : ''}>${job ? `Saving… ${job.pct == null ? '' : job.pct + '%'}` : `Save${it.size ? ` · ${fmtSize(it.size)}` : ''}`}</button>`}
+      <div class="vp-acts">${job && job.stop ? `<button type="button" class="btn" data-go="stopgif">Cancel · ${job.pct || 0}%</button>` : have ? `<button type="button" class="btn" data-go="reveal">${REVEAL_LABEL}</button>` : `<button type="button" class="btn" data-go="save"${job ? ' disabled' : ''}>${job ? `Saving… ${job.pct == null ? '' : job.pct + '%'}` : `Save${it.size ? ` · ${fmtSize(it.size)}` : ''}`}</button>`}
         <button type="button" class="btn" data-go="fav" aria-pressed="${isFav(it)}">${isFav(it) ? '★ Favorite' : '☆ Favorite'}</button></div>
       ${it.pack ? `<button type="button" class="btn vp-pack" data-go="pack">Show all ${it.pack.count} clips in this pack</button>` : ''}
-      <p class="vp-hint">${it.pack ? `You're seeing the first of ${it.pack.count} clips; the buttons use that one. ` : ''}${have ? 'Or drag the clip onto your timeline, in any editor.' : 'Or save it, then drag it onto your timeline.'}</p>
+      <p class="vp-hint">${it.pack ? `You're seeing the first of ${it.pack.count} clips; the buttons use that one. ` : ''}${wantsClip(it) ? ready ? 'Your editor gets a clip made from it. Or drag it onto your timeline.' : 'Your editor gets a clip made from it, see-through parts included. The file itself stays as it is.' : have ? 'Or drag the clip onto your timeline, in any editor.' : it.anim ? 'It becomes a clip any editor opens. Or save it, then drag it onto your timeline.' : 'Or save it, then drag it onto your timeline.'}</p>
       ${bg ? `<div class="vp-tip">${tipFor(it, bg)}</div>` : ''}
-      <dl>${row('Size', it.width ? `${it.width} × ${it.height}${resName(it) ? ` (${resName(it) === 'HD' ? 'Full HD' : '4K'})` : ''}` : '')}${row('Length', it.media === 'image' ? '' : fmtLen(it.duration))}${row('Frame rate', it.fps ? `${it.fps} fps` : '')}${row('File', esc([it.ext.toUpperCase(), it.codec && it.codec.toUpperCase() !== it.ext.toUpperCase() ? it.codec : '', it.size ? fmtSize(it.size) : ''].filter(Boolean).join(' · ')))}${row('Tags', (it.utags || []).map((x) => `<span class="utag">${esc(x)}</span>`).join(''))}${it.kind === 'local' ? row('Folder', esc([baseName(it.root), it.rel].filter(Boolean).join(S.sep))) : row('By', esc(it.creator)) + row('From', esc(it.sourceLabel)) + row('Licence', `<b class="lic ${licClass(it)}">${esc(it.license || 'Unknown')}</b><small>${esc(licenceSays(it))}</small>`)}</dl>
+      <dl>${row('Size', it.width ? `${it.width} × ${it.height}${resName(it) ? ` (${resName(it) === 'HD' ? 'Full HD' : '4K'})` : ''}` : '')}${row('Length', it.media === 'image' ? '' : fmtLen(it.duration))}${row('Frame rate', it.fps ? `${it.fps} fps` : '')}${row('File', esc(it.anim && it.kind === 'online' ? 'MOV · ProRes 4444' : [it.ext.toUpperCase(), it.codec && it.codec.toUpperCase() !== it.ext.toUpperCase() ? it.codec : '', it.size ? fmtSize(it.size) : ''].filter(Boolean).join(' · ')))}${row('Tags', (it.utags || []).map((x) => `<span class="utag">${esc(x)}</span>`).join(''))}${it.kind === 'local' ? row('Folder', esc([baseName(it.root), it.rel].filter(Boolean).join(S.sep))) + (it.unclear ? row('Licence', '<b class="lic">Not known</b><small>A meme or GIF from the internet usually belongs to someone. Check you may use it before you publish.</small>') : '') : row('By', esc(it.creator)) + row('From', esc(it.sourceLabel)) + row('Licence', `<b class="lic ${licClass(it)}">${esc(it.license || 'Unknown')}</b><small>${esc([licenceSays(it), it.note].filter(Boolean).join(' '))}</small>`)}</dl>
       ${it.kind === 'online' ? `<div class="vp-links"><button type="button" class="linkish" data-go="credit">Copy credit line</button><button type="button" class="linkish" data-go="page">Open source page</button></div>` : ''}`;
     if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
   }
@@ -673,11 +721,115 @@
     const j = { pct: null }; V.saving.set(it.id, j); touch(it);
     return (j.done = saveNow(it));
   }
+  // ---------- GIFs and stickers: made into clips (convert-worker.js) ----------
+  // How long the clip should be: one loop, or as many whole loops as it takes to fill 5, 10 or 30 seconds.
+  const LOOPS = [0, 5, 10, 30], gifLen = () => (kept.gif && LOOPS.includes(+kept.gif.len) ? +kept.gif.len : 5);
+  const gifFps = () => { const f = parseFloat(S.settings.fps); return OV.RATES.includes(f) ? f : 25; };
+  const clipKey = (it) => (it.media === 'image' ? 'still' : `${gifLen()}|${gifFps()}`);
+  const loopsFor = (sec, len) => (len ? Math.max(1, Math.ceil(len / sec - 0.05)) : 1);
+  function lengthPick(it, busy) {
+    const seen = new Set(), opts = [];
+    for (const l of LOOPS) {
+      const n = it.duration ? loopsFor(it.duration, l) : 0, name = n ? `${n === 1 ? 'One loop' : `${n} loops`} · ${fmtLen(n * it.duration)}` : l ? `About ${l} s` : 'One loop';
+      const on = l === gifLen(); if (seen.has(name)) { if (on) opts[opts.length - 1][2] = true; continue; } seen.add(name); opts.push([l, name, on]);
+    }
+    return `<div class="mk-fmt vp-loop"><label><span>Length in your editor</span><select data-loop${busy ? ' disabled' : ''}>${opts.map(([v, n, on]) => `<option value="${v}"${on ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>`;
+  }
+  // Two at a time: more would only make each of them slower.
+  let turning = 0; const turns = [];
+  const turn = async () => { while (turning >= 2) await new Promise((r) => turns.push(r)); turning++; };
+  // what: { item } online, { from } a GIF in your folders, or { file, name } one you dropped. Gives { path, url }.
+  async function toClip(what, job, told = () => {}) {
+    let id = null, w = null, stopped = false, fail = null;
+    const { file, ...keepAs } = what, check = () => { if (stopped) throw new Error('stopped'); };
+    Object.assign(job, { gif: true, pct: 0, stop() { stopped = true; if (fail) fail(new Error('stopped')); } }); told();
+    await turn();
+    try {
+      check();
+      const src = file || await api.gifRead(what.item ? { item: what.item } : { path: what.from });
+      if (!src) return what.item ? api.downloadVisual(what.item) : null; // the website's demo
+      check();
+      const kind = sniff(src.data); if (!kind) throw new Error('This isn\'t a picture Soundbox can read.');
+      if (kind === 'image/jpeg' || (kind === 'image/png' && !movingPng(src.data))) return await api.gifStill({ ...keepAs, data: src.data });
+      const [num, den] = OV.nums(gifFps());
+      return await new Promise((ok, no) => {
+        fail = no; w = new Worker('convert-worker.js'); let info = null;
+        w.onerror = (e) => no(new Error(e.message || 'the converter didn\'t start'));
+        w.onmessage = ({ data: d }) => (async () => {
+          if (d.info) { info = d.info; id = await api.gifStart({ ...keepAs, ...info, num, den, source: { type: kind, data: src.data } }); w.postMessage({ cmd: 'next' }); }
+          else if (d.frame) { await api.overlayFrame(id, d.frame, { frame: d.at, copies: d.copies, key: true }); const pct = Math.min(99, Math.floor(d.progress * 100)); if (pct !== job.pct) { job.pct = pct; told(); } w.postMessage({ cmd: 'next' }); }
+          else if (d.still) ok(await api.gifStill({ ...keepAs, data: d.still }));
+          else if (d.done && info) { const x = id; id = null; ok(await api.gifFinish(x, loopsFor(info.frames * den / num, gifLen()))); }
+          else if (d.error) no(new Error(d.error));
+        })().catch(no);
+        w.postMessage({ cmd: 'convert', data: src.data, type: kind, num, den });
+      });
+    } finally { if (w) w.terminate(); if (id) api.overlayCancel(id); turning--; const next = turns.shift(); if (next) next(); }
+  }
+  // What kind of picture it really is, from its first bytes.
+  function sniff(d) {
+    const b = new Uint8Array(d.buffer || d, d.byteOffset || 0, Math.min(16, d.byteLength)), t = String.fromCharCode(...b);
+    return t.startsWith('GIF8') ? 'image/gif' : t.startsWith('RIFF') && t.slice(8, 12) === 'WEBP' ? 'image/webp' : t.startsWith('\x89PNG') ? 'image/png' : t.startsWith('\xff\xd8') ? 'image/jpeg' : /^.{4}ftypavi[fs]/s.test(t) ? 'image/avif' : null;
+  }
+  function movingPng(d) { // an "acTL" part before the picture itself
+    const b = new Uint8Array(d.buffer || d, d.byteOffset || 0, d.byteLength), v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    for (let o = 8; o + 12 <= b.length;) { const t = String.fromCharCode(...b.subarray(o + 4, o + 8)); if (t === 'acTL') return true; if (t === 'IDAT') return false; o += 12 + v.getUint32(o); }
+    return false;
+  }
+  const saidBy = (e) => String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  // The clip for a GIF in your folders: made once, then kept with it.
+  function clipOf(it) {
+    const have = readyPath(it); if (have) return Promise.resolve(have);
+    const busy = V.saving.get(it.id); if (busy) return busy.done;
+    const j = { pct: 0 }, key = clipKey(it); V.saving.set(it.id, j);
+    return (j.done = (async () => {
+      try { const r = await toClip({ from: it.path, key }, j, () => touch(it)); if (!r) return null; for (const f of [it, V.byId.get(it.id)]) if (f) f.clips = [...(f.clips || []).filter((c) => c.path !== r.path), { path: r.path, key }]; return r.path; }
+      catch (e) { if (e.message !== 'stopped') toast(`Couldn't make a clip from it: ${saidBy(e)}`, 'err'); return null; }
+      finally { V.saving.delete(it.id); touch(it); }
+    })());
+  }
+  // Files you drop on the window, or choose: into My GIFs, ready for your editor.
+  const pickFiles = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: '.gif,.webp,.png,.apng,.avif,.jpg,.jpeg' });
+  pickFiles.addEventListener('change', () => { const l = [...pickFiles.files]; pickFiles.value = ''; addFiles(l); });
+  async function addFiles(list) {
+    if (api.inDemo) { toast(api.inDemo); return; }
+    const pics = list.filter((f) => /^image\//.test(f.type) || /\.(gif|webp|a?png|avif|jpe?g)$/i.test(f.name)), known = pics.map((f) => V.byId.get(api.fileOnDisk(f))).filter(Boolean);
+    if (!pics.length) { toast(list.length ? 'You can drop GIFs, stickers and pictures here. For videos, add the folder they\'re in: My folders, then ＋.' : 'That\'s only a link. Save the GIF to your computer first, then drop the file here.', 'err'); return; }
+    const fresh = pics.filter((f) => !V.byId.has(api.fileOnDisk(f))), made = [], bad = [];
+    if (!fresh.length) { reach(known[0]); return; } // already in your folders
+    if (V.adding) { toast('Still adding the last ones. Drop these again in a moment.'); return; }
+    V.adding = { n: fresh.length, i: 1, pct: 0 }; renderStatus(); if (fresh.length > 1) toast(`Adding ${fresh.length} files…`);
+    let done = 0;
+    await Promise.all(fresh.map(async (f) => {
+      const j = {}, name = f.name.replace(/\.[^.]+$/, '');
+      try { const r = await toClip({ file: { data: await f.arrayBuffer() }, name }, j, () => { if (fresh.length === 1) V.adding.pct = j.pct; renderStatus(); }); if (r) made.push(r.path); }
+      catch (e) { bad.push(`${f.name}: ${saidBy(e)}`); }
+      done++; V.adding.i = Math.min(done + 1, fresh.length); renderStatus();
+    }));
+    V.adding = null; await freshScan();
+    if (made.length) toast(made.length === 1 ? `Added “${(V.byId.get(made[0]) || {}).title || 'your file'}”` : `Added ${made.length} files to My GIFs`, 'ok');
+    if (bad.length) toast(bad.length === 1 ? `Couldn't add ${bad[0]}` : `Couldn't add ${bad.length} of the files. ${bad[0]}`, 'err');
+    const f = V.byId.get(made[0]); if (f) reach(f);
+  }
+  // Goes to one of your own files: where you are if it's listed there, else My folders.
+  function reach(f) {
+    render(); if (!V.shown.some((x) => x.id === f.id)) { V.filters = {}; show({ type: 'mine', cat: f.cats[0] || undefined }); }
+    limit = Math.max(limit, V.shown.findIndex((x) => x.id === f.id) + 1); render(); select(V.byId.get(f.id) || f, { scroll: true });
+  }
+  const dropZone = $('#vDrop'), brings = (e) => S.tab === 'visuals' && !V.dragging && e.dataTransfer && (e.dataTransfer.types.includes('Files') || (e.dataTransfer.types.includes('text/uri-list') && !e.target.closest?.('input, textarea')));
+  let over = 0;
+  const dropOff = () => { over = 0; dropZone.classList.remove('on'); };
+  addEventListener('dragenter', (e) => { if (brings(e)) { over++; dropZone.classList.add('on'); } });
+  addEventListener('dragleave', (e) => { if (over && brings(e) && --over <= 0) dropOff(); });
+  addEventListener('dragover', (e) => { if (brings(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  addEventListener('drop', (e) => { if (!brings(e)) return; e.preventDefault(); dropOff(); addFiles([...e.dataTransfer.files]); });
+  addEventListener('pointermove', (e) => { if (!e.buttons) { V.dragging = false; if (over) dropOff(); } }); // the mouse only moves freely again when a drag is over
+
   // To the editor you picked: into its bin ('import'), or on the timeline ('playhead').
   async function sendTo(it, action) {
     const h = curHost(); if (V.sending) return;
     if (!h[action]) { toast(`${h.name}: ${h.note}`); return; }
-    const p = await (it.kind === 'make' ? makeFile(makeOpts(it.type)) : save(it)); if (!p || V.sending) return;
+    const p = await (it.kind === 'make' ? makeFile(makeOpts(it.type)) : wantsClip(it) ? clipOf(it) : save(it)); if (!p || V.sending) return;
     V.sending = true; touch(it);
     toast(action === 'playhead' ? `Placing it at ${h.short}'s playhead…` : `Sending it to ${h.short}…`);
     const r = await api.sendToHost({ host: h.id, action, files: [{ path: p, kind: it.media, duration: it.duration }], blend: action === 'playhead' ? blendFor(it) : null }).catch((e) => ({ ok: false, error: e.message }));
@@ -693,14 +845,14 @@
   }
   async function saveNow(it) {
     try {
-      const r = await api.downloadVisual(plain(it));
+      const r = it.anim ? await toClip({ item: plain(it), key: clipKey(it) }, V.saving.get(it.id), () => touch(it)) : await api.downloadVisual(plain(it));
       if (!r) return null;
       for (const x of [it, ...V.on.items, ...V.favs.values(), ...((V.pack && V.pack.items) || [])]) if (x.id === it.id) { x.localPath = r.path; x.localUrl = r.url; }
       if (V.view.type === 'results' || V.view.type === 'pack') V.on.savedHere.add(r.path);
       toast(`Saved “${it.title}” · ${it.license}`, 'ok');
       rescan();
       return r.path;
-    } catch (e) { toast(`Couldn't save it: ${String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`, 'err'); return null; }
+    } catch (e) { if (e.message === 'stopped') return null; toast(`Couldn't save it: ${String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`, 'err'); return null; }
     finally { V.saving.delete(it.id); touch(it); }
   }
   const plain = (it) => JSON.parse(JSON.stringify(it));
@@ -748,11 +900,12 @@
   function drag(it, e) {
     e.preventDefault();
     if (it.kind === 'make') {
-      const o = makeOpts(it.type), f = madeAlready(o); if (f) { api.startDrag([f.path]); return; }
+      const o = makeOpts(it.type), f = madeAlready(o); if (f) { V.dragging = true; api.startDrag([f.path]); return; }
       if (!V.job) toast(`Making “${it.title}”… drag again when it says Made.`); makeFile(o); return;
     }
-    const p = pathOf(it);
-    if (p) { api.startDrag([p]); return; }
+    const p = readyPath(it);
+    if (p) { V.dragging = true; api.startDrag([p]); return; }
+    if (wantsClip(it)) { toast(`Making a clip from “${it.title}”… drag again when it's ready.`); clipOf(it).then((x) => x && toast(`“${it.title}” is ready to drag`, 'ok')); return; }
     toast(`Saving “${it.title}”… drag again when it says Saved.`); save(it);
   }
 
@@ -764,6 +917,13 @@
     stopHover();
     const it = el.it;
     if (it && it.kind === 'make') { const h = hover = { el, v: null, t: setTimeout(() => { h.stop = animate(el.sketch, el.sketchOf); }, 140) }; return; }
+    if (it && isGif(it) && it.media !== 'image') {
+      const h = hover = { el, v: null, t: setTimeout(async () => {
+        const m = await moving(it).catch(() => null), i = m && await loaded(m.url).catch(() => null); if (m) m.free();
+        if (hover !== h || !i) return; i.className = 'vt-vid'; el.querySelector('.vt-pic').append(i); el.classList.add('playing'); h.stop = () => i.remove();
+      }, 140) };
+      return;
+    }
     if (!it || it.media === 'image' || (it.kind === 'local' && !PLAYS.has(it.ext))) return;
     const h = hover = { el, v: null, t: setTimeout(() => {
       const v = document.createElement('video'); h.v = v; v.className = 'vt-vid'; v.muted = true; v.loop = true; v.playsInline = true;
@@ -816,7 +976,9 @@
     sliding = true; e.target.style.setProperty('--p', `${e.target.value}%`); setMake(V.sel.type, { [k]: +e.target.value }); playMaker();
   });
   panel.addEventListener('change', (e) => {
-    const t = e.target, it = V.sel; if (!it || it.kind !== 'make') return;
+    const t = e.target, it = V.sel;
+    if (t.matches('[data-loop]')) { kept.gif = { len: +t.value }; keep(); renderPanelInfo(); return; }
+    if (!it || it.kind !== 'make') return;
     if (t.dataset.mk) { sliding = false; changed(); }
     if (t.dataset.mkfmt) { const v = t.value; setMake(it.type, t.dataset.mkfmt === 'size' ? { w: +v.split('x')[0], h: +v.split('x')[1] } : { [t.dataset.mkfmt]: +v }); changed(); }
     if (t.matches('[data-over]')) { overScene = t.checked; renderMakerInfo(); if (calm()) playMaker(); }
@@ -832,6 +994,7 @@
       close: () => select(null), play: playPause, mute: () => { if (media && media.v) { media.v.muted = !media.v.muted; V.muted = media.v.muted; tick(); } },
       save: () => save(it), import: () => sendTo(it, 'import'), playhead: () => sendTo(it, 'playhead'), reveal: () => reveal(it), fav: () => fav(it), pack: () => openPack(it), credit: () => copyCredit(it), page: () => api.openUrl(it.pageUrl),
       settings: () => openSettings({ tab: 'sources' }), clear: () => setFilter('all'), retry: () => search(), more: () => { V.on.dry = 0; loadMore(); },
+      addgifs: () => pickFiles.click(), stopgif: () => { const j = V.saving.get(it.id); if (j && j.stop) j.stop(); },
       make: () => show({ type: 'make' }), create, stopmake: () => V.job && V.job.stop && V.job.stop(), shuffle: () => { setMake(it.type, { seed: 1 + Math.floor(Math.random() * 999999) }); changed(); },
       remake: () => { const o = OV.clean(it.made.opts); if (!o) return; setMake(o.type, o); select(MAKE.find((x) => x.type === o.type)); },
       alllocal: () => { V.allLocal = !V.allLocal; if (!V.allLocal) $('#vScroll').scrollTop = 0; render(); }, addfolder: () => $('#vAddFolder').click(),
@@ -878,7 +1041,7 @@
   function syncBox() {
     const q = $('#q'), c = V.cat && cat(V.cat), t = V.view.type;
     q.value = V.query;
-    q.placeholder = c ? `Narrow down ${c.name.toLowerCase()}… (optional)` : t === 'fav' ? 'Search your favorites…' : t === 'saved' ? 'Search your downloads…' : t === 'mine' ? 'Search your folders…' : t === 'make' ? 'Search these overlays…' : t === 'folder' ? 'Search this folder…' : t === 'pack' ? 'Search this pack…' : 'Search your folders and online…';
+    q.placeholder = c ? `Narrow down ${c.name.replace(/\b[A-Z][a-z]+\b/g, (x) => x.toLowerCase())}… (optional)` : t === 'fav' ? 'Search your favorites…' : t === 'saved' ? 'Search your downloads…' : t === 'mine' ? 'Search your folders…' : t === 'make' ? 'Search these overlays…' : t === 'folder' ? 'Search this folder…' : t === 'pack' ? 'Search this pack…' : 'Search your folders and online…';
     $('#catChip').hidden = !c; $('#catChip').textContent = c ? c.name : ''; document.body.classList.toggle('has-cat', !!c);
   }
   const inPlace = () => ['fav', 'saved', 'mine', 'folder', 'pack', 'make'].includes(V.view.type); // the box filters what's on screen

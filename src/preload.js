@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
   getConfig: () => ipcRenderer.invoke('config:get'),
@@ -55,6 +55,11 @@ contextBridge.exposeInMainWorld('api', {
   overlayFrame: (id, data, info) => ipcRenderer.invoke('overlay:frame', id, data, info),
   overlayFinish: (id, avcC) => ipcRenderer.invoke('overlay:finish', id, avcC),
   overlayCancel: (id) => ipcRenderer.invoke('overlay:cancel', id),
+  gifRead: (what) => ipcRenderer.invoke('gif:read', what),
+  gifStart: (o) => ipcRenderer.invoke('gif:start', o),
+  gifFinish: (id, times) => ipcRenderer.invoke('gif:finish', id, times),
+  gifStill: (o) => ipcRenderer.invoke('gif:still', o),
+  fileOnDisk: (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
   downloadVisual: (item) => ipcRenderer.invoke('visuals:download', item),
   setZoom: (v) => ipcRenderer.invoke('ui:zoom', v),
   exportSettings: () => ipcRenderer.invoke('settings:export'),

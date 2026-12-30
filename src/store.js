@@ -13,6 +13,7 @@ const defaults = (docs) => ({
   visualFolders: [],          // Visuals: your own folders with overlays, clips and images
   visualFavorites: [],        // …and its favorites (online results as they were found, or your files)
   visualCats: {},             // …and the categories you picked yourself, by path
+  converted: {},              // GIFs in your folders → the clips made from them: [{ path, mtime, key }]
   settings: {
     freesoundKey: '',
     jamendoClientId: '',

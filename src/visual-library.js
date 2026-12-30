@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { guess, backgroundWords } = require('./visual-categories');
+const { SOURCE } = require('./mp4-writer');
 const fsp = fs.promises;
 
 const VIDEO = new Set(['.mp4', '.m4v', '.mov', '.webm', '.mkv', '.avi', '.mpg', '.mpeg', '.mxf', '.mts', '.m2ts', '.wmv', '.flv', '.ogv']);
@@ -30,14 +31,19 @@ function* boxes(b, from, to) {
   }
 }
 async function probeMp4(fh, fileSize) {
+  let src = null;
   for (let pos = 0, n = 0; pos + 8 <= fileSize && n < 200; n++) { // the index ('moov') can be at the start or the very end
     const h = await readAt(fh, pos, 16); if (h.length < 8) return null;
     let size = h.readUInt32BE(0); const type = h.toString('latin1', 4, 8);
     if (size === 1 && h.length === 16) size = Number(h.readBigUInt64BE(8)); else if (size === 0) size = fileSize - pos;
     if (size < 8) return null;
+    if (type === 'free' && size > 24 && !src) { // made from a GIF by Soundbox: the GIF is still in there (mp4-writer.js)
+      const x = await readAt(fh, pos + 8, 40), n = x[SOURCE.length], at = SOURCE.length + 1 + n;
+      if (x.toString('latin1', 0, SOURCE.length) === SOURCE && n < 32 && size - 8 >= at) src = { type: x.toString('latin1', SOURCE.length + 1, at), at: pos + 8 + at, size: size - 8 - at };
+    }
     if (type !== 'moov') { pos += size; continue; }
     if (size > 64e6) return null;
-    const b = await readAt(fh, pos, size), out = { hasAudio: false };
+    const b = await readAt(fh, pos, size), out = { hasAudio: false, src };
     const sub = (box, t) => { for (const x of boxes(b, box.start, box.end)) if (x.type === t) return x; return null; };
     const time = (x) => { const v1 = b[x.start] === 1, scale = b.readUInt32BE(x.start + (v1 ? 20 : 12)), len = v1 ? Number(b.readBigUInt64BE(x.start + 24)) : b.readUInt32BE(x.start + 16); return scale ? len / scale : null; };
     for (const t of boxes(b, 8, b.length)) {
@@ -73,6 +79,30 @@ async function probeMp4(fh, fileSize) {
 }
 
 // ---------- pictures ----------
+// Moving pictures: how many there are and how long they last together. b: the whole file. As in browsers,
+// one without a time shows for a tenth of a second.
+const showFor = (ms) => (ms > 10 ? ms : 100) / 1000;
+function moving(b, ext) {
+  let n = 0, sec = 0, alpha = false;
+  try {
+    if (ext === '.gif') {
+      const skip = (o) => { while (b[o]) o += b[o] + 1; return o + 1; };
+      let o = 13 + (b[10] & 128 ? 3 << ((b[10] & 7) + 1) : 0), ms = 0, clear = false;
+      while (o < b.length && b[o] !== 0x3b) {
+        if (b[o] === 0x21) { if (b[o + 1] === 0xf9) { ms = b.readUInt16LE(o + 4) * 10; clear = !!(b[o + 3] & 1); } o = skip(o + 2); }
+        else if (b[o] === 0x2c) {
+          if (!n) alpha = clear || b.readUInt16LE(o + 5) < b.readUInt16LE(6) || b.readUInt16LE(o + 7) < b.readUInt16LE(8);
+          n++; sec += showFor(ms); o = skip(o + 11 + (b[o + 9] & 128 ? 3 << ((b[o + 9] & 7) + 1) : 0));
+        } else break;
+      }
+    } else if (ext === '.webp') {
+      for (let o = 12; o + 8 <= b.length;) { const size = b.readUInt32LE(o + 4); if (b.toString('latin1', o, o + 4) === 'ANMF') { n++; sec += showFor(b.readUIntLE(o + 20, 3)); } o += 8 + size + (size & 1); }
+    } else {
+      for (let o = 8; o + 12 <= b.length;) { const size = b.readUInt32BE(o); if (b.toString('latin1', o + 4, o + 8) === 'fcTL') { n++; sec += showFor(b.readUInt16BE(o + 28) / (b.readUInt16BE(o + 30) || 100) * 1000); } o += 12 + size; }
+    }
+  } catch { /* cut off: what there is counts */ }
+  return { frames: n, ...(n > 1 ? { duration: sec } : {}), ...(ext === '.gif' ? { alpha } : {}) };
+}
 function probeImage(b, ext) {
   if (ext === '.png' && b.length > 33 && b.readUInt32BE(0) === 0x89504e47) return { width: b.readUInt32BE(16), height: b.readUInt32BE(20), codec: 'PNG', alpha: b[25] === 4 || b[25] === 6 || b.includes('tRNS') };
   if (ext === '.gif' && b.length > 10 && b.toString('latin1', 0, 3) === 'GIF') return { width: b.readUInt16LE(6), height: b.readUInt16LE(8), codec: 'GIF' };
@@ -99,7 +129,15 @@ async function probe(file, ext, size) {
   let fh = null;
   try {
     if (['.mp4', '.m4v', '.mov'].includes(ext)) { fh = await fsp.open(file, 'r'); return await probeMp4(fh, size); }
-    if (IMAGE.has(ext)) { fh = await fsp.open(file, 'r'); return probeImage(await readAt(fh, 0, Math.min(size, 512 * 1024)), ext); }
+    if (IMAGE.has(ext)) {
+      fh = await fsp.open(file, 'r');
+      const head = await readAt(fh, 0, Math.min(size, 512 * 1024)), out = probeImage(head, ext);
+      const moves = out && (ext === '.gif' || (ext === '.webp' && head.toString('latin1', 12, 16) === 'VP8X' && head[20] & 2) || (ext === '.png' && head.includes('acTL')));
+      if (moves && size < 100e6) Object.assign(out, moving(size > head.length ? await readAt(fh, 0, size) : head, ext));
+      // Editors read PNG and JPEG; the rest, and anything that moves, is turned into something they open (convert-worker.js)
+      if (out && (ext === '.gif' || ext === '.webp' || out.duration)) out.anim = ext === '.png' ? 'image/png' : `image/${ext.slice(1)}`;
+      return out;
+    }
     if (ext === '.webm' || ext === '.mkv') { const m = await require('music-metadata').parseFile(file, { skipCovers: true }); return { duration: m.format.duration || null }; }
   } catch { /* a damaged or unusual file is still listed, without its details */ }
   finally { if (fh) await fh.close().catch(() => {}); }
@@ -117,6 +155,7 @@ async function walk(root, dir, out) {
     else if (e.isFile() && isVisual(ext)) out.push({ root, dir, full, ext });
   }
 }
+const V = 2; // goes up when more is read from the files: the lists kept from before are then read again
 // Everything in the folders. Files that haven't changed since the last scan aren't read again.
 async function scan(roots, indexFile) {
   let old = new Map();
@@ -129,14 +168,14 @@ async function scan(roots, indexFile) {
     while (i < files.length) {
       const k = i++, f = files[k];
       let st; try { st = await fsp.stat(f.full); } catch { continue; }
-      const prev = old.get(f.full), same = prev && prev.size === st.size && prev.mtime === st.mtimeMs;
+      const prev = old.get(f.full), same = prev && prev.v === V && prev.size === st.size && prev.mtime === st.mtimeMs;
       const p = same ? prev : (await probe(f.full, f.ext, st.size)) || {};
       const name = path.basename(f.full, path.extname(f.full)), rel = path.relative(f.root, f.dir);
       list[k] = {
-        id: f.full, kind: 'local', media: IMAGE.has(f.ext) ? 'image' : 'video', path: f.full, url: pathToFileURL(f.full).href, title: name, ext: f.ext.slice(1),
+        v: V, id: f.full, kind: 'local', media: IMAGE.has(f.ext) && !p.duration ? 'image' : 'video', path: f.full, url: pathToFileURL(f.full).href, title: name, ext: f.ext.slice(1),
         root: f.root, rel, size: st.size, mtime: st.mtimeMs, duration: p.duration || null, width: p.width || null, height: p.height || null,
-        codec: p.codec || null, fps: p.fps || null, alpha: !!p.alpha, made: p.made && p.made.opts ? p.made : null,
-        cats: guess(name, rel.split(path.sep).reverse().join(' '), path.basename(f.root)), bg: p.alpha ? 'alpha' : p.made && p.made.opts ? (['black', 'grey'].includes(p.made.bg) ? p.made.bg : null) : backgroundWords(`${name} ${rel}`, f.ext.slice(1)),
+        codec: p.codec || null, fps: p.fps || null, alpha: !!p.alpha, made: p.made && p.made.opts ? p.made : null, anim: p.anim || null, src: p.src || null,
+        cats: guess(name, rel.split(path.sep).reverse().join(' '), path.basename(f.root), f.ext === '.gif' || p.src ? 'gif' : ''), bg: p.alpha ? 'alpha' : p.made && p.made.opts ? (['black', 'grey'].includes(p.made.bg) ? p.made.bg : null) : backgroundWords(`${name} ${rel}`, f.ext.slice(1)),
       };
     }
   }));

@@ -704,12 +704,14 @@
     searchVisuals: async (q) => { try { const r = await VS.search({ ...q, keys: visKeys() }); visMark(r.items); return r; } catch (e) { return { items: [], hasMore: false, error: e.message || String(e), needsKey: !!e.needsKey }; } },
     visualPack: async (id) => { try { const r = await VS.pack(id); visMark(r.items); return r; } catch (e) { return { items: [], error: e.message || String(e) }; } },
     overlayStart: async () => { say('In the app, this makes the video file on your computer.'); return null; },
+    inDemo: 'In the app, your own GIFs become clips your editor opens.',
+    gifRead: async ({ path: p }) => { const e = [...visSaved.values()].find((x) => x.path === p); return e && e.src ? { data: await (await fetch(e.url)).arrayBuffer(), type: e.src.type } : null; },
     visualBackground: async () => null, visualPoster: async () => null, // a web page can't read these pictures
     toggleVisualFav: async (it) => { visFavs = visFavs.some((x) => x.id === it.id) ? visFavs.filter((x) => x.id !== it.id) : [it, ...visFavs]; return visMark(visFavs.map((x) => ({ ...x }))); },
     downloadVisual: async (it) => { // "saved" in the demo's list, still playing from the library it came from
       for (let k = 1; k <= 5; k++) { await new Promise((r) => setTimeout(r, 160)); (listeners['visuals:progress'] || []).forEach((fn) => fn({ id: it.id, got: k, total: 5 })); }
       const path = `${settings.visualDir}/${safe(it.title)}.${it.ext || 'mp4'}`;
-      visSaved.set(it.id, { ...it, id: path, kind: 'local', path, url: it.previewUrl, root: settings.visualDir, rel: '', mtime: Date.now(), codec: null, saved: true });
+      visSaved.set(it.id, { ...it, id: path, kind: 'local', path, url: it.previewUrl, root: settings.visualDir, rel: '', mtime: Date.now(), codec: null, saved: true, anim: null, src: it.anim ? { type: it.anim } : null });
       return { path, url: it.previewUrl };
     },
   });

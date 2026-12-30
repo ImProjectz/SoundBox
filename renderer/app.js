@@ -691,7 +691,7 @@ function renderOnlineCats() {
   $('#catChip').hidden = !c || S.tab !== 'online';
   $('#catChip').textContent = c ? c.name : '';
   document.body.classList.toggle('has-cat', !!c && here);
-  if (S.tab === 'online') $('#q').placeholder = c ? `Narrow down ${c.name.toLowerCase()}… (optional)` : searchPlaceholder();
+  if (S.tab === 'online') $('#q').placeholder = c ? `Narrow down ${c.name.replace(/\b[A-Z][a-z]+\b/g, (x) => x.toLowerCase())}… (optional)` : searchPlaceholder();
   $('#fsTip').hidden = !!S.settings.freesoundKey;
 }
 
@@ -2334,6 +2334,8 @@ $('#listhead').addEventListener('click', (e) => {
 });
 
 $('#list').addEventListener('scroll', () => requestAnimationFrame(renderRows));
+// A file dropped on the window would otherwise open in its place. (The visuals browser takes GIFs, see visuals.js.)
+for (const t of ['dragover', 'drop']) window.addEventListener(t, (e) => { if (!e.dataTransfer || !e.dataTransfer.types.includes('Files')) return; e.preventDefault(); if (t === 'dragover') e.dataTransfer.dropEffect = 'none'; });
 window.addEventListener('resize', () => { renderRows(); drawWave(); });
 
 // Remembered between mousedown and click: the row is re-rendered in between.
