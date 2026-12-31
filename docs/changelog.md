@@ -11,7 +11,7 @@
     - One line per change, written for the people using Soundbox.
 -->
 
-## 1.3.0
+## 2.0.0
 
 - **New: a visuals browser, for overlays, effects and footage.** The coloured switch at the top left takes you from *Audio* to *Visuals* and back to where you were. Browse 15 kinds of effects, from light leaks, film grain and glitches to smoke, green screens, countdowns, stickers and GIFs. Hover over a clip and it plays right away (the ones near your mouse are made ready in the background), click it for a bigger preview, save it and drag it onto your timeline.
 - **One search for everything, and no more tabs.** *Library* and *Online* are now one browser: type a word and your own sounds show up right away, with the free online ones below them. *Browse*, *Favorites*, *Downloaded* and *My folders* sit at the top of the sidebar, the same in Audio and Visuals. Go to another page and back to *Browse*, and your search is still there.
