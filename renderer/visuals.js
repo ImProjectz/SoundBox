@@ -320,7 +320,7 @@
   const loaded = (url) => new Promise((ok, no) => { const i = new Image(); i.alt = ''; i.draggable = false; i.onload = () => ok(i); i.onerror = no; i.src = url; });
   // Where its moving picture is; free() lets go of it once it's loaded.
   async function moving(it, small) {
-    if (!it.src) return { url: it.kind === 'local' ? it.url : small ? it.thumb : it.previewUrl, free() {} };
+    if (!it.src) return { url: it.kind === 'local' ? it.url : small === 'hover' ? it.hoverUrl : small ? it.thumb : it.previewUrl, free() {} };
     const r = await api.gifRead({ path: it.path }), url = URL.createObjectURL(new Blob([r.data], { type: r.type }));
     return { url, free: () => URL.revokeObjectURL(url) };
   }
@@ -381,7 +381,7 @@
     if (tail.isConnected) tail.innerHTML = V.on.loading && searching() ? '<div class="spinner"></div>' : V.on.dry > 3 ? '<button type="button" class="btn" data-go="more">Load more</button>' : '';
     if (hover && hover.el.isConnected && hover.v) hover.v.play().catch(() => {});
     renderStatus(); renderPanel();
-    requestAnimationFrame(checkTail);
+    requestAnimationFrame(checkTail); warm();
   }
   const renderSoon = debounce(render, 60);
   const heads = new Map(), grids = new Map();
@@ -910,35 +910,88 @@
   }
 
   // ---------- playing a tile under the mouse ----------
-  let hover = null;
-  function stopHover() { if (!hover) return; clearTimeout(hover.t); if (hover.stop) hover.stop(); if (hover.v) { hover.v.pause(); hover.v.removeAttribute('src'); hover.v.load(); hover.v.remove(); } hover.el.classList.remove('playing'); hover = null; }
+  // The clips near the mouse are made ready in the background, and the last ones are kept: they start right away.
+  let hover = null, mouse = null, warmT = 0;
+  const players = new Map(), pics = new Map(); // clip id → its player / its moving picture, the last used last
+  const ROOM = 8, SAME = 4;                    // players at a time, and from one file server (it allows six connections)
+  const clipUrl = (it) => (it.kind === 'local' ? it.url : it.localUrl || it.hoverUrl || it.previewUrl);
+  const online = (it) => /^https:/.test(clipUrl(it) || '');
+  const hostOf = (it) => { try { return new URL(clipUrl(it)).host; } catch { return ''; } };
+  const layer = (el, x) => { x.className = 'vt-vid'; el.querySelector('.vt-pic').insertBefore(x, el.querySelector('.vt-bg')); }; // under the buttons and labels
+  const started = () => { if (hover && hover.v && hover.v.readyState >= 2 && !hover.v.seeking) hover.el.classList.add('playing'); };
+  function drop(id) { const v = players.get(id); if (!v) return; players.delete(id); v.pause(); v.removeAttribute('src'); v.load(); v.remove(); }
+  function player(it, near) {
+    let v = players.get(it.id); if (v) { players.delete(it.id); players.set(it.id, v); return v; }
+    const host = hostOf(it), spare = (same) => [...players].find(([id, x]) => !(hover && hover.v === x) && !(near && near.has(id)) && (!same || x.host === host));
+    while (players.size >= ROOM && spare()) drop(spare()[0]);
+    while ([...players.values()].filter((x) => x.host === host).length >= SAME && spare(true)) drop(spare(true)[0]);
+    v = document.createElement('video'); v.host = host; v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'metadata';
+    const at = it.duration > 40 ? `#t=${(it.duration * 0.2).toFixed(1)}` : ''; // long clips often start on a title or black
+    v.addEventListener('loadedmetadata', () => { learn(it, v); if (!at && v.duration > 40) v.currentTime = v.duration * 0.2; });
+    for (const k of ['loadeddata', 'seeked', 'playing']) v.addEventListener(k, started);
+    v.addEventListener('loadeddata', () => warm(60)); v.addEventListener('playing', () => warm(60));
+    v.addEventListener('error', () => {
+      if (players.get(it.id) !== v) return;
+      if (it.hoverAlt && !v.again) { v.again = true; v.src = it.hoverAlt + at; if (hover && hover.v === v) v.play().catch(() => {}); return; } // it moved to another file server
+      if (hover && hover.v === v) stopHover(); drop(it.id); dead.add(it.id);
+    });
+    players.set(it.id, v); v.src = clipUrl(it) + at;
+    return v;
+  }
+  const dead = new Set(); // clips that don't play aren't made ready again
+  function picOf(it) {
+    let p = pics.get(it.id); if (p) return p;
+    p = moving(it, 'hover').then((m) => loaded(m.url).finally(m.free)); p.catch(() => pics.delete(it.id));
+    if (online(it)) { pics.set(it.id, p); if (pics.size > 16) pics.delete(pics.keys().next().value); }
+    return p;
+  }
+  function stopHover() {
+    if (!hover) return; const h = hover; hover = null;
+    clearTimeout(h.t); if (h.stop) h.stop(); h.el.classList.remove('playing');
+    if (h.v) { h.v.pause(); h.v.remove(); if (!online(h.it)) drop(h.it.id); } // a file on your disk is let go of
+  }
   function startHover(el) {
     if (hover && hover.el === el) return;
     stopHover();
-    const it = el.it;
-    if (it && it.kind === 'make') { const h = hover = { el, v: null, t: setTimeout(() => { h.stop = animate(el.sketch, el.sketchOf); }, 140) }; return; }
-    if (it && isGif(it) && it.media !== 'image') {
-      const h = hover = { el, v: null, t: setTimeout(async () => {
-        const m = await moving(it).catch(() => null), i = m && await loaded(m.url).catch(() => null); if (m) m.free();
-        if (hover !== h || !i) return; i.className = 'vt-vid'; el.querySelector('.vt-pic').append(i); el.classList.add('playing'); h.stop = () => i.remove();
-      }, 140) };
+    const it = el.it; if (!it) return;
+    const h = { el, it, v: null }, wait = (ms, f) => { hover = h; h.t = setTimeout(f, ms); };
+    if (it.kind === 'make') { wait(140, () => { h.stop = animate(el.sketch, el.sketchOf); }); return; }
+    if (it.media === 'image') return;
+    if (isGif(it)) {
+      wait(60, async () => { const i = await picOf(it).catch(() => null); if (hover !== h || !i) return; layer(el, i); el.classList.add('playing'); h.stop = () => i.remove(); warm(60); });
       return;
     }
-    if (!it || it.media === 'image' || (it.kind === 'local' && !PLAYS.has(it.ext))) return;
-    const h = hover = { el, v: null, t: setTimeout(() => {
-      const v = document.createElement('video'); h.v = v; v.className = 'vt-vid'; v.muted = true; v.loop = true; v.playsInline = true;
-      v.addEventListener('loadedmetadata', () => { learn(it, v); if (v.duration > 40) v.currentTime = v.duration * 0.2; }); // long clips often start on a title or black
-      v.addEventListener('playing', () => el.classList.add('playing')); v.addEventListener('error', () => { if (hover === h) stopHover(); });
-      v.src = it.kind === 'local' ? it.url : it.localUrl || it.hoverUrl || it.previewUrl; el.querySelector('.vt-pic').append(v); v.play().catch(() => {});
-    }, 140) };
+    if (it.kind === 'local' && !PLAYS.has(it.ext)) return;
+    wait(players.has(it.id) ? 30 : 70, () => {
+      dead.delete(it.id); const p = players.get(it.id); if (!p || p.readyState < 2) for (const [id, x] of [...players]) if (x !== p && x.readyState < 2) drop(id); // this one first
+      const v = h.v = player(it); layer(el, v); v.play().catch(() => {}); started();
+    }); // a moment, so crossing the page doesn't start every clip on the way
   }
+  // Nearest to the mouse first, two at a time (with three, Chromium runs out of threads and each takes a second), and never while the one you point at is still loading.
+  function warm(ms = 300) { clearTimeout(warmT); warmT = setTimeout(warmNow, ms); }
+  function warmNow() {
+    if (S.tab !== 'visuals' || document.hidden || (hover && hover.v && hover.v.readyState < 3)) return;
+    const box = $('#vScroll').getBoundingClientRect(), c = mouse || { x: box.left, y: box.top }, near = new Map(), same = {};
+    const list = [...document.querySelectorAll('#vBody .vt')].filter((el) => el.it && el.it.kind === 'online' && el.it.media !== 'image' && online(el.it) && !dead.has(el.it.id))
+      .map((el) => { const r = el.getBoundingClientRect(); return { it: el.it, r, d: Math.hypot(Math.max(r.left - c.x, 0, c.x - r.right), Math.max(r.top - c.y, 0, c.y - r.bottom)) }; })
+      .filter(({ r }) => r.width && r.bottom > box.top && r.top < box.bottom).sort((a, b) => a.d - b.d);
+    for (const { it } of list) { const k = hostOf(it); if (near.size < ROOM - 1 && (isGif(it) || (same[k] = (same[k] || 0) + 1) < SAME)) near.set(it.id, it); }
+    let busy = [...players.values()].filter((v) => v.readyState < 2).length;
+    for (const it of near.values()) {
+      if (isGif(it)) { picOf(it).catch(() => {}); continue; }
+      if (players.has(it.id)) continue; if (busy >= 2) return;
+      player(it, near); busy++;
+    }
+  }
+  function rest() { clearTimeout(warmT); stopHover(); for (const id of [...players.keys()]) drop(id); pics.clear(); } // away from Visuals: nothing loads
 
   // ---------- events ----------
   const sc = $('#vScroll');
   const tileAt = (e) => { const el = e.target.closest('.vt'); return el && el.it ? el : null; };
   sc.addEventListener('mouseover', (e) => { const el = tileAt(e); if (el) startHover(el); else if (hover && !e.target.closest('.vt')) stopHover(); });
-  sc.addEventListener('mouseleave', stopHover);
-  sc.addEventListener('scroll', () => requestAnimationFrame(checkTail), { passive: true });
+  sc.addEventListener('mouseleave', () => { mouse = null; stopHover(); });
+  sc.addEventListener('mousemove', (e) => { mouse = { x: e.clientX, y: e.clientY }; }, { passive: true });
+  sc.addEventListener('scroll', () => { requestAnimationFrame(checkTail); warm(); }, { passive: true });
   sc.addEventListener('dragstart', (e) => { const el = tileAt(e); if (el) drag(el.it, e); });
   sc.addEventListener('click', (e) => {
     const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
@@ -1079,7 +1132,7 @@
       if (S.tab !== 'visuals') return;
       renderSide(); render(); syncBox(); playMaker();
     },
-    close() { stopHover(); if (media && media.v) media.v.pause(); if (media && media.stop) media.stop(); },
+    close() { rest(); if (media && media.v) media.v.pause(); if (media && media.stop) media.stop(); },
     browse, mine() { if (!ownPage()) show({ type: 'mine' }); }, sidebar() { if (V.ready && S.tab === 'visuals') renderSide(); },
     input(v) { V.query = v; if (inPlace()) { limit = PAGE; renderSoon(); } else { typing(); debounceSearch(); } },
     enter(v) { V.query = v; if (inPlace()) render(); else { limit = PAGE; $('#vScroll').scrollTop = 0; search(); } },

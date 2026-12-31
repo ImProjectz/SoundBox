@@ -96,6 +96,8 @@ const EDITOR_RX = /\.(mp4|m4v|mov)$/i;    // what every editing program opens
 const PLAYS_RX = /\.(mp4|m4v|webm)$/i;    // what this window can play
 const BIG = 1.5e9;
 const iaUrl = (id, name) => `https://archive.org/download/${encodeURIComponent(id)}/${name.split('/').map(encodeURIComponent).join('/')}`;
+// Where its files are right now: archive.org/download only sends you there, which takes half a second every time.
+const iaAt = (m) => (/^[a-z0-9.-]+\.archive\.org$/i.test(m.server || '') && /^\/[\w./-]+$/.test(m.dir || '') ? `https://${m.server}${m.dir}` : null);
 // The clips in an item: every original video with its smaller copies and its thumbnails.
 function iaClips(files) {
   const base = (n) => n.replace(/\.[^./]+$/, '');
@@ -128,7 +130,7 @@ function iaItem(d, c, n, q, single) {
     license: labelFromUrl(one(d.licenseurl)), licenseUrl: one(d.licenseurl),
     thumb: c.thumb ? iaUrl(d.identifier, c.thumb.name) : `https://archive.org/services/img/${encodeURIComponent(d.identifier)}`,
     thumbAlt: `https://archive.org/services/img/${encodeURIComponent(d.identifier)}`,
-    hoverUrl: iaUrl(d.identifier, c.plays.name), previewUrl: iaUrl(d.identifier, c.plays.name), downloadUrl: iaUrl(d.identifier, c.save.name),
+    hoverUrl: d.at ? `${d.at}/${c.plays.name.split('/').map(encodeURIComponent).join('/')}` : iaUrl(d.identifier, c.plays.name), hoverAlt: iaUrl(d.identifier, c.plays.name), previewUrl: iaUrl(d.identifier, c.plays.name), downloadUrl: iaUrl(d.identifier, c.save.name),
     pageUrl: `https://archive.org/details/${d.identifier}`, ext: extOf(c.save.name) || 'mp4',
     tags: [].concat(d.subject || []).flatMap((s) => String(s).split(';')).map((s) => s.trim()).filter(Boolean).slice(0, 10),
     ...(n > 1 && !single ? { pack: { id: d.identifier, count: n } } : {}),
@@ -153,8 +155,8 @@ async function internetarchive(q) {
   const j = await getJSON(`https://archive.org/advancedsearch.php?${p}`);
   const docs = ((j.response && j.response.docs) || []).filter((d) => !NSFW.test(`${d.title} ${[].concat(d.subject || []).join(' ')}`));
   const items = await mapLimit(docs, 8, async (d) => {
-    const fj = await getJSON(`https://archive.org/metadata/${encodeURIComponent(d.identifier)}/files`);
-    const clips = iaClips(fj.result || []);
+    const m = await getJSON(`https://archive.org/metadata/${encodeURIComponent(d.identifier)}`), clips = iaClips(m.files || []);
+    d.at = iaAt(m);
     return clips.length ? iaItem(d, clips[0], clips.length, q) : null;
   });
   const found = (j.response && j.response.numFound) || 0;
@@ -164,7 +166,7 @@ async function internetarchive(q) {
 async function pack(id) {
   if (!/^[\w.-]+$/.test(String(id))) throw new Error('Unknown pack.');
   const j = await getJSON(`https://archive.org/metadata/${encodeURIComponent(id)}`);
-  const m = j.metadata || {}, d = { identifier: id, title: m.title, creator: m.creator, licenseurl: m.licenseurl, subject: m.subject };
+  const m = j.metadata || {}, d = { identifier: id, title: m.title, creator: m.creator, licenseurl: m.licenseurl, subject: m.subject, at: iaAt(j) };
   const clips = iaClips(j.files || []);
   const q = { cat: CATS[guess(m.title, [].concat(m.subject || []).join(' '))[0]] || null };
   return { title: d.title || id, items: clips.slice(0, 300).map((c) => iaItem(d, c, clips.length, q, true)) };
